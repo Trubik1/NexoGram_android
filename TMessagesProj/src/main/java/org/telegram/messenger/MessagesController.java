@@ -10664,7 +10664,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
 
                         TL_account.updateStatus req = new TL_account.updateStatus();
-                        req.offline = false;
+                        req.offline = !com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets();
                         statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
                             if (error == null) {
                                 lastStatusUpdateTime = System.currentTimeMillis();
@@ -10679,7 +10679,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         });
                     }
                 }
-            } else if (statusSettingState != 2 && !offlineSent && Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000) {
+            } else if (!com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow() && statusSettingState != 2 && !offlineSent && Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000) {
                 statusSettingState = 2;
                 if (statusRequest != 0) {
                     getConnectionsManager().cancelRequest(statusRequest, true);
@@ -11570,6 +11570,9 @@ public class MessagesController extends BaseController implements NotificationCe
             return false;
         }
         if (!DialogObject.isEncryptedDialog(dialogId)) {
+            if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendUploadProgress()) {
+                return false;
+            }
             TLRPC.TL_messages_setTyping req = new TLRPC.TL_messages_setTyping();
             if (threadMsgId != 0) {
                 req.top_msg_id = (int) threadMsgId;
@@ -14781,6 +14784,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPackets()
+                && !com.radolyn.ayugram.nexogram.NexogramConfig.consumeAllowNextReadPacket()) {
+            return;
+        }
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
@@ -17850,6 +17857,14 @@ public class MessagesController extends BaseController implements NotificationCe
                             MessageObject obj = objs.get(i);
                             for (int b = 0, size2 = ids.size(); b < size2; b++) {
                                 if (obj.getId() == ids.get(b)) {
+                                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveDeleted(
+                                            obj.getDialogId(),
+                                            obj.getId(),
+                                            obj.getSenderId(),
+                                            obj.messageText != null ? obj.messageText.toString() : "",
+                                            "",
+                                            obj.messageOwner != null ? obj.messageOwner.date : 0
+                                    );
                                     obj.deleted = true;
                                     break;
                                 }
@@ -18824,6 +18839,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
                 if (!fromGetDifference) {
+                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveEdit(
+                            MessageObject.getDialogId(message),
+                            message.id,
+                            "",
+                            message.message != null ? message.message : ""
+                    );
                     if (chatId != 0) {
                         if (chat == null) {
                             if (BuildVars.LOGS_ENABLED) {
@@ -19753,6 +19774,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
                 if (!fromGetDifference) {
+                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveEdit(
+                            MessageObject.getDialogId(message),
+                            message.id,
+                            "",
+                            message.message != null ? message.message : ""
+                    );
                     for (int a = 0, count = message.entities.size(); a < count; a++) {
                         TLRPC.MessageEntity entity = message.entities.get(a);
                         if (entity instanceof TLRPC.TL_messageEntityMentionName) {
