@@ -47,6 +47,8 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         AI_KEY,
         LOCAL_VOICE_MODEL,
         AUTO_TRANSCRIBE,
+        SHOW_GIFT_CAPTIONS,
+        BLACK_HOLE_DELETE,
         CHECK_UPDATES;
 
         val id: Int = ordinal + 100
@@ -95,6 +97,11 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asButton(ItemId.LOCAL_VOICE_MODEL.id, "Локальная модель ГС (~32 МБ)", NexogramLocalVoiceModel.getModelStatusSummary()))
         items.add(UItem.asCheck(ItemId.AUTO_TRANSCRIBE.id, "Авторасшифровка ГС через ИИ").setChecked(NexogramConfig.isAutoTranscribeVoice()))
         items.add(UItem.asShadow("При заданном API-ключе или скачанной локальной модели (~32 МБ) голосовые сообщения и кружки расшифровываются бесплатно без Telegram Premium."))
+
+        items.add(UItem.asHeader("Интерфейс и эффекты"))
+        items.add(UItem.asCheck(ItemId.SHOW_GIFT_CAPTIONS.id, "Подписи под подарками").setChecked(NexogramConfig.isShowGiftCaptions()))
+        items.add(UItem.asCheck(ItemId.BLACK_HOLE_DELETE.id, "Анимация удаления «Чёрная дыра»").setChecked(NexogramConfig.isBlackHoleDeleteEnabled()))
+        items.add(UItem.asShadow("Подписи отображают текст подарка мелким шрифтом прямо в сетке профиля."))
 
         items.add(UItem.asHeader("Обновления"))
         items.add(UItem.asButton(ItemId.CHECK_UPDATES.id, "Проверить обновления Nexogram", "Скачать и установить APK"))
@@ -199,6 +206,14 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             ItemId.LOCAL_VOICE_MODEL -> handleLocalVoiceModelClick()
             ItemId.AUTO_TRANSCRIBE -> {
                 NexogramConfig.setAutoTranscribeVoice(!NexogramConfig.isAutoTranscribeVoice())
+                listView.adapter?.update(true)
+            }
+            ItemId.SHOW_GIFT_CAPTIONS -> {
+                NexogramConfig.setShowGiftCaptions(!NexogramConfig.isShowGiftCaptions())
+                listView.adapter?.update(true)
+            }
+            ItemId.BLACK_HOLE_DELETE -> {
+                NexogramConfig.setBlackHoleDeleteEnabled(!NexogramConfig.isBlackHoleDeleteEnabled())
                 listView.adapter?.update(true)
             }
             ItemId.CHECK_UPDATES -> {
@@ -312,8 +327,8 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
 
     private fun showArchiveDialog() {
         val ctx = parentActivity ?: return
-        val items = NexogramArchiveDb.getInstance().getRecentAllSummary(60)
-        if (items.isEmpty()) {
+        val entries = NexogramArchiveDb.getInstance().getRecentAllEntries(60)
+        if (entries.isEmpty()) {
             AlertDialog.Builder(ctx)
                 .setTitle("Архив удалённых и правок")
                 .setMessage("Пока нет сохранённых удалённых или изменённых сообщений.")
@@ -331,8 +346,9 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         val textCol = Theme.getColor(Theme.key_dialogTextBlack)
         val subCol = Theme.getColor(Theme.key_dialogTextGray3)
         val accentCol = Theme.getColor(Theme.key_dialogTextBlue2)
+        val mc = org.telegram.messenger.MessagesController.getInstance(currentAccount)
 
-        for (entry in items) {
+        for (entry in entries) {
             val card = LinearLayout(ctx)
             card.orientation = LinearLayout.VERTICAL
             val bg = android.graphics.drawable.GradientDrawable()
@@ -344,30 +360,80 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.bottomMargin = AndroidUtilities.dp(8f)
 
-            val lines = entry.split("\n", limit = 2)
-            val titleTv = android.widget.TextView(ctx)
-            titleTv.text = lines.getOrElse(0) { "" }
-            titleTv.textSize = 12.5f
-            titleTv.setTextColor(accentCol)
-            titleTv.typeface = AndroidUtilities.bold()
-            card.addView(titleTv)
+            val headerRow = LinearLayout(ctx)
+            headerRow.orientation = LinearLayout.HORIZONTAL
+            headerRow.gravity = android.view.Gravity.CENTER_VERTICAL
 
-            if (lines.size > 1 && lines[1].isNotBlank()) {
-                val bodyTv = android.widget.TextView(ctx)
-                bodyTv.text = lines[1]
-                bodyTv.textSize = 14f
-                bodyTv.setTextColor(textCol)
-                bodyTv.setPadding(0, AndroidUtilities.dp(4f), 0, 0)
-                card.addView(bodyTv)
+            val avatarView = org.telegram.ui.Components.BackupImageView(ctx)
+            avatarView.setRoundRadius(AndroidUtilities.dp(18f))
+            val avatarDrawable = org.telegram.ui.Components.AvatarDrawable()
+            var chatTitle = "Чат ${entry.dialogId}"
+            if (entry.dialogId > 0) {
+                val user = mc.getUser(entry.dialogId)
+                if (user != null) {
+                    chatTitle = org.telegram.messenger.UserObject.getUserName(user)
+                    avatarDrawable.setInfo(currentAccount, user)
+                    avatarView.setForUserOrChat(user, avatarDrawable)
+                } else {
+                    avatarDrawable.setInfo(entry.dialogId, "?", "")
+                    avatarView.setImageDrawable(avatarDrawable)
+                }
             } else {
-                titleTv.setTextColor(subCol)
+                val chat = mc.getChat(-entry.dialogId)
+                if (chat != null) {
+                    chatTitle = chat.title ?: chatTitle
+                    avatarDrawable.setInfo(currentAccount, chat)
+                    avatarView.setForUserOrChat(chat, avatarDrawable)
+                } else {
+                    avatarDrawable.setInfo(-entry.dialogId, "#", "")
+                    avatarView.setImageDrawable(avatarDrawable)
+                }
             }
+            val avLp = LinearLayout.LayoutParams(AndroidUtilities.dp(34f), AndroidUtilities.dp(34f))
+            avLp.rightMargin = AndroidUtilities.dp(10f)
+            headerRow.addView(avatarView, avLp)
+
+            val metaCol = LinearLayout(ctx)
+            metaCol.orientation = LinearLayout.VERTICAL
+            metaCol.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+
+            val titleTv = android.widget.TextView(ctx)
+            titleTv.text = chatTitle
+            titleTv.textSize = 13.5f
+            titleTv.setTextColor(textCol)
+            titleTv.typeface = AndroidUtilities.bold()
+            titleTv.setSingleLine()
+            titleTv.ellipsize = android.text.TextUtils.TruncateAt.END
+            metaCol.addView(titleTv)
+
+            val subTv = android.widget.TextView(ctx)
+            val kindLabel = if (entry.kind == "deleted") "УДАЛЕНО" else "ИЗМЕНЕНО"
+            subTv.text = "$kindLabel · ${entry.timeStr}"
+            subTv.textSize = 11.5f
+            subTv.setTextColor(if (entry.kind == "deleted") 0xFFEF4444.toInt() else accentCol)
+            subTv.typeface = AndroidUtilities.bold()
+            metaCol.addView(subTv)
+
+            headerRow.addView(metaCol)
+            card.addView(headerRow)
+
+            val bodyTv = android.widget.TextView(ctx)
+            bodyTv.text = if (entry.kind == "deleted") {
+                if (entry.text.isEmpty()) "[Медиафайл]" else entry.text
+            } else {
+                "Было: ${entry.text}\nСтало: ${entry.newText}"
+            }
+            bodyTv.textSize = 13.5f
+            bodyTv.setTextColor(textCol)
+            bodyTv.setPadding(0, AndroidUtilities.dp(6f), 0, 0)
+            card.addView(bodyTv)
+
             container.addView(card, lp)
         }
         scroll.addView(container)
 
         AlertDialog.Builder(ctx)
-            .setTitle("Архив удалёнок (${items.size})")
+            .setTitle("Архив удалёнок (${entries.size})")
             .setView(scroll)
             .setPositiveButton("Закрыть", null)
             .setNegativeButton("Очистить") { _, _ ->
