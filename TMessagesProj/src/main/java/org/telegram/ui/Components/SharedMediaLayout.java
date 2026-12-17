@@ -1534,6 +1534,16 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (messagesDict[loadIndex].indexOfKey(messageObject.getId()) >= 0) {
                 return false;
             }
+            if (senderFilterId != 0L && dialog_id > 0) {
+                long sid = messageObject.getSenderId();
+                if (sid == 0 && messageObject.isOutOwner() && profileActivity != null) {
+                    sid = UserConfig.getInstance(profileActivity.getCurrentAccount()).getClientUserId();
+                }
+                if (sid != senderFilterId) {
+                    updateIds(messageObject, loadIndex, enc);
+                    return false;
+                }
+            }
             if (LocaleUtils.isCustomEmojiOnlyLinkMessage(messageObject.messageOwner)) {
                 updateIds(messageObject, loadIndex, enc);
                 return false;
@@ -4745,10 +4755,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
                 if (!sharedMediaData[stype].endReached[0]) {
                     sharedMediaData[stype].loading = true;
-                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, sharedMediaData[stype].max_id[0], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, senderFilterId);
+                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, sharedMediaData[stype].max_id[0], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, dialog_id < 0 ? senderFilterId : 0L);
                 } else if (mergeDialogId != 0 && !sharedMediaData[stype].endReached[1]) {
                     sharedMediaData[stype].loading = true;
-                    profileActivity.getMediaDataController().loadMedia(mergeDialogId, 50, sharedMediaData[stype].max_id[1], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, senderFilterId);
+                    profileActivity.getMediaDataController().loadMedia(mergeDialogId, 50, sharedMediaData[stype].max_id[1], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, mergeDialogId < 0 ? senderFilterId : 0L);
                 }
             }
 
@@ -4798,7 +4808,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             type = MediaDataController.MEDIA_URL;
         }
         sharedMediaData[selectedType].loading = true;
-        profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, sharedMediaData[selectedType].min_id, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[selectedType].requestIndex, null, null, senderFilterId);
+        profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, sharedMediaData[selectedType].min_id, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[selectedType].requestIndex, null, null, dialog_id < 0 ? senderFilterId : 0L);
     }
 
     public ActionBarMenuItem getSearchItem() {
@@ -7436,7 +7446,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             type = MediaDataController.MEDIA_VIDEOS_ONLY;
                         }
                     }
-                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[type].requestIndex, null, null, senderFilterId);
+                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[type].requestIndex, null, null, dialog_id < 0 ? senderFilterId : 0L);
                 }
             }
             if (mediaPages[a].selectedType == TAB_STORIES || isStoryAlbumPageType(mediaPages[a].selectedType)) {
@@ -13324,7 +13334,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             int stype = curTab == TAB_POLL ? MediaDataController.MEDIA_POLL : curTab;
             sharedMediaData[stype].loading = true;
-            profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, mediaType, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, senderFilterId);
+            profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, mediaType, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, dialog_id < 0 ? senderFilterId : 0L);
         }
         String msg;
         if (senderFilterId == 0L) {
