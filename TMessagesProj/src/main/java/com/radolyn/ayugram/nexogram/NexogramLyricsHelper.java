@@ -33,9 +33,14 @@ public final class NexogramLyricsHelper {
 
     public static void showLyrics(Activity activity, MessageObject playing) {
         if (activity == null || playing == null || activity.isFinishing() || activity.isDestroyed()) return;
-
         String rawTitle = playing.getMusicTitle();
         String rawAuthor = playing.getMusicAuthor();
+        showLyrics(activity, rawAuthor != null ? rawAuthor.trim() : "", rawTitle != null ? rawTitle.trim() : "");
+    }
+
+    public static void showLyrics(Activity activity, String rawAuthor, String rawTitle) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+
         final String title = rawTitle != null ? rawTitle.trim() : "";
         final String author = rawAuthor != null ? rawAuthor.trim() : "";
 
