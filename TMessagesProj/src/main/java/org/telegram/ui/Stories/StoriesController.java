@@ -1359,6 +1359,9 @@ public class StoriesController {
             if (!profile) {
                 storiesStorage.updateMaxReadId(dialogId, newReadId);
             }
+            if (com.radolyn.ayugram.nexogram.NexogramConfig.isStoryGhostMode()) {
+                return false;
+            }
             TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.max_id = storyItem.id;
