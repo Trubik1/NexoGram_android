@@ -15174,7 +15174,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 android.widget.Toast.makeText(act, "Выключите Режим призрака, чтобы отметить чаты прочитанными", android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
-            java.util.ArrayList<TLRPC.Dialog> list = getDialogsArray(currentAccount, dialogsType, folderId, false);
+            java.util.ArrayList<TLRPC.Dialog> list = getDialogsArray(currentAccount, initialDialogsType, folderId, false);
             int marked = 0;
             if (list != null) {
                 for (TLRPC.Dialog d : list) {
