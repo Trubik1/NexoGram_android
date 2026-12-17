@@ -1,0 +1,93 @@
+package com.radolyn.ayugram.nexogram;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.tl.TL_account;
+
+/**
+ * Поддерживает статус "В сети" (постоянно или по таймеру),
+ * синхронизируясь с облачным сервером и отправляя периодический keepalive TL_account.updateStatus(offline=false).
+ */
+public final class NexogramAlwaysOnlineManager {
+
+    private static final long KEEPALIVE_INTERVAL_MS = 15_000L;
+    private static boolean running = false;
+    private static volatile long lastCloudPullMs = 0L;
+
+    private static final Runnable TICK = new Runnable() {
+        @Override
+        public void run() {
+            pullFromCloudIfDue();
+            if (!NexogramConfig.isAlwaysOnlineActiveNow()) {
+                running = false;
+                sendStatus(true);
+                return;
+            }
+            sendStatus(false);
+            AndroidUtilities.runOnUIThread(this, KEEPALIVE_INTERVAL_MS);
+        }
+    };
+
+    private NexogramAlwaysOnlineManager() {
+    }
+
+    public static synchronized void sync() {
+        sync(true);
+    }
+
+    public static synchronized void sync(boolean pullCloud) {
+        if (ApplicationLoader.applicationHandler == null) {
+            return;
+        }
+        if (pullCloud) {
+            pullFromCloudIfDue();
+        } else {
+            lastCloudPullMs = System.currentTimeMillis();
+        }
+        AndroidUtilities.cancelRunOnUIThread(TICK);
+        if (NexogramConfig.isAlwaysOnlineActiveNow()) {
+            running = true;
+            sendStatus(false);
+            AndroidUtilities.runOnUIThread(TICK, KEEPALIVE_INTERVAL_MS);
+        } else {
+            if (running) {
+                running = false;
+                sendStatus(true);
+            }
+        }
+    }
+
+    private static void pullFromCloudIfDue() {
+        long now = System.currentTimeMillis();
+        if (now - lastCloudPullMs < 20_000L) {
+            return;
+        }
+        lastCloudPullMs = now;
+        new Thread(() -> {
+            try {
+                long[] st = NexogramCloudClient.getInstance(ApplicationLoader.applicationContext).getAlwaysOnlineState();
+                if (st != null) {
+                    boolean enabled = st[0] == 1L;
+                    long untilMs = st[1];
+                    AndroidUtilities.runOnUIThread(() -> NexogramConfig.applyCloudAlwaysOnline(enabled, untilMs));
+                }
+            } catch (Throwable ignored) {
+            }
+        }, "NexogramOnlinePull").start();
+    }
+
+    private static void sendStatus(boolean offline) {
+        try {
+            int account = UserConfig.selectedAccount;
+            if (!UserConfig.getInstance(account).isClientActivated()) {
+                return;
+            }
+            TL_account.updateStatus req = new TL_account.updateStatus();
+            req.offline = offline;
+            ConnectionsManager.getInstance(account).sendRequest(req, null);
+        } catch (Throwable ignored) {
+        }
+    }
+}
