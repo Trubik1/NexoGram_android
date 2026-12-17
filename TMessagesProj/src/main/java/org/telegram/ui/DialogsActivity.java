@@ -15174,6 +15174,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 .setView(root)
                 .create();
         dlgHolder[0] = dlg;
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyTransparentWindow(dlg);
         dlg.show();
     }
 
