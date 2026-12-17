@@ -317,4 +317,20 @@ public final class NexogramConfig {
         }
         prefs().edit().putString("vault_chat_ids", sb.toString()).apply();
     }
+
+    public static boolean isShowGiftCaptions() {
+        return prefs().getBoolean("show_gift_captions", true);
+    }
+
+    public static void setShowGiftCaptions(boolean v) {
+        prefs().edit().putBoolean("show_gift_captions", v).apply();
+    }
+
+    public static boolean isBlackHoleDeleteEnabled() {
+        return prefs().getBoolean("black_hole_delete", true);
+    }
+
+    public static void setBlackHoleDeleteEnabled(boolean v) {
+        prefs().edit().putBoolean("black_hole_delete", v).apply();
+    }
 }
