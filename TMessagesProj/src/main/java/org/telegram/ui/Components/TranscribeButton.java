@@ -1076,6 +1076,7 @@ public class TranscribeButton {
         holder[0] = new android.app.AlertDialog.Builder(act)
                 .setView(root)
                 .create();
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyTransparentWindow(holder[0]);
         holder[0].show();
     }
 
