@@ -6,7 +6,10 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -397,10 +400,38 @@ public class MainTabsLayout extends AnimatedLinearLayout {
 
         super.dispatchDraw(canvas);
 
+        if (!drawTopDivider && getWidth() > 0 && getHeight() > 0) {
+            drawLiquidGlassRim(canvas);
+        }
+
         if (drawTopDivider) {
             dividerPaint.setColor(Theme.getDividerColor(resourcesProvider));
             canvas.drawLine(0, 1, getMeasuredWidth(), 1, dividerPaint);
         }
+    }
+
+    private final Paint liquidGlassRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF liquidGlassRect = new RectF();
+    private int lastGlassRimH = -1;
+
+    private void drawLiquidGlassRim(Canvas canvas) {
+        int w = getWidth();
+        int h = getHeight();
+        float inset = dp(0.75f);
+        liquidGlassRect.set(inset, inset, w - inset, h - inset);
+        float radius = h * 0.5f;
+        if (lastGlassRimH != h) {
+            lastGlassRimH = h;
+            liquidGlassRimPaint.setStyle(Paint.Style.STROKE);
+            liquidGlassRimPaint.setStrokeWidth(dp(1.1f));
+            liquidGlassRimPaint.setShader(new LinearGradient(
+                    0, 0, 0, h,
+                    new int[]{0x52FFFFFF, 0x12FFFFFF, 0x08FFFFFF, 0x2CFFFFFF},
+                    new float[]{0f, 0.35f, 0.72f, 1f},
+                    Shader.TileMode.CLAMP
+            ));
+        }
+        canvas.drawRoundRect(liquidGlassRect, radius, radius, liquidGlassRimPaint);
     }
 
 
