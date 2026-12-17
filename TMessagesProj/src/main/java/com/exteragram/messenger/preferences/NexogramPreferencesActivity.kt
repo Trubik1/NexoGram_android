@@ -54,6 +54,9 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         ROUNDED_CHAT_LIST,
         MUSIC_ISLAND,
         LOCAL_PREMIUM,
+        YANDEX_MUSIC_TOKEN,
+        ANTI_TTL,
+        ANTI_TTL_ARCHIVE,
         CHECK_UPDATES;
 
         val id: Int = ordinal + 100
@@ -111,6 +114,11 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asCheck(ItemId.ROUNDED_CHAT_LIST.id, "Скруглённый список чатов").setChecked(NexogramConfig.isRoundedChatListEnabled()))
         items.add(UItem.asCheck(ItemId.MUSIC_ISLAND.id, "Музыкальный островок сверху").setChecked(NexogramConfig.isMusicIslandEnabled()))
         items.add(UItem.asCheck(ItemId.LOCAL_PREMIUM.id, "Локальный Telegram Premium (staticGram)").setChecked(NexogramConfig.isLocalPremiumEnabled()))
+        val hasYmToken = NexogramConfig.getYandexMusicToken().isNotEmpty()
+        items.add(UItem.asButton(ItemId.YANDEX_MUSIC_TOKEN.id, "Яндекс Музыка (OAuth-токен)", if (hasYmToken) "Подключено" else "Не задан"))
+        items.add(UItem.asCheck(ItemId.ANTI_TTL.id, "Анти-TTL (сохранять секретные медиа)").setChecked(NexogramConfig.isAntiTtlEnabled()))
+        val ttlCount = com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.getSavedCount()
+        items.add(UItem.asButton(ItemId.ANTI_TTL_ARCHIVE.id, "Анти-TTL архив", "Файлов: $ttlCount"))
         items.add(UItem.asShadow("Подписи отображают текст подарка мелким шрифтом. Локальный Premium разблокирует клиентские иконки, темы и отключает рекламу без подписки."))
 
         items.add(UItem.asHeader("Обновления"))
@@ -248,6 +256,18 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             ItemId.LOCAL_PREMIUM -> {
                 NexogramConfig.setLocalPremiumEnabled(!NexogramConfig.isLocalPremiumEnabled())
                 listView.adapter?.update(true)
+            }
+            ItemId.YANDEX_MUSIC_TOKEN -> {
+                com.radolyn.ayugram.nexogram.NexogramYandexMusicHelper.showTokenDialog(parentActivity) {
+                    listView.adapter?.update(true)
+                }
+            }
+            ItemId.ANTI_TTL -> {
+                NexogramConfig.setAntiTtlEnabled(!NexogramConfig.isAntiTtlEnabled())
+                listView.adapter?.update(true)
+            }
+            ItemId.ANTI_TTL_ARCHIVE -> {
+                com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.showSavedTtlDialog(parentActivity)
             }
             ItemId.CHECK_UPDATES -> {
                 val act = parentActivity
