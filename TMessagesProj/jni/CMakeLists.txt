@@ -377,3 +377,15 @@ target_link_options(${NATIVE_LIB} PRIVATE
 
 include(AndroidNdkModules)
 android_ndk_import_module_cpufeatures()
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+add_subdirectory(whisper.cpp ${CMAKE_CURRENT_BINARY_DIR}/whisper_cpp EXCLUDE_FROM_ALL)
+add_library(nexowhisper SHARED whisper_jni.cpp)
+target_include_directories(nexowhisper PRIVATE whisper.cpp/include whisper.cpp/ggml/include)
+target_link_libraries(nexowhisper whisper log)
+target_link_options(nexowhisper PRIVATE "-Wl,-z,common-page-size=16384")
