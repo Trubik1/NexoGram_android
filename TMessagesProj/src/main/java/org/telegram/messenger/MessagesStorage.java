@@ -14941,13 +14941,31 @@ public class MessagesStorage extends BaseController {
                                 }
                             }
                         }
-                        if (!DialogObject.isEncryptedDialog(did) && !deleteFiles && did != currentUser) {
+                        boolean needFullRead = DialogObject.isEncryptedDialog(did) || deleteFiles || did == currentUser;
+                        boolean needArchiveSave = com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages();
+                        if (!needFullRead && !needArchiveSave) {
                             continue;
                         }
                         NativeByteBuffer data = cursor.byteBufferValue(1);
                         if (data != null) {
                             TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                             message.readAttachPath(data, currentUser);
+                            if (needArchiveSave && message != null) {
+                                long senderId = message.from_id != null ? MessageObject.getPeerId(message.from_id) : did;
+                                String mediaKind = "";
+                                if (message.media instanceof TLRPC.TL_messageMediaPhoto) {
+                                    mediaKind = "photo";
+                                } else if (message.media instanceof TLRPC.TL_messageMediaDocument) {
+                                    mediaKind = "document";
+                                } else if (message.media != null && !(message.media instanceof TLRPC.TL_messageMediaEmpty)) {
+                                    mediaKind = "media";
+                                }
+                                com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveDeleted(did, mid, senderId, message.message != null ? message.message : "", mediaKind, message.date);
+                            }
+                            if (!needFullRead) {
+                                data.reuse();
+                                continue;
+                            }
                             if (deletedMessages != null) {
                                 deletedMessages.add(message);
                             }
