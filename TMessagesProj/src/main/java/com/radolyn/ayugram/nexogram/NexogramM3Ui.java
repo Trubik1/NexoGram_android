@@ -92,6 +92,12 @@ public final class NexogramM3Ui {
         view.setBackground(bg);
     }
 
+    public static void applyTransparentWindow(android.app.Dialog dialog) {
+        if (dialog != null && dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+    }
+
     /**
      * Material 3 Expressive wavy linear progress bar (used for APK download, voice model download, AI loading).
      */
