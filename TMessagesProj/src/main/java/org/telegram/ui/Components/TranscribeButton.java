@@ -662,6 +662,23 @@ public class TranscribeButton {
         );
     }
 
+    public static void autoTranscribeIfEnabled(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null || !messageObject.isSent()) {
+            return;
+        }
+        if (!messageObject.isVoice() && !messageObject.isRoundVideo()) {
+            return;
+        }
+        if (!com.radolyn.ayugram.nexogram.NexogramConfig.isAutoTranscribeVoice()
+                || !com.radolyn.ayugram.nexogram.NexogramVoiceTranscriber.canUseAi()) {
+            return;
+        }
+        if (messageObject.messageOwner.voiceTranscription != null || isTranscribing(messageObject)) {
+            return;
+        }
+        transcribePressed(messageObject, true, null);
+    }
+
     private static void transcribePressed(MessageObject messageObject, boolean open, ChatMessageCell.ChatMessageCellDelegate delegate) {
         if (messageObject == null || messageObject.messageOwner == null || !messageObject.isSent()) {
             return;
@@ -768,10 +785,25 @@ public class TranscribeButton {
                     }
                 };
 
-                if (VoiceRecognitionController.isCustomRecognitionEnabled() && !UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
+                if (com.radolyn.ayugram.nexogram.NexogramVoiceTranscriber.canUseAi() && !UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
+                    MediaLoader.loadFiles(AccountInstance.getInstance(account), new ArrayList<>() {{
+                        add(messageObject);
+                    }}, count -> {
+                        String path = ChatUtils.getInstance().getPathToMessage(messageObject);
+                        com.radolyn.ayugram.nexogram.NexogramVoiceTranscriber.transcribeFile(path, messageObject, requestDelegate);
+                    });
+                } else if (VoiceRecognitionController.isCustomRecognitionEnabled() && !UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
                     MediaLoader.loadFiles(AccountInstance.getInstance(account), new ArrayList<>() {{
                         add(messageObject);
                     }}, count -> transcribeLocally(messageObject, requestDelegate));
+                } else if (!UserConfig.getInstance(account).isPremium() && !canTranscribeTrial(messageObject)) {
+                    if (transcribeOperationsByDialogPosition != null) {
+                        transcribeOperationsByDialogPosition.remove(reqInfoHash(messageObject));
+                    }
+                    AndroidUtilities.runOnUIThread(() -> {
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                        showNexogramTranscribeSetupDialog(messageObject, requestDelegate);
+                    });
                 } else {
                     ConnectionsManager.getInstance(account).sendRequest(req, requestDelegate, flags);
                 }
@@ -924,24 +956,127 @@ public class TranscribeButton {
     }
 
     public static boolean showTranscribeLock(MessageObject messageObject) {
-        if (messageObject == null || messageObject.messageOwner == null) {
-            return false;
-        }
-        if (VoiceRecognitionController.isCustomRecognitionEnabled()) {
-            return false;
-        }
-        if (isFreeTranscribeInChat(messageObject)) {
-            return false;
-        }
-        if (!TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription)) {
-            return false;
-        }
-        ConnectionsManager cc = ConnectionsManager.getInstance(messageObject.currentAccount);
-        MessagesController mc = MessagesController.getInstance(messageObject.currentAccount);
-        if (UserConfig.getInstance(messageObject.currentAccount).isPremium()) {
-            return false;
-        }
-        return mc.transcribeAudioTrialCooldownUntil != 0 && cc.getCurrentTime() <= mc.transcribeAudioTrialCooldownUntil && mc.transcribeAudioTrialCurrentNumber <= 0;
+        return false;
+    }
+
+    private static void showNexogramTranscribeSetupDialog(MessageObject messageObject, RequestDelegate onReadyTranscribe) {
+        android.app.Activity act = org.telegram.ui.LaunchActivity.instance;
+        if (act == null || act.isFinishing() || act.isDestroyed()) return;
+
+        int bgColor = Theme.getColor(Theme.key_dialogBackground);
+        int cardBg = Theme.getColor(Theme.key_windowBackgroundGray);
+        int textColor = Theme.getColor(Theme.key_dialogTextBlack);
+        int subColor = Theme.getColor(Theme.key_dialogTextGray3);
+        int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
+        int onAccent = Theme.getColor(Theme.key_featuredStickers_buttonText);
+
+        android.widget.LinearLayout root = new android.widget.LinearLayout(act);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setPadding(dp(22), dp(20), dp(22), dp(18));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyLiquidGlassCard(
+                root, bgColor, Theme.multAlpha(accent, 0.25f), 28);
+
+        android.widget.TextView title = new android.widget.TextView(act);
+        title.setText("Расшифровка ГС без Premium");
+        title.setTextSize(18f);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(textColor);
+        root.addView(title);
+
+        android.widget.TextView body = new android.widget.TextView(act);
+        body.setText("Для расшифровки голосовых без Telegram Premium скачайте локальную офлайн-модель (~32 МБ) или укажите AI API-ключ в Настройках Nexogram.");
+        body.setTextSize(14f);
+        body.setTextColor(subColor);
+        body.setPadding(0, dp(8), 0, dp(14));
+        root.addView(body);
+
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView wave =
+                new com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView(act, accent, cardBg);
+        wave.setVisibility(android.view.View.GONE);
+        android.widget.LinearLayout.LayoutParams wLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(22));
+        wLp.setMargins(0, 0, 0, dp(10));
+        wave.setLayoutParams(wLp);
+        root.addView(wave);
+
+        android.widget.TextView statusTv = new android.widget.TextView(act);
+        statusTv.setTextSize(12f);
+        statusTv.setTextColor(subColor);
+        statusTv.setVisibility(android.view.View.GONE);
+        statusTv.setPadding(0, 0, 0, dp(10));
+        root.addView(statusTv);
+
+        android.widget.LinearLayout actions = new android.widget.LinearLayout(act);
+        actions.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        actions.setGravity(android.view.Gravity.END);
+
+        final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
+
+        android.widget.TextView btnCancel = new android.widget.TextView(act);
+        btnCancel.setText("Позже");
+        btnCancel.setTextSize(14f);
+        btnCancel.setTypeface(AndroidUtilities.bold());
+        btnCancel.setTextColor(subColor);
+        btnCancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(btnCancel, cardBg, 0, 0, 20, 10);
+        android.widget.LinearLayout.LayoutParams cLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        cLp.setMargins(0, 0, dp(8), 0);
+        btnCancel.setLayoutParams(cLp);
+        btnCancel.setOnClickListener(v -> {
+            if (holder[0] != null) holder[0].dismiss();
+        });
+        actions.addView(btnCancel);
+
+        android.widget.TextView btnDownload = new android.widget.TextView(act);
+        btnDownload.setText("Скачать модель (32 МБ)");
+        btnDownload.setTextSize(14f);
+        btnDownload.setTypeface(AndroidUtilities.bold());
+        btnDownload.setTextColor(onAccent);
+        btnDownload.setPadding(dp(18), dp(10), dp(18), dp(10));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(btnDownload, accent, 0, 0, 22, 10);
+        btnDownload.setOnClickListener(v -> {
+            btnDownload.setEnabled(false);
+            btnDownload.setAlpha(0.6f);
+            wave.setVisibility(android.view.View.VISIBLE);
+            wave.setActive(true);
+            statusTv.setVisibility(android.view.View.VISIBLE);
+            statusTv.setText("Загрузка офлайн-модели...");
+            com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.downloadModelAsync(new com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.DownloadCallback() {
+                @Override
+                public void onProgress(int percent, long downloadedBytes, long totalBytes) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        wave.setProgress(percent / 100f);
+                        statusTv.setText("Загрузка: " + percent + "%");
+                    });
+                }
+
+                @Override
+                public void onComplete(boolean success, String error) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        wave.setActive(false);
+                        if (success) {
+                            if (holder[0] != null) holder[0].dismiss();
+                            String path = ChatUtils.getInstance().getPathToMessage(messageObject);
+                            if (!TextUtils.isEmpty(path)) {
+                                com.radolyn.ayugram.nexogram.NexogramVoiceTranscriber.transcribeFile(path, messageObject, onReadyTranscribe);
+                            }
+                        } else {
+                            btnDownload.setEnabled(true);
+                            btnDownload.setAlpha(1f);
+                            statusTv.setText("Ошибка загрузки: " + error);
+                        }
+                    });
+                }
+            });
+        });
+        actions.addView(btnDownload);
+        root.addView(actions);
+
+        holder[0] = new android.app.AlertDialog.Builder(act)
+                .setView(root)
+                .create();
+        holder[0].show();
     }
 
     public boolean isIconReady() {
