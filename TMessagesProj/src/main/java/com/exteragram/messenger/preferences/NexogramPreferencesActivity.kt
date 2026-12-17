@@ -49,6 +49,11 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         AUTO_TRANSCRIBE,
         SHOW_GIFT_CAPTIONS,
         BLACK_HOLE_DELETE,
+        BUBBLE_INPUT,
+        SQUIRCLE_BUBBLES,
+        ROUNDED_CHAT_LIST,
+        MUSIC_ISLAND,
+        LOCAL_PREMIUM,
         CHECK_UPDATES;
 
         val id: Int = ordinal + 100
@@ -101,7 +106,12 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asHeader("Интерфейс и эффекты"))
         items.add(UItem.asCheck(ItemId.SHOW_GIFT_CAPTIONS.id, "Подписи под подарками").setChecked(NexogramConfig.isShowGiftCaptions()))
         items.add(UItem.asCheck(ItemId.BLACK_HOLE_DELETE.id, "Анимация удаления «Чёрная дыра»").setChecked(NexogramConfig.isBlackHoleDeleteEnabled()))
-        items.add(UItem.asShadow("Подписи отображают текст подарка мелким шрифтом прямо в сетке профиля."))
+        items.add(UItem.asCheck(ItemId.BUBBLE_INPUT.id, "Поле ввода пузырём").setChecked(NexogramConfig.isBubbleInputEnabled()))
+        items.add(UItem.asCheck(ItemId.SQUIRCLE_BUBBLES.id, "Squircle-пузыри сообщений").setChecked(NexogramConfig.isSquircleBubblesEnabled()))
+        items.add(UItem.asCheck(ItemId.ROUNDED_CHAT_LIST.id, "Скруглённый список чатов").setChecked(NexogramConfig.isRoundedChatListEnabled()))
+        items.add(UItem.asCheck(ItemId.MUSIC_ISLAND.id, "Музыкальный островок сверху").setChecked(NexogramConfig.isMusicIslandEnabled()))
+        items.add(UItem.asCheck(ItemId.LOCAL_PREMIUM.id, "Локальный Telegram Premium (staticGram)").setChecked(NexogramConfig.isLocalPremiumEnabled()))
+        items.add(UItem.asShadow("Подписи отображают текст подарка мелким шрифтом. Локальный Premium разблокирует клиентские иконки, темы и отключает рекламу без подписки."))
 
         items.add(UItem.asHeader("Обновления"))
         items.add(UItem.asButton(ItemId.CHECK_UPDATES.id, "Проверить обновления Nexogram", "Скачать и установить APK"))
@@ -214,6 +224,29 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.BLACK_HOLE_DELETE -> {
                 NexogramConfig.setBlackHoleDeleteEnabled(!NexogramConfig.isBlackHoleDeleteEnabled())
+                listView.adapter?.update(true)
+            }
+            ItemId.BUBBLE_INPUT -> {
+                NexogramConfig.setBubbleInputEnabled(!NexogramConfig.isBubbleInputEnabled())
+                listView.adapter?.update(true)
+            }
+            ItemId.SQUIRCLE_BUBBLES -> {
+                val next = !NexogramConfig.isSquircleBubblesEnabled()
+                NexogramConfig.setSquircleBubblesEnabled(next)
+                org.telegram.messenger.SharedConfig.bubbleRadius = if (next) 18 else 12
+                listView.adapter?.update(true)
+            }
+            ItemId.ROUNDED_CHAT_LIST -> {
+                NexogramConfig.setRoundedChatListEnabled(!NexogramConfig.isRoundedChatListEnabled())
+                listView.adapter?.update(true)
+                notificationCenter.postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+            }
+            ItemId.MUSIC_ISLAND -> {
+                NexogramConfig.setMusicIslandEnabled(!NexogramConfig.isMusicIslandEnabled())
+                listView.adapter?.update(true)
+            }
+            ItemId.LOCAL_PREMIUM -> {
+                NexogramConfig.setLocalPremiumEnabled(!NexogramConfig.isLocalPremiumEnabled())
                 listView.adapter?.update(true)
             }
             ItemId.CHECK_UPDATES -> {
