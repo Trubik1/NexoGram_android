@@ -523,6 +523,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         super.onCreate(savedInstanceState);
         updateTaskDescription();
+        AndroidUtilities.runOnUIThread(() -> com.radolyn.ayugram.nexogram.NexogramUpdater.checkForUpdates(LaunchActivity.this, true), 4000);
         if (Build.VERSION.SDK_INT >= 24) {
             AndroidUtilities.isInMultiwindow = isInMultiWindowMode();
         }
