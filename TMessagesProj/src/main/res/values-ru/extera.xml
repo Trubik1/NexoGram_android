@@ -13,7 +13,7 @@
 
 <resources>
     <string name="exteraAppName" translatable="false">exteraGram</string>
-    <string name="Preferences">Настройки exteraGram</string>
+    <string name="Preferences">Настройки Nexogram</string>
 
     <!-- Главное меню -->
     <string name="Links">Ссылки</string>
