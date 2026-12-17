@@ -245,6 +245,17 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         TextureView textureView = new TextureView(context);
         frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));
+        android.widget.ImageView nexogramLogoView = new android.widget.ImageView(context);
+        nexogramLogoView.setImageResource(R.drawable.nexogram_icon_raw);
+        nexogramLogoView.setClipToOutline(true);
+        nexogramLogoView.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(30));
+            }
+        });
+        frameLayout2.addView(nexogramLogoView, LayoutHelper.createFrame(136, 136, Gravity.CENTER));
+        textureView.setVisibility(View.INVISIBLE);
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
@@ -309,6 +320,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             @Override
             public void onPageSelected(int i) {
                 currentViewPagerPage = i;
+                boolean showNexogramLogo = (i == 0);
+                nexogramLogoView.setVisibility(showNexogramLogo ? View.VISIBLE : View.GONE);
+                textureView.setVisibility(showNexogramLogo ? View.INVISIBLE : View.VISIBLE);
             }
 
             @Override
