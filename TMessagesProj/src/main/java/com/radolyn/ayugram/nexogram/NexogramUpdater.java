@@ -194,6 +194,7 @@ public final class NexogramUpdater {
                 .setView(root)
                 .create();
         holder[0] = dlg;
+        NexogramM3Ui.applyTransparentWindow(dlg);
         dlg.show();
     }
 
