@@ -2443,6 +2443,23 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 });
             }
 
+            if (activityMode == MODE_LOGIN) {
+                TextView qrLoginButton = new TextView(context);
+                qrLoginButton.setText("Войти по QR-коду");
+                qrLoginButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                qrLoginButton.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
+                qrLoginButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+                qrLoginButton.setGravity(Gravity.CENTER);
+                qrLoginButton.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(16), AndroidUtilities.dp(10));
+                qrLoginButton.setOnClickListener(v -> com.radolyn.ayugram.nexogram.NexogramQrLoginHelper.showQrLoginDialog(
+                        LoginActivity.this,
+                        currentAccount,
+                        res -> onAuthSuccess(res)
+                ));
+                addView(qrLoginButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 16, 8, 16, 0));
+                bottomMargin -= 24;
+            }
+
             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
                 Space bottomSpacer = new Space(context);
                 bottomSpacer.setMinimumHeight(AndroidUtilities.dp(bottomMargin));
