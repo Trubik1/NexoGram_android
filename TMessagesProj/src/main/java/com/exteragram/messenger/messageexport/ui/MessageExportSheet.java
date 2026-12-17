@@ -153,10 +153,11 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView titleView = new TextView(context);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextColor(iconColor);
         titleView.setSingleLine();
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleView.setGravity(Gravity.CENTER);
         titleView.setText(getString(R.string.MessageExportTitle));
         titles.addView(titleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
@@ -167,7 +168,7 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         subtitleView.setSingleLine();
         subtitleView.setGravity(Gravity.CENTER);
         titles.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
-        header.addView(titles, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 64, 0, 64, 0));
+        header.addView(titles, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 64, 0, 122, 0));
 
         dayNightDrawable = new RLottieDrawable(R.raw.sun_outline, dp(24), dp(24), false, null);
         dayNightDrawable.setAllowDecodeSingleFrame(true);
