@@ -3246,6 +3246,19 @@ public class LocaleController {
             return getString("ALongTimeAgo", R.string.ALongTimeAgo);
         } else {
             int currentTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
+            if (user.self && !com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets()) {
+                if (isOnline != null) {
+                    isOnline[0] = false;
+                }
+                if (user.status.expires > 0 && user.status.expires <= currentTime) {
+                    return formatDateOnline(user.status.expires, madeShorter, relative);
+                }
+                int lastReal = com.radolyn.ayugram.nexogram.NexogramConfig.getLastOnlineTimestampSec();
+                if (lastReal > 0) {
+                    return formatDateOnline(lastReal, madeShorter, relative);
+                }
+                return getString("Lately", R.string.Lately);
+            }
             if (user.status.expires > currentTime) {
                 if (isOnline != null) {
                     isOnline[0] = true;
