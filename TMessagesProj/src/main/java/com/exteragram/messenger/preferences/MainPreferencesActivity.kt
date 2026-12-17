@@ -49,6 +49,7 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
         GENERAL_CATEGORY,
         APPEARANCE_CATEGORY,
         CHATS_CATEGORY,
+        NEXOGRAM_CATEGORY,
         PLUGINS_CATEGORY,
         OTHER_CATEGORY,
         CHANNEL,
@@ -91,24 +92,9 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
         items.add(uButton(PreferenceItem.GENERAL_CATEGORY, getString(R.string.General), R.drawable.msg_media, linkAlias = "general"))
         items.add(uButton(PreferenceItem.APPEARANCE_CATEGORY, getString(R.string.Appearance), R.drawable.msg_theme, linkAlias = "appearance"))
         items.add(uButton(PreferenceItem.CHATS_CATEGORY, getString(R.string.SearchAllChatsShort), R.drawable.msg_discussion, linkAlias = "chats"))
+        items.add(uButton(PreferenceItem.NEXOGRAM_CATEGORY, "Nexogram & AyuGram", R.drawable.msg_secret, linkAlias = "nexogram"))
         items.addIf(PluginsController.isPluginEngineSupported(), uButton(PreferenceItem.PLUGINS_CATEGORY, getString(R.string.Plugins), R.drawable.msg_plugins, linkAlias = "plugins"))
         items.add(uButton(PreferenceItem.OTHER_CATEGORY, getString(R.string.LocalOther), R.drawable.msg_fave, linkAlias = "other"))
-        items.add(UItem.asShadow())
-
-        items.add(UItem.asHeader(getString(R.string.Links)))
-        val community = findCommunity()
-        val linkedPeers = community?.let { messagesController.getChatFull(it.id)?.linked_peers }
-        val chat = community ?: findChannel()
-        val title = chat?.title ?: getString(R.string.exteraAppName)
-        val subtitle = if (linkedPeers.isNullOrEmpty()) "@$CHANNEL_USERNAME · @$FORUM_USERNAME" else formatPluralString("CommunityWithChats", linkedPeers.size)
-        items.add(
-            CommunityCardCell.Factory.of(PreferenceItem.COMMUNITY.id, chat, title, subtitle)
-                .setLinkAlias("community", this)
-                .setLinkAlias("channel", this)
-                .setLinkAlias("chat", this)
-        )
-        items.add(uButton(PreferenceItem.CROWDIN, getString(R.string.Crowdin), R.drawable.msg_translate, "Crowdin", linkAlias = "crowdin"))
-        items.add(uButton(PreferenceItem.SOURCE_CODE, getString(R.string.SourceCode), R.drawable.msg_delete, "GitHub", showDivider = false, linkAlias = "sourceCode"))
         items.add(UItem.asShadow())
     }
 
@@ -120,6 +106,7 @@ class MainPreferencesActivity : BasePreferencesActivity(), NotificationCenter.No
             PreferenceItem.GENERAL_CATEGORY -> presentFragment(GeneralPreferencesActivity())
             PreferenceItem.APPEARANCE_CATEGORY -> presentFragment(AppearancePreferencesActivity())
             PreferenceItem.CHATS_CATEGORY -> presentFragment(ChatsPreferencesActivity())
+            PreferenceItem.NEXOGRAM_CATEGORY -> presentFragment(NexogramPreferencesActivity())
             PreferenceItem.PLUGINS_CATEGORY -> presentFragment(PluginsActivity())
             PreferenceItem.OTHER_CATEGORY -> presentFragment(OtherPreferencesActivity())
             PreferenceItem.CHANNEL -> messagesController.openByUserName(CHANNEL_USERNAME, this, 1)
