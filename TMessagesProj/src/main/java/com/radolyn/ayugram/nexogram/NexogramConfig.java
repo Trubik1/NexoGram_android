@@ -333,4 +333,45 @@ public final class NexogramConfig {
     public static void setBlackHoleDeleteEnabled(boolean v) {
         prefs().edit().putBoolean("black_hole_delete", v).apply();
     }
+
+    // --- mokaGram & staticGram features ---
+    public static boolean isBubbleInputEnabled() {
+        return prefs().getBoolean("moka_bubble_input", true);
+    }
+
+    public static void setBubbleInputEnabled(boolean v) {
+        prefs().edit().putBoolean("moka_bubble_input", v).apply();
+    }
+
+    public static boolean isSquircleBubblesEnabled() {
+        return prefs().getBoolean("moka_squircle_bubbles", true);
+    }
+
+    public static void setSquircleBubblesEnabled(boolean v) {
+        prefs().edit().putBoolean("moka_squircle_bubbles", v).apply();
+    }
+
+    public static boolean isRoundedChatListEnabled() {
+        return prefs().getBoolean("moka_rounded_chat_list", true);
+    }
+
+    public static void setRoundedChatListEnabled(boolean v) {
+        prefs().edit().putBoolean("moka_rounded_chat_list", v).apply();
+    }
+
+    public static boolean isMusicIslandEnabled() {
+        return prefs().getBoolean("moka_music_island", true);
+    }
+
+    public static void setMusicIslandEnabled(boolean v) {
+        prefs().edit().putBoolean("moka_music_island", v).apply();
+    }
+
+    public static boolean isLocalPremiumEnabled() {
+        return prefs().getBoolean("static_local_premium", true);
+    }
+
+    public static void setLocalPremiumEnabled(boolean v) {
+        prefs().edit().putBoolean("static_local_premium", v).apply();
+    }
 }
