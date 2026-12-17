@@ -4368,6 +4368,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 canvas.restore();
             }
 
+            if (translationX == 0 && com.radolyn.ayugram.nexogram.NexogramConfig.isRoundedChatListEnabled()) {
+                rect.set(dp(8), dp(2.5f), getMeasuredWidth() - dp(8), getMeasuredHeight() - dp(2.5f));
+                Theme.dialogs_pinnedPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.045f));
+                canvas.drawRoundRect(rect, dp(16), dp(16), Theme.dialogs_pinnedPaint);
+            }
+
             if (translationX != 0) {
                 if (cornerProgress < 1.0f) {
                     cornerProgress += 16f / 150.0f;
