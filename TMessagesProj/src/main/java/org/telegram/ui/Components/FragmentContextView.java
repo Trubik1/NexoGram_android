@@ -1258,7 +1258,17 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             avatars.setStyle(currentStyle);
             avatars.setLayoutParams(LayoutHelper.createFrame(108, getStyleHeight(), Gravity.LEFT | Gravity.TOP));
         }
-        frameLayout.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, getStyleHeight(), Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
+        if (style == STYLE_AUDIO_PLAYER && com.radolyn.ayugram.nexogram.NexogramConfig.isMusicIslandEnabled()) {
+            frameLayout.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, getStyleHeight(), Gravity.TOP | Gravity.LEFT, 12, 2, 12, 2));
+            com.radolyn.ayugram.nexogram.NexogramM3Ui.applyLiquidGlassCard(
+                    frameLayout,
+                    Theme.isCurrentThemeDark() ? 0xD814161D : 0xDCF8FAFC,
+                    Theme.isCurrentThemeDark() ? 0x33FFFFFF : 0x26000000,
+                    18
+            );
+        } else {
+            frameLayout.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, getStyleHeight(), Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
+        }
         if (topPadding > 0 && topPadding != AndroidUtilities.dp2(getStyleHeight())) {
             setTopPadding(AndroidUtilities.dp2(getStyleHeight()));
         }
