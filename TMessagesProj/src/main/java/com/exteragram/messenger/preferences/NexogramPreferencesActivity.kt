@@ -1,0 +1,575 @@
+package com.exteragram.messenger.preferences
+
+import android.text.InputType
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
+import com.radolyn.ayugram.nexogram.NexogramArchiveDb
+import com.radolyn.ayugram.nexogram.NexogramCloudClient
+import com.radolyn.ayugram.nexogram.NexogramConfig
+import com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper
+import com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel
+import com.radolyn.ayugram.nexogram.NexogramUpdater
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.R
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.UItem
+import org.telegram.ui.Components.UniversalAdapter
+import java.util.ArrayList
+
+class NexogramPreferencesActivity : BasePreferencesActivity() {
+
+    private enum class ItemId {
+        GHOST_MASTER,
+        SEND_READ,
+        SEND_TYPING,
+        SEND_ONLINE,
+        STORY_GHOST,
+        MARK_READ_AFTER_SEND,
+        SCHEDULED_SEND,
+        SAVE_DELETED,
+        SAVE_EDITED,
+        HIDE_FORWARD_AUTHOR,
+        DISABLE_ADS,
+        VIEW_ARCHIVE,
+        CLEAR_ARCHIVE,
+        CLOUD_URL,
+        CLOUD_TOKEN,
+        ALWAYS_ONLINE,
+        TIMED_ONLINE,
+        ONLINE_TRACKER,
+        AUTO_REPLIES,
+        VAULT_PIN,
+        FAKE_NOTIFY,
+        AI_PROVIDER,
+        AI_KEY,
+        LOCAL_VOICE_MODEL,
+        AUTO_TRANSCRIBE,
+        CHECK_UPDATES;
+
+        val id: Int = ordinal + 100
+    }
+
+    override fun getTitle(): String = "Nexogram & AyuGram"
+
+    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+        items.add(UItem.asHeader("Режим призрака (Ghost Mode)"))
+        items.add(UItem.asCheck(ItemId.GHOST_MASTER.id, "Включить режим призрака").setChecked(NexogramConfig.isGhostModeEnabled()))
+        items.add(UItem.asCheck(ItemId.SEND_READ.id, "Отправлять статус прочтения").setChecked(NexogramConfig.isSendReadPackets()))
+        items.add(UItem.asCheck(ItemId.SEND_TYPING.id, "Показывать статус набора / записи").setChecked(NexogramConfig.isSendUploadProgress()))
+        items.add(UItem.asCheck(ItemId.SEND_ONLINE.id, "Отправлять статус «В сети»").setChecked(NexogramConfig.isSendOnlinePackets()))
+        items.add(UItem.asCheck(ItemId.STORY_GHOST.id, "Режим призрака для историй").setChecked(NexogramConfig.isStoryGhostMode()))
+        items.add(UItem.asCheck(ItemId.MARK_READ_AFTER_SEND.id, "Читать чат после отправки сообщения").setChecked(NexogramConfig.isMarkReadAfterSend()))
+        items.add(UItem.asCheck(ItemId.SCHEDULED_SEND.id, "Отложенная отправка (~10 сек)").setChecked(NexogramConfig.isUseScheduledMessages()))
+        items.add(UItem.asShadow("В режиме призрака вы не читаете сообщения, не показываете набор текста и остаётесь офлайн."))
+
+        items.add(UItem.asHeader("Шпион и пересылка"))
+        items.add(UItem.asCheck(ItemId.SAVE_DELETED.id, "Сохранять удалённые сообщения").setChecked(NexogramConfig.isSaveDeletedMessages()))
+        items.add(UItem.asCheck(ItemId.SAVE_EDITED.id, "Сохранять историю правок").setChecked(NexogramConfig.isSaveEditedMessages()))
+        items.add(UItem.asCheck(ItemId.HIDE_FORWARD_AUTHOR.id, "Пересылать без автора по умолчанию").setChecked(NexogramConfig.isHideAuthorOnForward()))
+        items.add(UItem.asCheck(ItemId.DISABLE_ADS.id, "Отключить рекламу в каналах").setChecked(NexogramConfig.isDisableAds()))
+        val archiveCount = NexogramArchiveDb.getInstance().getTotalCount()
+        items.add(UItem.asButton(ItemId.VIEW_ARCHIVE.id, "Архив удалённых и правок", "Записей: $archiveCount"))
+        items.add(UItem.asButton(ItemId.CLEAR_ARCHIVE.id, "Очистить локальный архив удалёнок"))
+        items.add(UItem.asShadow())
+
+        items.add(UItem.asHeader("Nexogram Cloud 24/7"))
+        val cloudUrl = NexogramConfig.getCloudUrl()
+        items.add(UItem.asButton(ItemId.CLOUD_URL.id, "URL облачного сервера", cloudUrl))
+        val hasToken = NexogramConfig.getCloudToken().isNotEmpty()
+        items.add(UItem.asButton(ItemId.CLOUD_TOKEN.id, "Токен облака (SYNC_AUTH_TOKEN)", if (hasToken) "Настроен" else "Не задан"))
+        items.add(UItem.asCheck(ItemId.ALWAYS_ONLINE.id, "Всегда онлайн (пока не выключу)").setChecked(NexogramConfig.isAlwaysOnlineActiveNow()))
+        items.add(UItem.asButton(ItemId.TIMED_ONLINE.id, "Быть в сети по таймеру", NexogramConfig.getAlwaysOnlineStatusSummary()))
+        items.add(UItem.asButton(ItemId.ONLINE_TRACKER.id, "Трекер онлайна (24/7 Cloud)", "Отслеживать вход контактов"))
+        items.add(UItem.asButton(ItemId.AUTO_REPLIES.id, "Автоответы и триггеры (24/7)", "Одноразовые / Новые чаты"))
+        items.add(UItem.asButton(ItemId.VAULT_PIN.id, "Секретный Сейф (ПИН-код)", if (NexogramConfig.hasVaultPin()) "Настроен" else "Не задан"))
+        items.add(UItem.asButton(ItemId.FAKE_NOTIFY.id, "Искусственное уведомление", "Запланировать"))
+        items.add(UItem.asShadow())
+
+        items.add(UItem.asHeader("ИИ-анализ чата и расшифровка ГС"))
+        items.add(UItem.asButton(ItemId.AI_PROVIDER.id, "Провайдер ИИ", NexogramConfig.getAiProvider()))
+        val hasKey = NexogramConfig.getAiApiKey().isNotEmpty()
+        items.add(UItem.asButton(ItemId.AI_KEY.id, "API-ключ ИИ", if (hasKey) "Настроен" else "Не задан"))
+        items.add(UItem.asButton(ItemId.LOCAL_VOICE_MODEL.id, "Локальная модель ГС (~32 МБ)", NexogramLocalVoiceModel.getModelStatusSummary()))
+        items.add(UItem.asCheck(ItemId.AUTO_TRANSCRIBE.id, "Авторасшифровка ГС через ИИ").setChecked(NexogramConfig.isAutoTranscribeVoice()))
+        items.add(UItem.asShadow("При заданном API-ключе или скачанной локальной модели (~32 МБ) голосовые сообщения и кружки расшифровываются бесплатно без Telegram Premium."))
+
+        items.add(UItem.asHeader("Обновления"))
+        items.add(UItem.asButton(ItemId.CHECK_UPDATES.id, "Проверить обновления Nexogram", "Скачать и установить APK"))
+        items.add(UItem.asShadow())
+    }
+
+    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
+        val itemId = ItemId.entries.firstOrNull { it.id == item.id } ?: return
+        when (itemId) {
+            ItemId.GHOST_MASTER -> {
+                NexogramConfig.setGhostModeEnabled(!NexogramConfig.isGhostModeEnabled())
+                listView.adapter?.update(true)
+            }
+            ItemId.SEND_READ -> {
+                NexogramConfig.setSendReadPackets(!NexogramConfig.isSendReadPacketsRaw())
+                listView.adapter?.update(true)
+            }
+            ItemId.SEND_TYPING -> {
+                NexogramConfig.setSendUploadProgress(!NexogramConfig.isSendUploadProgressRaw())
+                listView.adapter?.update(true)
+            }
+            ItemId.SEND_ONLINE -> {
+                NexogramConfig.setSendOnlinePackets(!NexogramConfig.isSendOnlinePacketsRaw())
+                listView.adapter?.update(true)
+            }
+            ItemId.STORY_GHOST -> {
+                NexogramConfig.setStoryGhostMode(!NexogramConfig.isStoryGhostMode())
+                listView.adapter?.update(true)
+            }
+            ItemId.MARK_READ_AFTER_SEND -> {
+                NexogramConfig.setMarkReadAfterSend(!NexogramConfig.isMarkReadAfterSend())
+                listView.adapter?.update(true)
+            }
+            ItemId.SCHEDULED_SEND -> {
+                NexogramConfig.setUseScheduledMessages(!NexogramConfig.isUseScheduledMessages())
+                listView.adapter?.update(true)
+            }
+            ItemId.SAVE_DELETED -> {
+                NexogramConfig.setSaveDeletedMessages(!NexogramConfig.isSaveDeletedMessages())
+                listView.adapter?.update(true)
+            }
+            ItemId.SAVE_EDITED -> {
+                NexogramConfig.setSaveEditedMessages(!NexogramConfig.isSaveEditedMessages())
+                listView.adapter?.update(true)
+            }
+            ItemId.HIDE_FORWARD_AUTHOR -> {
+                NexogramConfig.setHideAuthorOnForward(!NexogramConfig.isHideAuthorOnForward())
+                listView.adapter?.update(true)
+            }
+            ItemId.DISABLE_ADS -> {
+                NexogramConfig.setDisableAds(!NexogramConfig.isDisableAds())
+                listView.adapter?.update(true)
+            }
+            ItemId.VIEW_ARCHIVE -> showArchiveDialog()
+            ItemId.CLEAR_ARCHIVE -> {
+                NexogramArchiveDb.getInstance().clearAll()
+                Toast.makeText(parentActivity, "Локальный архив очищен", Toast.LENGTH_SHORT).show()
+                listView.adapter?.update(true)
+            }
+            ItemId.CLOUD_URL -> showInputDialog("URL облачного сервера", NexogramConfig.getCloudUrl(), false) { v ->
+                NexogramConfig.setCloudUrl(v)
+                NexogramCloudClient.getInstance(parentActivity).setServerUrl(v)
+                listView.adapter?.update(true)
+            }
+            ItemId.CLOUD_TOKEN -> showInputDialog("Токен сервера (SYNC_AUTH_TOKEN)", NexogramConfig.getCloudToken(), true) { v ->
+                NexogramConfig.setCloudToken(v)
+                NexogramCloudClient.getInstance(parentActivity).setAuthToken(v)
+                listView.adapter?.update(true)
+            }
+            ItemId.ALWAYS_ONLINE -> {
+                val next = !NexogramConfig.isAlwaysOnlineActiveNow()
+                NexogramConfig.setAlwaysOnline24x7(next)
+                listView.adapter?.update(true)
+            }
+            ItemId.TIMED_ONLINE -> showTimedOnlineDialog()
+            ItemId.ONLINE_TRACKER -> showOnlineTrackerDialog()
+            ItemId.AUTO_REPLIES -> showAutoRepliesDialog()
+            ItemId.VAULT_PIN -> showInputDialog("ПИН-код Секретного Сейфа (мин. 4 цифры)", "", true) { v ->
+                if (v.length >= 4) {
+                    NexogramConfig.setVaultPin(v)
+                    Toast.makeText(parentActivity, "ПИН-код Сейфа сохранён", Toast.LENGTH_SHORT).show()
+                    listView.adapter?.update(true)
+                } else {
+                    Toast.makeText(parentActivity, "Минимум 4 цифры", Toast.LENGTH_SHORT).show()
+                }
+            }
+            ItemId.FAKE_NOTIFY -> showFakeNotifyDialog()
+            ItemId.AI_PROVIDER -> {
+                val providers = arrayOf("gemini", "openai", "groq")
+                AlertDialog.Builder(parentActivity)
+                    .setTitle("Провайдер ИИ")
+                    .setItems(providers) { _, which ->
+                        NexogramConfig.setAiProvider(providers[which])
+                        listView.adapter?.update(true)
+                    }
+                    .show()
+            }
+            ItemId.AI_KEY -> showInputDialog("API-ключ ИИ", NexogramConfig.getAiApiKey(), true) { v ->
+                NexogramConfig.setAiApiKey(v)
+                listView.adapter?.update(true)
+            }
+            ItemId.LOCAL_VOICE_MODEL -> handleLocalVoiceModelClick()
+            ItemId.AUTO_TRANSCRIBE -> {
+                NexogramConfig.setAutoTranscribeVoice(!NexogramConfig.isAutoTranscribeVoice())
+                listView.adapter?.update(true)
+            }
+            ItemId.CHECK_UPDATES -> {
+                val act = parentActivity
+                if (act != null) {
+                    NexogramUpdater.checkForUpdates(act, false)
+                }
+            }
+        }
+        listView.adapter?.update(true)
+    }
+
+    private fun showFakeNotifyDialog() {
+        val ctx = parentActivity ?: return
+        val box = LinearLayout(ctx)
+        box.orientation = LinearLayout.VERTICAL
+        val pad = AndroidUtilities.dp(18f)
+        box.setPadding(pad, AndroidUtilities.dp(8f), pad, AndroidUtilities.dp(4f))
+
+        val senderInput = EditText(ctx)
+        senderInput.hint = "Имя отправителя"
+        val textInput = EditText(ctx)
+        textInput.hint = "Текст уведомления"
+        val delayInput = EditText(ctx)
+        delayInput.hint = "Через сколько секунд (напр. 10)"
+        delayInput.inputType = InputType.TYPE_CLASS_NUMBER
+        delayInput.setText("10")
+
+        box.addView(senderInput)
+        box.addView(textInput)
+        box.addView(delayInput)
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Искусственное уведомление")
+            .setView(box)
+            .setPositiveButton("Запланировать") { _, _ ->
+                val sender = senderInput.text.toString().trim().ifEmpty { "Nexogram" }
+                val msg = textInput.text.toString().trim().ifEmpty { "Новое сообщение" }
+                val sec = delayInput.text.toString().trim().toLongOrNull() ?: 10L
+                val triggerSec = (System.currentTimeMillis() / 1000L) + sec
+                NexogramFakeNotifyHelper.scheduleLocalNotification(ctx, triggerSec, sender, msg, "", triggerSec)
+                Thread {
+                    NexogramCloudClient.getInstance(ctx).createFakeNotification(sender, msg, "", triggerSec)
+                }.start()
+                Toast.makeText(ctx, "Уведомление через $sec сек", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showInputDialog(title: String, initial: String, secret: Boolean, onSave: (String) -> Unit) {
+        val ctx = parentActivity ?: return
+        val box = LinearLayout(ctx)
+        box.orientation = LinearLayout.VERTICAL
+        val pad = AndroidUtilities.dp(18f)
+        box.setPadding(pad, AndroidUtilities.dp(8f), pad, AndroidUtilities.dp(4f))
+        val input = EditText(ctx)
+        input.setText(initial)
+        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        input.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText))
+        if (secret) {
+            input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        box.addView(input)
+        AlertDialog.Builder(ctx)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton("Сохранить") { _, _ -> onSave(input.text.toString().trim()) }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showTimedOnlineDialog() {
+        val ctx = parentActivity ?: return
+        val options = arrayOf(
+            "На 20 минут",
+            "На 1 час",
+            "На 3 часа",
+            "На 5 часов",
+            "Своё время (в минутах)...",
+            "Постоянно (пока не выключу)",
+            "Выключить онлайн-режим"
+        )
+        AlertDialog.Builder(ctx)
+            .setTitle("Режим «В сети»")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> NexogramConfig.setAlwaysOnlineTimed(20L * 60_000L)
+                    1 -> NexogramConfig.setAlwaysOnlineTimed(60L * 60_000L)
+                    2 -> NexogramConfig.setAlwaysOnlineTimed(180L * 60_000L)
+                    3 -> NexogramConfig.setAlwaysOnlineTimed(300L * 60_000L)
+                    4 -> {
+                        showInputDialog("Минут в сети (например, 45)", "30", false) { raw ->
+                            val mins = raw.toLongOrNull() ?: 0L
+                            if (mins > 0L) {
+                                NexogramConfig.setAlwaysOnlineTimed(mins * 60_000L)
+                                Toast.makeText(ctx, "Онлайн на $mins мин", Toast.LENGTH_SHORT).show()
+                                listView.adapter?.update(true)
+                            }
+                        }
+                        return@setItems
+                    }
+                    5 -> NexogramConfig.setAlwaysOnline24x7(true)
+                    6 -> NexogramConfig.setAlwaysOnline24x7(false)
+                }
+                Toast.makeText(ctx, NexogramConfig.getAlwaysOnlineStatusSummary(), Toast.LENGTH_SHORT).show()
+                listView.adapter?.update(true)
+            }
+            .show()
+    }
+
+    private fun showArchiveDialog() {
+        val ctx = parentActivity ?: return
+        val items = NexogramArchiveDb.getInstance().getRecentAllSummary(60)
+        if (items.isEmpty()) {
+            AlertDialog.Builder(ctx)
+                .setTitle("Архив удалённых и правок")
+                .setMessage("Пока нет сохранённых удалённых или изменённых сообщений.")
+                .setPositiveButton("Закрыть", null)
+                .show()
+            return
+        }
+        val scroll = android.widget.ScrollView(ctx)
+        val container = LinearLayout(ctx)
+        container.orientation = LinearLayout.VERTICAL
+        val pad = AndroidUtilities.dp(14f)
+        container.setPadding(pad, AndroidUtilities.dp(6f), pad, AndroidUtilities.dp(6f))
+
+        val cardBg = Theme.getColor(Theme.key_windowBackgroundGray)
+        val textCol = Theme.getColor(Theme.key_dialogTextBlack)
+        val subCol = Theme.getColor(Theme.key_dialogTextGray3)
+        val accentCol = Theme.getColor(Theme.key_dialogTextBlue2)
+
+        for (entry in items) {
+            val card = LinearLayout(ctx)
+            card.orientation = LinearLayout.VERTICAL
+            val bg = android.graphics.drawable.GradientDrawable()
+            bg.setColor(cardBg)
+            bg.cornerRadius = AndroidUtilities.dp(16f).toFloat()
+            card.background = bg
+            card.setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(10f), AndroidUtilities.dp(12f), AndroidUtilities.dp(10f))
+
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.bottomMargin = AndroidUtilities.dp(8f)
+
+            val lines = entry.split("\n", limit = 2)
+            val titleTv = android.widget.TextView(ctx)
+            titleTv.text = lines.getOrElse(0) { "" }
+            titleTv.textSize = 12.5f
+            titleTv.setTextColor(accentCol)
+            titleTv.typeface = AndroidUtilities.bold()
+            card.addView(titleTv)
+
+            if (lines.size > 1 && lines[1].isNotBlank()) {
+                val bodyTv = android.widget.TextView(ctx)
+                bodyTv.text = lines[1]
+                bodyTv.textSize = 14f
+                bodyTv.setTextColor(textCol)
+                bodyTv.setPadding(0, AndroidUtilities.dp(4f), 0, 0)
+                card.addView(bodyTv)
+            } else {
+                titleTv.setTextColor(subCol)
+            }
+            container.addView(card, lp)
+        }
+        scroll.addView(container)
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Архив удалёнок (${items.size})")
+            .setView(scroll)
+            .setPositiveButton("Закрыть", null)
+            .setNegativeButton("Очистить") { _, _ ->
+                NexogramArchiveDb.getInstance().clearAll()
+                Toast.makeText(ctx, "Локальный архив очищен", Toast.LENGTH_SHORT).show()
+                listView.adapter?.update(true)
+            }
+            .show()
+    }
+
+    private fun showOnlineTrackerDialog() {
+        val ctx = parentActivity ?: return
+        if (!NexogramCloudClient.getInstance(ctx).isConfigured) {
+            Toast.makeText(ctx, "Сначала настройте URL и токен облака", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dlg = AlertDialog.Builder(ctx)
+            .setTitle("Трекер онлайна (24/7)")
+            .setMessage("Загрузка списка с сервера...")
+            .setPositiveButton("Добавить ID") { _, _ -> showAddTrackedUserDialog() }
+            .setNegativeButton("Закрыть", null)
+            .show()
+
+        Thread {
+            val raw = NexogramCloudClient.getInstance(ctx).onlineTrackerJson
+            val sb = StringBuilder()
+            if (raw != null) {
+                try {
+                    val obj = org.json.JSONObject(raw)
+                    val tracked = obj.optJSONArray("tracked")
+                    val events = obj.optJSONArray("events")
+                    if (tracked != null && tracked.length() > 0) {
+                        sb.append("Отслеживаются:\n")
+                        for (i in 0 until tracked.length()) {
+                            val u = tracked.getJSONObject(i)
+                            val lbl = u.optString("label", "User").ifEmpty { "User" }
+                            sb.append("• ").append(lbl).append(" (ID ").append(u.optLong("user_id")).append(")\n")
+                        }
+                    } else {
+                        sb.append("Пока нет отслеживаемых пользователей.\n")
+                    }
+                    if (events != null && events.length() > 0) {
+                        sb.append("\nПоследние события:\n")
+                        val lim = Math.min(12, events.length())
+                        val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+                        for (i in 0 until lim) {
+                            val e = events.getJSONObject(i)
+                            val ts = e.optLong("observed_at_unix", 0L) * 1000L
+                            sb.append("• ID ").append(e.optLong("user_id"))
+                                .append(" → ").append(e.optString("status", ""))
+                                .append(" (").append(fmt.format(java.util.Date(ts))).append(")\n")
+                        }
+                    }
+                } catch (_: Throwable) {
+                    sb.append("Ошибка разбора ответа сервера")
+                }
+            } else {
+                sb.append("Не удалось загрузить данные с сервера")
+            }
+            AndroidUtilities.runOnUIThread {
+                try {
+                    dlg.setMessage(sb.toString().trim())
+                } catch (_: Throwable) {
+                }
+            }
+        }.start()
+    }
+
+    private fun showAddTrackedUserDialog() {
+        val ctx = parentActivity ?: return
+        val box = LinearLayout(ctx)
+        box.orientation = LinearLayout.VERTICAL
+        val pad = AndroidUtilities.dp(18f)
+        box.setPadding(pad, AndroidUtilities.dp(8f), pad, AndroidUtilities.dp(4f))
+
+        val uidInput = EditText(ctx)
+        uidInput.hint = "User ID (например, 123456789)"
+        uidInput.inputType = InputType.TYPE_CLASS_NUMBER
+        val lblInput = EditText(ctx)
+        lblInput.hint = "Имя / метка (необязательно)"
+        box.addView(uidInput)
+        box.addView(lblInput)
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Отслеживать пользователя")
+            .setView(box)
+            .setPositiveButton("Добавить") { _, _ ->
+                val uid = uidInput.text.toString().trim().toLongOrNull() ?: 0L
+                val lbl = lblInput.text.toString().trim()
+                if (uid <= 0L) {
+                    Toast.makeText(ctx, "Введите корректный User ID", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Thread {
+                    val ok = NexogramCloudClient.getInstance(ctx).addOnlineTrackerUser(uid, lbl)
+                    AndroidUtilities.runOnUIThread {
+                        Toast.makeText(ctx, if (ok) "Добавлено в трекер 24/7" else "Ошибка добавления", Toast.LENGTH_SHORT).show()
+                    }
+                }.start()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showAutoRepliesDialog() {
+        val ctx = parentActivity ?: return
+        if (!NexogramCloudClient.getInstance(ctx).isConfigured) {
+            Toast.makeText(ctx, "Сначала настройте URL и токен облака", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dlg = AlertDialog.Builder(ctx)
+            .setTitle("Автоответы 24/7")
+            .setMessage("Загрузка правил с сервера...")
+            .setPositiveButton("Только новые чаты") { _, _ ->
+                showInputDialog("Автоответ новым чатам (24ч)", "Сейчас занят, отвечу позже", false) { txt ->
+                    if (txt.isEmpty()) return@showInputDialog
+                    Thread {
+                        val ok = NexogramCloudClient.getInstance(ctx).createAutoReply(0L, "Новые чаты", "", txt, false, true, 24)
+                        AndroidUtilities.runOnUIThread {
+                            Toast.makeText(ctx, if (ok) "Правило для новых чатов создано!" else "Ошибка", Toast.LENGTH_SHORT).show()
+                        }
+                    }.start()
+                }
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+
+        Thread {
+            val raw = NexogramCloudClient.getInstance(ctx).listAutoRepliesJson()
+            val sb = StringBuilder()
+            if (raw != null) {
+                try {
+                    val arr = org.json.JSONObject(raw).optJSONArray("rules")
+                    if (arr != null && arr.length() > 0) {
+                        for (i in 0 until arr.length()) {
+                            val r = arr.getJSONObject(i)
+                            val st = if (r.optBoolean("enabled")) "ВКЛ" else "ВЫКЛ"
+                            val tgt = if (r.optBoolean("only_new_chats")) "Новые чаты" else r.optString("target_label", "Чат").ifEmpty { "Чат" }
+                            sb.append("• [").append(st).append("] ").append(tgt)
+                            val kw = r.optString("keywords", "")
+                            if (kw.isNotEmpty()) sb.append(" (").append(kw).append(")")
+                            sb.append("\n   → ").append(r.optString("reply_text", "")).append("\n\n")
+                        }
+                    } else {
+                        sb.append("Активных правил пока нет. Триггер для конкретного человека удобно ставить прямо в меню чата (⋮ → Автоответчик 24/7).")
+                    }
+                } catch (_: Throwable) {
+                    sb.append("Ошибка разбора ответа")
+                }
+            } else {
+                sb.append("Не удалось загрузить правила с сервера")
+            }
+            AndroidUtilities.runOnUIThread {
+                try {
+                    dlg.setMessage(sb.toString().trim())
+                } catch (_: Throwable) {
+                }
+            }
+        }.start()
+    }
+
+    private fun handleLocalVoiceModelClick() {
+        val ctx = parentActivity ?: return
+        if (NexogramLocalVoiceModel.isModelReady()) {
+            AlertDialog.Builder(ctx)
+                .setTitle("Локальная модель ГС")
+                .setMessage("Офлайн-модель Whisper (~32 МБ) уже скачана и готова к расшифровке ГС и кружков без API-ключа.")
+                .setPositiveButton("Закрыть", null)
+                .setNegativeButton("Удалить модель") { _, _ ->
+                    NexogramLocalVoiceModel.deleteModel()
+                    listView.adapter?.update(true)
+                    Toast.makeText(ctx, "Модель удалена", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+            return
+        }
+        val dlg = AlertDialog.Builder(ctx)
+            .setTitle("Загрузка модели ГС")
+            .setMessage("Скачивание Whisper tiny-q5_1 (~32 МБ): 0%")
+            .create()
+        dlg.setCancelable(false)
+        dlg.show()
+        NexogramLocalVoiceModel.downloadModelAsync(object : NexogramLocalVoiceModel.DownloadCallback {
+            override fun onProgress(percent: Int, downloadedBytes: Long, totalBytes: Long) {
+                AndroidUtilities.runOnUIThread {
+                    val mb = downloadedBytes / (1024L * 1024L)
+                    val totalMb = Math.max(1L, totalBytes / (1024L * 1024L))
+                    dlg.setMessage("Скачивание Whisper tiny-q5_1: $percent% ($mb / $totalMb МБ)")
+                }
+            }
+
+            override fun onComplete(success: Boolean, error: String?) {
+                AndroidUtilities.runOnUIThread {
+                    try {
+                        dlg.dismiss()
+                    } catch (_: Throwable) {
+                    }
+                    listView.adapter?.update(true)
+                    val msg = if (success) "Локальная модель ГС скачана!" else "Ошибка загрузки: ${error ?: "неизвестно"}"
+                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+    }
+}
