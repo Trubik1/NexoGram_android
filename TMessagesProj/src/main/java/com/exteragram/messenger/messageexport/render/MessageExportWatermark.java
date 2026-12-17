@@ -1,33 +1,18 @@
-/*
-
- This is the source code of exteraGram for Android.
-
- We do not and cannot prevent the use of our code,
- but be respectful and credit the original author.
-
- Copyright @exteraGram, 2022-2026
-
- Licensed under the GNU GPL v. 3 or later, with the additional terms
- in ADDITIONAL_TERMS.md at the root of the repository.
-
-*/
-
 package com.exteragram.messenger.messageexport.render;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
-
-import androidx.core.content.ContextCompat;
+import android.text.TextPaint;
 
 import com.exteragram.messenger.ExteraConfig;
 
-import org.telegram.messenger.R;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 
 public final class MessageExportWatermark {
@@ -35,17 +20,33 @@ public final class MessageExportWatermark {
     private static final int TOP_GAP = 8;
     private static final int BOTTOM_GAP = 12;
     private static final int PILL_HEIGHT = 26;
-    private static final int MARK_HEIGHT = 14;
-    private static final int PILL_PADDING = (PILL_HEIGHT - MARK_HEIGHT) / 2;
-    private static final int PILL_PADDING_RIGHT = PILL_PADDING + 2;
+    private static final int PILL_PADDING = 9;
+    private static final int ICON_SIZE_DP = 13;
+    private static final int ICON_GAP_DP = 5;
     private static final int CONTENT_PADDING = 8;
+    private static final String BRAND = "Nexogram";
 
-    private final Drawable mark;
     private final RectF pill = new RectF();
-    private int lastColor;
+    private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint iconStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint iconAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path iconOutlinePath = new Path();
+    private final Path iconBoltPath = new Path();
 
     public MessageExportWatermark(Context context) {
-        mark = ContextCompat.getDrawable(context, R.drawable.extera_watermark).mutate();
+        textPaint.setTextSize(dp(12));
+        textPaint.setTypeface(AndroidUtilities.bold());
+
+        iconStrokePaint.setStyle(Paint.Style.STROKE);
+        iconStrokePaint.setStrokeCap(Paint.Cap.ROUND);
+        iconStrokePaint.setStrokeJoin(Paint.Join.ROUND);
+        iconStrokePaint.setStrokeWidth(dp(1.6f));
+
+        iconAccentPaint.setStyle(Paint.Style.STROKE);
+        iconAccentPaint.setStrokeCap(Paint.Cap.ROUND);
+        iconAccentPaint.setStrokeJoin(Paint.Join.ROUND);
+        iconAccentPaint.setStrokeWidth(dp(1.7f));
+        iconAccentPaint.setColor(0xFF38BDF8);
     }
 
     public static boolean isEnabled() {
@@ -77,19 +78,36 @@ public final class MessageExportWatermark {
 
     public void drawPill(Canvas canvas, float left, float top, Theme.ResourcesProvider provider) {
         int color = Theme.getColor(Theme.key_chat_serviceText, provider);
-        if (color != lastColor) {
-            lastColor = color;
-            mark.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-        }
+        textPaint.setColor(color);
+        iconStrokePaint.setColor(color);
+
         int pillHeight = getPillHeight();
         pill.set(left, top, left + getPillWidth(), top + pillHeight);
         canvas.drawRoundRect(pill, pillHeight / 2f, pillHeight / 2f, Theme.getThemePaint(Theme.key_paint_chatActionBackground, provider));
-        int markWidth = getMarkWidth();
-        int markHeight = dp(MARK_HEIGHT);
-        int markLeft = Math.round(pill.left + dp(PILL_PADDING));
-        int markTop = Math.round(pill.centerY() - markHeight / 2f);
-        mark.setBounds(markLeft, markTop, markLeft + markWidth, markTop + markHeight);
-        mark.draw(canvas);
+
+        float ix = pill.left + dp(PILL_PADDING);
+        float iy = pill.centerY() - dp(ICON_SIZE_DP) / 2f;
+        float sz = dp(ICON_SIZE_DP);
+
+        iconOutlinePath.reset();
+        iconOutlinePath.moveTo(ix + sz * 0.08f, iy + sz * 0.52f);
+        iconOutlinePath.lineTo(ix + sz * 0.92f, iy + sz * 0.12f);
+        iconOutlinePath.lineTo(ix + sz * 0.54f, iy + sz * 0.92f);
+        iconOutlinePath.lineTo(ix + sz * 0.38f, iy + sz * 0.62f);
+        iconOutlinePath.close();
+        canvas.drawPath(iconOutlinePath, iconStrokePaint);
+
+        iconBoltPath.reset();
+        iconBoltPath.moveTo(ix + sz * 0.24f, iy + sz * 0.84f);
+        iconBoltPath.lineTo(ix + sz * 0.44f, iy + sz * 0.46f);
+        iconBoltPath.lineTo(ix + sz * 0.58f, iy + sz * 0.62f);
+        iconBoltPath.lineTo(ix + sz * 0.82f, iy + sz * 0.22f);
+        canvas.drawPath(iconBoltPath, iconAccentPaint);
+
+        float tx = ix + sz + dp(ICON_GAP_DP);
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        float ty = pill.centerY() - (fm.ascent + fm.descent) / 2f;
+        canvas.drawText(BRAND, tx, ty, textPaint);
     }
 
     public RectF getBounds() {
@@ -97,14 +115,10 @@ public final class MessageExportWatermark {
     }
 
     public int getPillWidth() {
-        return getMarkWidth() + dp(PILL_PADDING) + dp(PILL_PADDING_RIGHT);
+        return dp(PILL_PADDING) * 2 + dp(ICON_SIZE_DP) + dp(ICON_GAP_DP) + Math.round(textPaint.measureText(BRAND));
     }
 
     public int getPillHeight() {
         return dp(PILL_HEIGHT);
-    }
-
-    private int getMarkWidth() {
-        return Math.round(dp(MARK_HEIGHT) * mark.getIntrinsicWidth() / (float) mark.getIntrinsicHeight());
     }
 }
