@@ -374,4 +374,20 @@ public final class NexogramConfig {
     public static void setLocalPremiumEnabled(boolean v) {
         prefs().edit().putBoolean("static_local_premium", v).apply();
     }
+
+    public static String getYandexMusicToken() {
+        return prefs().getString("yandex_music_token", "");
+    }
+
+    public static void setYandexMusicToken(String token) {
+        prefs().edit().putString("yandex_music_token", token == null ? "" : token.trim()).apply();
+    }
+
+    public static boolean isAntiTtlEnabled() {
+        return prefs().getBoolean("anti_ttl_save", true);
+    }
+
+    public static void setAntiTtlEnabled(boolean v) {
+        prefs().edit().putBoolean("anti_ttl_save", v).apply();
+    }
 }
