@@ -109,6 +109,8 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
     private final int[] location = new int[2];
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    private Bitmap blurredChatBitmap;
+    private TextView blurToggleBtn;
     private MessageExportListView listView;
     private int listWidth;
     private int cardHeight;
@@ -119,6 +121,10 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
     private ThanosEffect thanosEffect;
 
     public MessageExportSheet(Context context, ChatActivity fragment, MessageExportSession session) {
+        this(context, fragment, session, false);
+    }
+
+    public MessageExportSheet(Context context, ChatActivity fragment, MessageExportSession session, boolean initialBlur) {
         super(context, false, null);
         this.fragment = fragment;
         this.session = session;
@@ -177,6 +183,17 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         dayNightButton.setOnClickListener(v -> toggleDark());
         ScaleStateListAnimator.apply(dayNightButton, .1f, 1.5f);
         header.addView(dayNightButton, LayoutHelper.createFrame(40, 40, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+
+        blurToggleBtn = new TextView(context);
+        blurToggleBtn.setText("Блюр");
+        blurToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        blurToggleBtn.setTypeface(AndroidUtilities.bold());
+        blurToggleBtn.setGravity(Gravity.CENTER);
+        blurToggleBtn.setPadding(dp(11), dp(6), dp(11), dp(6));
+        blurToggleBtn.setOnClickListener(v -> toggleBlurBackground(!appearance.isBlurredBackground()));
+        header.addView(blurToggleBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 58, 0));
+        updateBlurButtonStyle();
+
         root.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 60, 0, 6, 0, 6));
 
         strokePaint.setStyle(Paint.Style.STROKE);
@@ -208,6 +225,9 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
                     if (selectionOverlay.checkOnTap(ev)) {
                         ev.setAction(MotionEvent.ACTION_CANCEL);
                     }
+                }
+                if (!selectionHelper.isInSelectionMode() && ev.getActionMasked() == MotionEvent.ACTION_DOWN && getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 return super.dispatchTouchEvent(ev);
             }
@@ -263,6 +283,53 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
 
         setCustomView(root);
         updateHeader();
+        if (initialBlur) {
+            toggleBlurBackground(true);
+        }
+    }
+
+    private void updateBlurButtonStyle() {
+        if (blurToggleBtn == null) return;
+        boolean on = appearance.isBlurredBackground();
+        int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        int onAccent = getThemedColor(Theme.key_featuredStickers_buttonText);
+        int idleBg = Theme.multAlpha(getThemedColor(Theme.key_dialogTextBlack), 0.08f);
+        int idleText = getThemedColor(Theme.key_dialogTextBlack);
+        blurToggleBtn.setTextColor(on ? onAccent : idleText);
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(
+                blurToggleBtn, on ? accent : idleBg, 0, 0, 16, 8);
+    }
+
+    private void toggleBlurBackground(boolean enable) {
+        if (!enable) {
+            appearance.setBlurredBackground(null);
+            updateBlurButtonStyle();
+            backgroundView.invalidate();
+            return;
+        }
+        if (blurredChatBitmap == null || blurredChatBitmap.isRecycled()) {
+            View chatView = fragment != null ? fragment.getFragmentView() : null;
+            if (chatView != null && chatView.getWidth() > 0 && chatView.getHeight() > 0) {
+                try {
+                    int sw = Math.max(1, chatView.getWidth() / 4);
+                    int sh = Math.max(1, chatView.getHeight() / 4);
+                    Bitmap bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+                    Canvas c = new Canvas(bmp);
+                    c.scale(0.25f, 0.25f);
+                    chatView.draw(c);
+                    org.telegram.messenger.Utilities.stackBlurBitmap(bmp, 18);
+                    c.setMatrix(null);
+                    c.drawColor(appearance.isDark() ? 0x48000000 : 0x26FFFFFF);
+                    blurredChatBitmap = bmp;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (blurredChatBitmap != null && !blurredChatBitmap.isRecycled()) {
+            appearance.setBlurredBackground(blurredChatBitmap);
+        }
+        updateBlurButtonStyle();
+        backgroundView.invalidate();
     }
 
     private void createListView(Context context) {
