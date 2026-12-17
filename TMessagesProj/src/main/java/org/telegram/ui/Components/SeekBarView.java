@@ -101,6 +101,13 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
     private int lineWidthDp = 3;
 
     private boolean twoSided;
+    private boolean wavyEnabled;
+    private boolean wavyPlaying;
+    private float wavyAmplitude;
+    private float wavyPhase;
+    private long lastWavyFrameMs;
+    private Paint wavyPaint;
+    private Path wavyPath;
     private final Theme.ResourcesProvider resourcesProvider;
     private final AudioPlayerAlert.ClippingTextViewSwitcher textViewSwitcher;
     private Slider materialSlider;
@@ -488,6 +495,20 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         return pressed;
     }
 
+    public void setWavyEnabled(boolean enabled) {
+        if (this.wavyEnabled != enabled) {
+            this.wavyEnabled = enabled;
+            invalidate();
+        }
+    }
+
+    public void setWavyPlaying(boolean playing) {
+        if (this.wavyPlaying != playing) {
+            this.wavyPlaying = playing;
+            invalidate();
+        }
+    }
+
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
@@ -524,6 +545,26 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             rect.set(left, top, selectorWidth / 2f + bufferedProgress * (getMeasuredWidth() - selectorWidth), bottom);
             drawProgressBar(canvas, rect, innerPaint1);
         }
+        boolean wavyActive = wavyEnabled && !twoSided && minProgress < 0;
+        boolean needWavyAnim = false;
+        if (wavyActive) {
+            long nowWavy = SystemClock.uptimeMillis();
+            if (lastWavyFrameMs == 0L) lastWavyFrameMs = nowWavy;
+            float dtWavy = Math.min(0.05f, Math.max(0.001f, (nowWavy - lastWavyFrameMs) / 1000f));
+            lastWavyFrameMs = nowWavy;
+            boolean animateWave = wavyPlaying && !pressed;
+            if (animateWave) {
+                wavyAmplitude = Math.min(1f, wavyAmplitude + dtWavy * 4.5f);
+                wavyPhase += dtWavy * 4.2f;
+                needWavyAnim = true;
+            } else if (wavyAmplitude > 0.001f) {
+                wavyAmplitude = Math.max(0f, wavyAmplitude - dtWavy * 4.5f);
+                if (wavyAmplitude > 0.001f) {
+                    needWavyAnim = true;
+                }
+            }
+        }
+
         if (twoSided) {
             canvas.drawRoundRect(getMeasuredWidth() / 2 - AndroidUtilities.dp(1), getMeasuredHeight() / 2 - AndroidUtilities.dp(6), getMeasuredWidth() / 2 + AndroidUtilities.dp(1), getMeasuredHeight() / 2 + AndroidUtilities.dp(6), 100, 100, outerPaint1);
             if (thumbX > (getMeasuredWidth() - selectorWidth) / 2) {
@@ -540,6 +581,37 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
                 outerPaint1.setAlpha((int) (0.50f * wasAlpha));
                 drawProgressBar(canvas, rect, outerPaint1);
                 outerPaint1.setAlpha(wasAlpha);
+            } else if (wavyActive && wavyAmplitude > 0.01f && left + thumbX > left + AndroidUtilities.dp(2)) {
+                if (wavyPaint == null) {
+                    wavyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    wavyPaint.setStyle(Paint.Style.STROKE);
+                    wavyPaint.setStrokeCap(Paint.Cap.ROUND);
+                    wavyPaint.setStrokeJoin(Paint.Join.ROUND);
+                }
+                if (wavyPath == null) {
+                    wavyPath = new Path();
+                }
+                wavyPaint.setColor(outerPaint1.getColor());
+                wavyPaint.setAlpha(outerPaint1.getAlpha());
+                wavyPaint.setStrokeWidth(AndroidUtilities.dp(lineWidthDp));
+                float amp = AndroidUtilities.dp(3.2f) * wavyAmplitude;
+                float waveLen = AndroidUtilities.dp(20);
+                float endWaveX = left + thumbX;
+                wavyPath.reset();
+                float step = AndroidUtilities.dp(2);
+                boolean firstPt = true;
+                for (float wx = left; wx <= endWaveX; wx += step) {
+                    float wy = centerY + (float) Math.sin(((wx - left) / waveLen) * Math.PI * 2.0 - wavyPhase) * amp;
+                    if (firstPt) {
+                        wavyPath.moveTo(wx, wy);
+                        firstPt = false;
+                    } else {
+                        wavyPath.lineTo(wx, wy);
+                    }
+                }
+                float lastWy = centerY + (float) Math.sin(((endWaveX - left) / waveLen) * Math.PI * 2.0 - wavyPhase) * amp;
+                wavyPath.lineTo(endWaveX, lastWy);
+                canvas.drawPath(wavyPath, wavyPaint);
             } else {
                 rect.set(left, top, left + thumbX, bottom);
                 drawProgressBar(canvas, rect, outerPaint1);
@@ -582,7 +654,13 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             }
         }
 
-        if (transitionProgress < 1f) {
+        if (wavyActive) {
+            float pillHalfW = AndroidUtilities.dp(pressed ? 2.4f : 1.8f);
+            float pillHalfH = AndroidUtilities.dp(pressed ? 11.5f : 8.5f);
+            float cxThumb = thumbX + selectorWidth / 2f;
+            rect.set(cxThumb - pillHalfW, centerY - pillHalfH, cxThumb + pillHalfW, centerY + pillHalfH);
+            canvas.drawRoundRect(rect, pillHalfW, pillHalfW, outerPaint1);
+        } else if (transitionProgress < 1f) {
             final float oldCircleProgress = 1f - Easings.easeInQuad.getInterpolation(Math.min(1f, transitionProgress * 3f));
             final float newCircleProgress = Easings.easeOutQuad.getInterpolation(transitionProgress);
             if (oldCircleProgress > 0f) {
@@ -595,7 +673,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
         drawTimestampLabel(canvas);
 
-        if (needInvalidate) {
+        if (needInvalidate || needWavyAnim) {
             postInvalidateOnAnimation();
         }
     }
