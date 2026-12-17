@@ -15156,6 +15156,38 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         timerRow.addView(btn1h);
         root.addView(timerRow);
 
+        android.widget.TextView btnReadAll = new android.widget.TextView(act);
+        btnReadAll.setText("Прочитать все чаты");
+        btnReadAll.setGravity(android.view.Gravity.CENTER);
+        btnReadAll.setTextSize(13.5f);
+        btnReadAll.setTypeface(AndroidUtilities.bold());
+        btnReadAll.setTextColor(textColor);
+        btnReadAll.setPadding(dp(16), dp(11), dp(16), dp(11));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(btnReadAll, cardBg, outline, 1, 20, 10);
+        android.widget.LinearLayout.LayoutParams raLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        raLp.setMargins(0, 0, 0, dp(10));
+        btnReadAll.setLayoutParams(raLp);
+        btnReadAll.setOnClickListener(v -> {
+            if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+            if (com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled()) {
+                android.widget.Toast.makeText(act, "Выключите Режим призрака, чтобы отметить чаты прочитанными", android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            java.util.ArrayList<TLRPC.Dialog> list = getDialogsArray(currentAccount, dialogsType, folderId, false);
+            int marked = 0;
+            if (list != null) {
+                for (TLRPC.Dialog d : list) {
+                    if (d != null && (d.unread_count > 0 || d.unread_mark)) {
+                        getMessagesController().markDialogAsRead(d.id, d.top_message, d.top_message, d.last_message_date, false, 0, 0, true, 0);
+                        marked++;
+                    }
+                }
+            }
+            android.widget.Toast.makeText(act, marked > 0 ? ("Отмечено чатов: " + marked) : "Нет непрочитанных чатов", android.widget.Toast.LENGTH_SHORT).show();
+        });
+        root.addView(btnReadAll);
+
         android.widget.TextView btnVault = new android.widget.TextView(act);
         btnVault.setText("Открыть Секретный Сейф");
         btnVault.setGravity(android.view.Gravity.CENTER);
