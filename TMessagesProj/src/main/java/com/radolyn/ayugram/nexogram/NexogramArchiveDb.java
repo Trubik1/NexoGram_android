@@ -165,6 +165,46 @@ public final class NexogramArchiveDb extends SQLiteOpenHelper {
         return out;
     }
 
+    public static final class ArchiveEntry {
+        public final String kind;
+        public final long dialogId;
+        public final String timeStr;
+        public final String text;
+        public final String newText;
+
+        public ArchiveEntry(String kind, long dialogId, String timeStr, String text, String newText) {
+            this.kind = kind;
+            this.dialogId = dialogId;
+            this.timeStr = timeStr;
+            this.text = text;
+            this.newText = newText;
+        }
+    }
+
+    public List<ArchiveEntry> getRecentAllEntries(int limit) {
+        List<ArchiveEntry> out = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT 'deleted' AS kind, dialog_id, text, '' AS new_text, deleted_at AS ts FROM deleted_messages " +
+                        "UNION ALL " +
+                        "SELECT 'edited' AS kind, dialog_id, old_text AS text, new_text, edited_at AS ts FROM edited_messages " +
+                        "ORDER BY ts DESC LIMIT ?",
+                new String[]{String.valueOf(limit)}
+        )) {
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault());
+            while (c.moveToNext()) {
+                String kind = c.getString(0);
+                long dialogId = c.getLong(1);
+                String text = c.getString(2);
+                String newText = c.getString(3);
+                long ts = c.getLong(4) * 1000L;
+                String timeStr = fmt.format(new java.util.Date(ts));
+                out.add(new ArchiveEntry(kind, dialogId, timeStr, text != null ? text : "", newText != null ? newText : ""));
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     public void clearAll() {
         try {
             SQLiteDatabase db = getWritableDatabase();
