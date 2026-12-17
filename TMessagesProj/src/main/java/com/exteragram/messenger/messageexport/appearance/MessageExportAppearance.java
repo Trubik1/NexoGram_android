@@ -52,6 +52,7 @@ public final class MessageExportAppearance {
     private Theme.ResourcesProvider provider;
     private int servicePeriod;
     private MessageExportBackground background;
+    private MessageExportBackground blurredOverride;
 
     public MessageExportAppearance(int account, Theme.ResourcesProvider chatProvider, Drawable chatWallpaper, EmojiThemes chatPreset, boolean chatMatchesApp) {
         this.account = account;
@@ -171,7 +172,18 @@ public final class MessageExportAppearance {
         return provider;
     }
 
+    public void setBlurredBackground(android.graphics.Bitmap blurredBitmap) {
+        this.blurredOverride = blurredBitmap != null ? MessageExportBackground.fromBlurredBitmap(blurredBitmap) : null;
+    }
+
+    public boolean isBlurredBackground() {
+        return blurredOverride != null;
+    }
+
     public MessageExportBackground getBackground() {
+        if (blurredOverride != null) {
+            return blurredOverride;
+        }
         resolve();
         return background;
     }
