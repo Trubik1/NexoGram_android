@@ -4210,6 +4210,12 @@ public class ChatActivity extends BaseFragment implements
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                     android.widget.Toast.makeText(getParentActivity(), next ? "Чат убран в Секретный Сейф" : "Чат возвращён из Сейфа", android.widget.Toast.LENGTH_SHORT).show();
                     if (next) finishFragment();
+                } else if (id == 999) {
+                    com.radolyn.ayugram.nexogram.NexogramSoundCloudHelper.open(getParentActivity(), trackText -> {
+                        SendMessagesHelper.getInstance(currentAccount).sendMessage(
+                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, null, null, 0)
+                        );
+                    });
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -4922,6 +4928,7 @@ public class ChatActivity extends BaseFragment implements
             headerItem.lazilyAddSubItem(nexogram_auto_reply, R.drawable.msg_autodelete, "Автоответчик 24/7 (Триггер)");
             boolean inVault = com.radolyn.ayugram.nexogram.NexogramConfig.isChatInVault(dialog_id);
             headerItem.lazilyAddSubItem(nexogram_toggle_vault, R.drawable.msg_secret, inVault ? "Достать из Сейфа" : "Убрать в Сейф");
+            headerItem.lazilyAddSubItem(999, R.drawable.msg_search, "Музыка SoundCloud");
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
@@ -42174,7 +42181,12 @@ public class ChatActivity extends BaseFragment implements
             } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
                 chatListView.setItemAnimator(chatListItemAnimator);
             }
-            if ((thanos || supportsThanosEffect()) && chatListItemAnimator != null && chatListView.getItemAnimator() == chatListItemAnimator) {
+            if (fragmentBeginToShow && com.radolyn.ayugram.nexogram.NexogramConfig.isBlackHoleDeleteEnabled()) {
+                RecyclerView.ViewHolder bhHolder = chatListView.findViewHolderForAdapterPosition(position);
+                if (bhHolder != null && bhHolder.itemView != null) {
+                    com.radolyn.ayugram.nexogram.NexogramBlackHoleOverlay.triggerForView(getParentActivity(), bhHolder.itemView);
+                }
+            } else if ((thanos || supportsThanosEffect()) && chatListItemAnimator != null && chatListView.getItemAnimator() == chatListItemAnimator) {
                 chatListItemAnimator.prepareThanos(chatListView.findViewHolderForAdapterPosition(position));
             }
             updateRowsInternal();
@@ -50030,7 +50042,7 @@ public class ChatActivity extends BaseFragment implements
                     icons.add(R.drawable.msg_recent);
                 }
                 if (selectedObject != null && MessageExport.canExport(this, new SparseArray[]{new SparseArray<MessageObject>() {{ put(selectedObject.getId(), selectedObject); }}, new SparseArray<MessageObject>()})) {
-                    items.add("Скрин с блюром");
+                    items.add("Скрин");
                     options.add(998);
                     icons.add(R.drawable.msg_photos);
                 }
