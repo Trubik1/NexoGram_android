@@ -1116,6 +1116,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
         private final StarsBackgroundView priceBackground;
         private final TextView priceView;
         private final TextView starsPriceView;
+        private final TextView giftCaptionView;
 
         private Runnable cancel;
 
@@ -1196,6 +1197,17 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             starsPriceView.setTextColor(Theme.isCurrentThemeDark() ? 0xFFEBA52D : 0xFFD67722);
             starsPriceView.setVisibility(View.GONE);
             card.addView(starsPriceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 161, 0, 8));
+
+            giftCaptionView = new TextView(context);
+            giftCaptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f);
+            giftCaptionView.setGravity(Gravity.CENTER);
+            giftCaptionView.setMaxLines(2);
+            giftCaptionView.setEllipsize(TextUtils.TruncateAt.END);
+            giftCaptionView.setPadding(dp(5), dp(2), dp(5), dp(2));
+            giftCaptionView.setTextColor(Theme.isCurrentThemeDark() ? 0xFFE2E8F0 : 0xFF1E293B);
+            giftCaptionView.setBackground(Theme.createRoundRectDrawable(dp(6), Theme.isCurrentThemeDark() ? 0x77000000 : 0x66FFFFFF));
+            giftCaptionView.setVisibility(View.GONE);
+            card.addView(giftCaptionView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 4, 0, 4, 4));
 
             avatarDrawable = new AvatarDrawable();
             avatarView = new BackupImageView(context);
@@ -1707,6 +1719,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             }
             titleView.setVisibility(View.GONE);
             subtitleView.setVisibility(View.GONE);
+            if (com.radolyn.ayugram.nexogram.NexogramConfig.isShowGiftCaptions()
+                    && userGift.message != null
+                    && !TextUtils.isEmpty(userGift.message.text)) {
+                giftCaptionView.setText(userGift.message.text);
+                giftCaptionView.setVisibility(View.VISIBLE);
+            } else {
+                giftCaptionView.setVisibility(View.GONE);
+            }
             imageView.setTranslationY(0);
             lockView.setVisibility(View.GONE);
             tonOnlySaleView.setVisibility(gift.resale_ton_only ? View.VISIBLE : View.GONE);
@@ -1833,6 +1853,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             cardBackground.setStrokeColors(null);
             titleView.setVisibility(View.GONE);
             subtitleView.setVisibility(View.GONE);
+            if (com.radolyn.ayugram.nexogram.NexogramConfig.isShowGiftCaptions()
+                    && userGift.message != null
+                    && !TextUtils.isEmpty(userGift.message.text)) {
+                giftCaptionView.setText(userGift.message.text);
+                giftCaptionView.setVisibility(View.VISIBLE);
+            } else {
+                giftCaptionView.setVisibility(View.GONE);
+            }
             imageView.setTranslationY(0);
             lockView.setWaitingImage();
             lockView.setBlendWithColor(backdrop != null ? Theme.multAlpha(backdrop.center_color | 0xFF000000, .75f) : null);
