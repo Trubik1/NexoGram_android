@@ -59,6 +59,18 @@ public final class MessageExport {
     }
 
     public static void open(ChatActivity fragment, SparseArray<MessageObject>[] selected) {
+        open(fragment, selected, false);
+    }
+
+    public static void openSingle(ChatActivity fragment, MessageObject msg, boolean blurChatBg) {
+        if (fragment == null || msg == null) return;
+        @SuppressWarnings("unchecked")
+        SparseArray<MessageObject>[] arr = new SparseArray[]{new SparseArray<MessageObject>(), new SparseArray<MessageObject>()};
+        arr[0].put(msg.getId(), msg);
+        open(fragment, arr, blurChatBg);
+    }
+
+    public static void open(ChatActivity fragment, SparseArray<MessageObject>[] selected, boolean blurChatBg) {
         Activity activity = fragment.getParentActivity();
         if (activity == null) {
             return;
@@ -80,7 +92,7 @@ public final class MessageExport {
         boolean chatMatchesApp = chatPreset == null && (themeDelegate == null || themeDelegate.getCurrentWallpaper() == null);
         MessageExportAppearance appearance = new MessageExportAppearance(context.account, context.resourcesProvider, wallpaper, chatPreset, chatMatchesApp);
         MessageExportSession session = new MessageExportSession(activity, document, appearance);
-        fragment.showDialog(new MessageExportSheet(activity, fragment, session));
+        fragment.showDialog(new MessageExportSheet(activity, fragment, session, blurChatBg));
     }
 
     private static int countSelected(SparseArray<MessageObject>[] selected) {
