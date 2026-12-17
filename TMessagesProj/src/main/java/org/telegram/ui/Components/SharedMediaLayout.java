@@ -664,7 +664,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     private boolean hasPhotoVideoOptions(int type) {
-        return type == TAB_PHOTOVIDEO || (type == TAB_STORIES || isStoryAlbumPageType(type)) && TextUtils.isEmpty(getStoriesHashtag()) || type == TAB_ARCHIVED_STORIES || type == TAB_SAVED_DIALOGS || type == TAB_BOT_PREVIEWS || type == TAB_GIFTS && giftsContainer != null && giftsContainer.canFilter();
+        return type == TAB_PHOTOVIDEO || type == TAB_FILES || type == TAB_AUDIO || type == TAB_VOICE || type == TAB_LINKS || type == TAB_GIF || type == TAB_POLL || (type == TAB_STORIES || isStoryAlbumPageType(type)) && TextUtils.isEmpty(getStoriesHashtag()) || type == TAB_ARCHIVED_STORIES || type == TAB_SAVED_DIALOGS || type == TAB_BOT_PREVIEWS || type == TAB_GIFTS && giftsContainer != null && giftsContainer.canFilter();
     }
 
     public float getSearchAlpha(float progress) {
@@ -793,6 +793,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private ActionBarMenuItem pinItem;
     private ActionBarMenuItem unpinItem;
     private int searchItemState;
+    private long senderFilterId = 0L;
     private Drawable pinnedHeaderShadowDrawable;
     private boolean ignoreSearchCollapse;
     private NumberTextView selectedMessagesCountTextView;
@@ -4744,10 +4745,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
                 if (!sharedMediaData[stype].endReached[0]) {
                     sharedMediaData[stype].loading = true;
-                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, sharedMediaData[stype].max_id[0], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null);
+                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, sharedMediaData[stype].max_id[0], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, senderFilterId);
                 } else if (mergeDialogId != 0 && !sharedMediaData[stype].endReached[1]) {
                     sharedMediaData[stype].loading = true;
-                    profileActivity.getMediaDataController().loadMedia(mergeDialogId, 50, sharedMediaData[stype].max_id[1], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null);
+                    profileActivity.getMediaDataController().loadMedia(mergeDialogId, 50, sharedMediaData[stype].max_id[1], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, senderFilterId);
                 }
             }
 
@@ -4797,7 +4798,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             type = MediaDataController.MEDIA_URL;
         }
         sharedMediaData[selectedType].loading = true;
-        profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, sharedMediaData[selectedType].min_id, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[selectedType].requestIndex, null, null);
+        profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, sharedMediaData[selectedType].min_id, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[selectedType].requestIndex, null, null, senderFilterId);
     }
 
     public ActionBarMenuItem getSearchItem() {
@@ -6105,7 +6106,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
                 if (!fromStart && loadIndex == 0 && sharedMediaData[type].endReached[loadIndex] && mergeDialogId != 0) {
                     sharedMediaData[type].loading = true;
-                    profileActivity.getMediaDataController().loadMedia(mergeDialogId, 50, sharedMediaData[type].max_id[1], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[type].requestIndex, null, null);
+                    profileActivity.getMediaDataController().loadMedia(mergeDialogId, 50, sharedMediaData[type].max_id[1], 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[type].requestIndex, null, null, senderFilterId);
                 }
                 if (adapter != null) {
                     RecyclerListView listView = null;
@@ -7435,7 +7436,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             type = MediaDataController.MEDIA_VIDEOS_ONLY;
                         }
                     }
-                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[type].requestIndex, null, null);
+                    profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, type, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[type].requestIndex, null, null, senderFilterId);
                 }
             }
             if (mediaPages[a].selectedType == TAB_STORIES || isStoryAlbumPageType(mediaPages[a].selectedType)) {
@@ -13114,6 +13115,24 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             o.addGap();
         }
 
+        final boolean isFilterableMediaTab = (tab == TAB_PHOTOVIDEO || tab == TAB_FILES || tab == TAB_AUDIO || tab == TAB_VOICE || tab == TAB_LINKS || tab == TAB_GIF || tab == TAB_POLL) && !DialogObject.isEncryptedDialog(dialog_id);
+        if (isFilterableMediaTab) {
+            String filterLabel = "От пользователя";
+            if (senderFilterId != 0L) {
+                TLRPC.User fu = profileActivity.getMessagesController().getUser(senderFilterId);
+                String name = fu != null ? UserObject.getUserName(fu) : ("ID " + senderFilterId);
+                filterLabel = "От: " + name;
+            }
+            o.add(R.drawable.msg_contact, filterLabel, false, true, this::showSenderFilterDialog);
+            if (senderFilterId != 0L) {
+                o.add(R.drawable.msg_clear, "Сбросить фильтр", true, true, () -> applySenderFilter(0L));
+            }
+            if (tab != TAB_PHOTOVIDEO) {
+                return true;
+            }
+            o.addGap();
+        }
+
         addZoomOptions(o);
 
         if (DialogObject.isEncryptedDialog(dialog_id) || user != null && user.bot) {
@@ -13183,6 +13202,138 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         item.setChecked(!item.getCheckView().isChecked());
         apply.run();
+    }
+
+    private void showSenderFilterDialog() {
+        if (profileActivity == null || profileActivity.getParentActivity() == null) return;
+        final ArrayList<Long> ids = new ArrayList<>();
+        final ArrayList<String> labels = new ArrayList<>();
+        ids.add(0L);
+        labels.add("Все пользователи");
+
+        long selfId = profileActivity.getUserConfig().getClientUserId();
+        ids.add(selfId);
+        labels.add("Только мои сообщения");
+
+        if (DialogObject.isUserDialog(dialog_id) && dialog_id != selfId) {
+            TLRPC.User peerUser = profileActivity.getMessagesController().getUser(dialog_id);
+            ids.add(dialog_id);
+            labels.add(peerUser != null ? UserObject.getUserName(peerUser) : ("ID " + dialog_id));
+        } else if (info != null && info.participants != null && info.participants.participants != null) {
+            for (int i = 0; i < info.participants.participants.size() && ids.size() < 60; i++) {
+                TLRPC.ChatParticipant p = info.participants.participants.get(i);
+                long uid = p.user_id;
+                if (uid == 0 || uid == selfId || ids.contains(uid)) continue;
+                TLRPC.User u = profileActivity.getMessagesController().getUser(uid);
+                String name = u != null ? UserObject.getUserName(u) : ("ID " + uid);
+                if (u != null && !TextUtils.isEmpty(u.username)) {
+                    name += " (@" + u.username + ")";
+                }
+                ids.add(uid);
+                labels.add(name);
+            }
+        }
+
+        new AlertDialog.Builder(profileActivity.getParentActivity(), resourcesProvider)
+                .setTitle("Фильтр по отправителю")
+                .setItems(labels.toArray(new CharSequence[0]), (d, which) -> applySenderFilter(ids.get(which)))
+                .setNeutralButton("По @username / ID", (d, w) -> showManualSenderInputDialog())
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void showManualSenderInputDialog() {
+        if (profileActivity == null || profileActivity.getParentActivity() == null) return;
+        android.widget.EditText input = new android.widget.EditText(profileActivity.getParentActivity());
+        input.setHint("@username или User ID");
+        input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        input.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
+        android.widget.FrameLayout box = new android.widget.FrameLayout(profileActivity.getParentActivity());
+        box.setPadding(dp(20), dp(8), dp(20), dp(4));
+        box.addView(input);
+
+        new AlertDialog.Builder(profileActivity.getParentActivity(), resourcesProvider)
+                .setTitle("Указать пользователя")
+                .setView(box)
+                .setPositiveButton("Применить", (d, w) -> {
+                    String raw = input.getText().toString().trim();
+                    if (raw.isEmpty()) {
+                        applySenderFilter(0L);
+                        return;
+                    }
+                    if (raw.startsWith("@")) raw = raw.substring(1);
+                    try {
+                        long uid = Long.parseLong(raw);
+                        applySenderFilter(uid);
+                        return;
+                    } catch (NumberFormatException ignored) {
+                    }
+                    TLObject resolved = profileActivity.getMessagesController().getUserOrChat(raw);
+                    if (resolved instanceof TLRPC.User) {
+                        applySenderFilter(((TLRPC.User) resolved).id);
+                    } else {
+                        final String uname = raw;
+                        profileActivity.getMessagesController().getUserNameResolver().resolve(uname, peerId -> {
+                            if (peerId != null && peerId > 0) {
+                                applySenderFilter(peerId);
+                            } else {
+                                android.widget.Toast.makeText(getContext(), "Пользователь @" + uname + " не найден", android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void applySenderFilter(long newSenderId) {
+        if (senderFilterId == newSenderId) return;
+        senderFilterId = newSenderId;
+        for (int a = 0; a < sharedMediaData.length; a++) {
+            sharedMediaData[a].messages.clear();
+            sharedMediaData[a].messagesDict[0].clear();
+            sharedMediaData[a].messagesDict[1].clear();
+            sharedMediaData[a].sections.clear();
+            sharedMediaData[a].sectionArrays.clear();
+            sharedMediaData[a].fastScrollPeriods.clear();
+            sharedMediaData[a].max_id[0] = 0;
+            sharedMediaData[a].max_id[1] = 0;
+            sharedMediaData[a].min_id = 0;
+            sharedMediaData[a].endReached[0] = false;
+            sharedMediaData[a].endReached[1] = mergeDialogId == 0;
+            sharedMediaData[a].startReached = true;
+            sharedMediaData[a].totalCount[0] = 0;
+            sharedMediaData[a].totalCount[1] = 0;
+            sharedMediaData[a].requestIndex++;
+            sharedMediaData[a].loading = false;
+        }
+        for (int a = 0; a < mediaPages.length; a++) {
+            if (mediaPages[a] != null && mediaPages[a].listView != null && mediaPages[a].listView.getAdapter() != null) {
+                mediaPages[a].listView.getAdapter().notifyDataSetChanged();
+            }
+        }
+        int curTab = mediaPages[0] != null ? mediaPages[0].selectedType : TAB_PHOTOVIDEO;
+        int mediaType = curTab == TAB_POLL ? MediaDataController.MEDIA_POLL : curTab;
+        if (mediaType >= 0 && mediaType < sharedMediaData.length) {
+            if (mediaType == 0) {
+                if (sharedMediaData[0].filterType == FILTER_PHOTOS_ONLY) {
+                    mediaType = MediaDataController.MEDIA_PHOTOS_ONLY;
+                } else if (sharedMediaData[0].filterType == FILTER_VIDEOS_ONLY) {
+                    mediaType = MediaDataController.MEDIA_VIDEOS_ONLY;
+                }
+            }
+            int stype = curTab == TAB_POLL ? MediaDataController.MEDIA_POLL : curTab;
+            sharedMediaData[stype].loading = true;
+            profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, mediaType, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, senderFilterId);
+        }
+        String msg;
+        if (senderFilterId == 0L) {
+            msg = "Фильтр сброшен";
+        } else {
+            TLRPC.User u = profileActivity.getMessagesController().getUser(senderFilterId);
+            msg = "Фильтр: " + (u != null ? UserObject.getUserName(u) : ("ID " + senderFilterId));
+        }
+        android.widget.Toast.makeText(getContext(), msg, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void addZoomOptions(OptionsSink o) {
