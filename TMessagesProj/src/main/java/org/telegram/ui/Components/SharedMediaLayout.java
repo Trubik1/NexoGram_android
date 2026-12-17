@@ -1483,6 +1483,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private float shiftDp = -5;
 
     public static class SharedMediaData {
+        public long filterSenderId;
+        public long filterDialogId;
         public ArrayList<MessageObject> messages = new ArrayList<>();
         public SparseArray<MessageObject>[] messagesDict = new SparseArray[]{new SparseArray<>(), new SparseArray<>()};
         public ArrayList<String> sections = new ArrayList<>();
@@ -1534,12 +1536,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (messagesDict[loadIndex].indexOfKey(messageObject.getId()) >= 0) {
                 return false;
             }
-            if (senderFilterId != 0L && dialog_id > 0) {
+            if (filterSenderId != 0L && filterDialogId > 0) {
                 long sid = messageObject.getSenderId();
-                if (sid == 0 && messageObject.isOutOwner() && profileActivity != null) {
-                    sid = UserConfig.getInstance(profileActivity.getCurrentAccount()).getClientUserId();
+                if (sid == 0 && messageObject.isOutOwner()) {
+                    sid = UserConfig.getInstance(messageObject.currentAccount).getClientUserId();
                 }
-                if (sid != senderFilterId) {
+                if (sid != filterSenderId) {
                     updateIds(messageObject, loadIndex, enc);
                     return false;
                 }
@@ -13300,6 +13302,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (senderFilterId == newSenderId) return;
         senderFilterId = newSenderId;
         for (int a = 0; a < sharedMediaData.length; a++) {
+            sharedMediaData[a].filterSenderId = newSenderId;
+            sharedMediaData[a].filterDialogId = dialog_id;
             sharedMediaData[a].messages.clear();
             sharedMediaData[a].messagesDict[0].clear();
             sharedMediaData[a].messagesDict[1].clear();
