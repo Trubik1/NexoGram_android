@@ -1,0 +1,320 @@
+package com.radolyn.ayugram.nexogram;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.telegram.messenger.ApplicationLoader;
+
+/**
+ * Единая конфигурация функций AyuGram (Режим призрака, Шпион, Пересылка без автора)
+ * и облачных сервисов Nexogram Cloud / AI / FakeNotify.
+ */
+public final class NexogramConfig {
+
+    private static final String PREFS_NAME = "nexogram_config";
+    private static volatile boolean allowNextReadPacket = false;
+
+    public static void setAllowNextReadPacket(boolean allow) {
+        allowNextReadPacket = allow;
+    }
+
+    public static boolean consumeAllowNextReadPacket() {
+        if (allowNextReadPacket) {
+            allowNextReadPacket = false;
+            return true;
+        }
+        return false;
+    }
+
+    private NexogramConfig() {
+    }
+
+    private static SharedPreferences prefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    // --- AyuGram Ghost Mode ---
+    public static boolean isGhostModeEnabled() {
+        return prefs().getBoolean("ghost_mode", false);
+    }
+
+    public static void setGhostModeEnabled(boolean v) {
+        prefs().edit().putBoolean("ghost_mode", v).apply();
+    }
+
+    public static boolean isSendReadPackets() {
+        return !isGhostModeEnabled() && prefs().getBoolean("send_read_packets", true);
+    }
+
+    public static boolean isSendReadPacketsRaw() {
+        return prefs().getBoolean("send_read_packets", true);
+    }
+
+    public static void setSendReadPackets(boolean v) {
+        prefs().edit().putBoolean("send_read_packets", v).apply();
+    }
+
+    public static boolean isSendUploadProgress() {
+        return !isGhostModeEnabled() && prefs().getBoolean("send_upload_progress", true);
+    }
+
+    public static boolean isSendUploadProgressRaw() {
+        return prefs().getBoolean("send_upload_progress", true);
+    }
+
+    public static void setSendUploadProgress(boolean v) {
+        prefs().edit().putBoolean("send_upload_progress", v).apply();
+    }
+
+    public static boolean isSendOnlinePackets() {
+        if (isAlwaysOnlineActiveNow()) {
+            return true;
+        }
+        return !isGhostModeEnabled() && prefs().getBoolean("send_online_packets", true);
+    }
+
+    public static boolean isSendOnlinePacketsRaw() {
+        return prefs().getBoolean("send_online_packets", true);
+    }
+
+    public static void setSendOnlinePackets(boolean v) {
+        prefs().edit().putBoolean("send_online_packets", v).apply();
+    }
+
+    public static boolean isStoryGhostMode() {
+        return isGhostModeEnabled() || prefs().getBoolean("story_ghost_mode", false);
+    }
+
+    public static void setStoryGhostMode(boolean v) {
+        prefs().edit().putBoolean("story_ghost_mode", v).apply();
+    }
+
+    public static boolean isMarkReadAfterSend() {
+        return prefs().getBoolean("mark_read_after_send", true);
+    }
+
+    public static void setMarkReadAfterSend(boolean v) {
+        prefs().edit().putBoolean("mark_read_after_send", v).apply();
+    }
+
+    public static boolean isUseScheduledMessages() {
+        return prefs().getBoolean("use_scheduled_messages", false);
+    }
+
+    public static void setUseScheduledMessages(boolean v) {
+        prefs().edit().putBoolean("use_scheduled_messages", v).apply();
+    }
+
+    // --- AyuGram Spy & Forward ---
+    public static boolean isSaveDeletedMessages() {
+        return prefs().getBoolean("save_deleted_messages", true);
+    }
+
+    public static void setSaveDeletedMessages(boolean v) {
+        prefs().edit().putBoolean("save_deleted_messages", v).apply();
+    }
+
+    public static boolean isSaveEditedMessages() {
+        return prefs().getBoolean("save_edited_messages", true);
+    }
+
+    public static void setSaveEditedMessages(boolean v) {
+        prefs().edit().putBoolean("save_edited_messages", v).apply();
+    }
+
+    public static boolean isDisableAds() {
+        return prefs().getBoolean("disable_ads", true);
+    }
+
+    public static void setDisableAds(boolean v) {
+        prefs().edit().putBoolean("disable_ads", v).apply();
+    }
+
+    public static boolean isHideAuthorOnForward() {
+        return prefs().getBoolean("hide_author_forward", false);
+    }
+
+    public static void setHideAuthorOnForward(boolean v) {
+        prefs().edit().putBoolean("hide_author_forward", v).apply();
+    }
+
+    // --- Nexogram Cloud & AI ---
+    public static String getCloudUrl() {
+        return prefs().getString("cloud_url", "https://nexogram.onrender.com");
+    }
+
+    public static void setCloudUrl(String url) {
+        prefs().edit().putString("cloud_url", url == null ? "" : url.trim()).apply();
+    }
+
+    public static String getCloudToken() {
+        return prefs().getString("cloud_token", "");
+    }
+
+    public static void setCloudToken(String token) {
+        prefs().edit().putString("cloud_token", token == null ? "" : token.trim()).apply();
+    }
+
+    public static boolean isAlwaysOnline24x7() {
+        return isAlwaysOnlineActiveNow();
+    }
+
+    public static void setAlwaysOnline24x7(boolean v) {
+        prefs().edit()
+            .putBoolean("always_online_24x7", v)
+            .putLong("always_online_until_ms", 0L)
+            .apply();
+        NexogramAlwaysOnlineManager.sync(false);
+        syncCloudAlwaysOnlineAsync(v, 0L);
+    }
+
+    public static void setAlwaysOnlineTimed(long durationMs) {
+        long until = durationMs > 0 ? System.currentTimeMillis() + durationMs : 0L;
+        prefs().edit()
+            .putBoolean("always_online_24x7", true)
+            .putLong("always_online_until_ms", until)
+            .apply();
+        NexogramAlwaysOnlineManager.sync(false);
+        syncCloudAlwaysOnlineAsync(true, until);
+    }
+
+    public static void applyCloudAlwaysOnline(boolean enabled, long untilMs) {
+        boolean curEn = prefs().getBoolean("always_online_24x7", false);
+        long curUntil = prefs().getLong("always_online_until_ms", 0L);
+        if (curEn == enabled && curUntil == untilMs) {
+            return;
+        }
+        prefs().edit()
+            .putBoolean("always_online_24x7", enabled)
+            .putLong("always_online_until_ms", enabled ? Math.max(0L, untilMs) : 0L)
+            .apply();
+        NexogramAlwaysOnlineManager.sync(false);
+    }
+
+    private static void syncCloudAlwaysOnlineAsync(boolean enabled, long untilMs) {
+        new Thread(() -> {
+            try {
+                NexogramCloudClient.getInstance(ApplicationLoader.applicationContext).setAlwaysOnline(enabled, untilMs);
+            } catch (Throwable ignored) {
+            }
+        }, "NexogramCloudOnlineSync").start();
+    }
+
+    public static long getAlwaysOnlineUntilMs() {
+        return prefs().getLong("always_online_until_ms", 0L);
+    }
+
+    public static boolean isAlwaysOnlineActiveNow() {
+        if (!prefs().getBoolean("always_online_24x7", false)) {
+            return false;
+        }
+        long until = prefs().getLong("always_online_until_ms", 0L);
+        if (until > 0L && System.currentTimeMillis() >= until) {
+            prefs().edit()
+                .putBoolean("always_online_24x7", false)
+                .putLong("always_online_until_ms", 0L)
+                .apply();
+            return false;
+        }
+        return true;
+    }
+
+    public static String getAlwaysOnlineStatusSummary() {
+        if (!isAlwaysOnlineActiveNow()) {
+            return "Выключен";
+        }
+        long until = getAlwaysOnlineUntilMs();
+        if (until <= 0L) {
+            return "Постоянный онлайн (пока не выключите)";
+        }
+        long remMs = Math.max(0L, until - System.currentTimeMillis());
+        long totalMin = (remMs + 59_999L) / 60_000L;
+        long hours = totalMin / 60L;
+        long mins = totalMin % 60L;
+        if (hours > 0) {
+            return "В сети ещё " + hours + " ч " + mins + " мин";
+        }
+        return "В сети ещё " + Math.max(1L, mins) + " мин";
+    }
+
+    public static String getAiProvider() {
+        return prefs().getString("ai_provider", "gemini");
+    }
+
+    public static void setAiProvider(String p) {
+        prefs().edit().putString("ai_provider", p == null ? "gemini" : p.trim()).apply();
+    }
+
+    public static String getAiApiKey() {
+        return prefs().getString("ai_api_key", "");
+    }
+
+    public static void setAiApiKey(String key) {
+        prefs().edit().putString("ai_api_key", key == null ? "" : key.trim()).apply();
+    }
+
+    public static boolean isAutoTranscribeVoice() {
+        return prefs().getBoolean("auto_transcribe_voice", true);
+    }
+
+    public static void setAutoTranscribeVoice(boolean v) {
+        prefs().edit().putBoolean("auto_transcribe_voice", v).apply();
+    }
+
+    public static int getLastOnlineTimestampSec() {
+        return prefs().getInt("last_real_online_sec", 0);
+    }
+
+    public static void setLastOnlineTimestampSec(int sec) {
+        if (sec > 0) {
+            prefs().edit().putInt("last_real_online_sec", sec).apply();
+        }
+    }
+
+    // --- Secret Vault (Скрытый Сейф) ---
+    public static String getVaultPin() {
+        return prefs().getString("vault_pin", "");
+    }
+
+    public static void setVaultPin(String pin) {
+        prefs().edit().putString("vault_pin", pin == null ? "" : pin.trim()).apply();
+    }
+
+    public static boolean hasVaultPin() {
+        return !getVaultPin().isEmpty();
+    }
+
+    public static java.util.Set<Long> getVaultChatIds() {
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        String raw = prefs().getString("vault_chat_ids", "");
+        if (raw == null || raw.trim().isEmpty()) return out;
+        for (String part : raw.split(",")) {
+            try {
+                long id = Long.parseLong(part.trim());
+                if (id != 0L) out.add(id);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static boolean isChatInVault(long dialogId) {
+        return dialogId != 0L && getVaultChatIds().contains(dialogId);
+    }
+
+    public static void setChatInVault(long dialogId, boolean inVault) {
+        if (dialogId == 0L) return;
+        java.util.Set<Long> set = getVaultChatIds();
+        if (inVault) {
+            set.add(dialogId);
+        } else {
+            set.remove(dialogId);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Long id : set) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        prefs().edit().putString("vault_chat_ids", sb.toString()).apply();
+    }
+}
