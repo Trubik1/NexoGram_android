@@ -862,7 +862,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                 copyPasteShowed = true;
                 onContextMenuOpen();
                 boolean res = callback.onCreateActionMode(mode, menu);
-                if (getSelectionEnd() > getSelectionStart()) {
+                if (getText() != null && getText().length() > 0) {
                     menu.add(0, 99123, 0, "Раскладка RU/EN");
                 }
                 return res;
@@ -878,11 +878,18 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
                 if (item.getItemId() == 99123) {
                     int start = Math.max(0, Math.min(getSelectionStart(), getSelectionEnd()));
                     int end = Math.max(0, Math.max(getSelectionStart(), getSelectionEnd()));
-                    if (end > start && getText() != null) {
-                        String selected = getText().subSequence(start, end).toString();
-                        String converted = com.radolyn.ayugram.nexogram.NexogramLayoutConverter.convert(selected);
-                        getText().replace(start, end, converted);
-                        setSelection(start, start + converted.length());
+                    if (getText() != null && getText().length() > 0) {
+                        if (end > start) {
+                            String selected = getText().subSequence(start, end).toString();
+                            String converted = com.radolyn.ayugram.nexogram.NexogramLayoutConverter.convert(selected);
+                            getText().replace(start, end, converted);
+                            setSelection(start, start + converted.length());
+                        } else {
+                            String all = getText().toString();
+                            String converted = com.radolyn.ayugram.nexogram.NexogramLayoutConverter.convert(all);
+                            setText(converted);
+                            setSelection(converted.length());
+                        }
                     }
                     mode.finish();
                     return true;
