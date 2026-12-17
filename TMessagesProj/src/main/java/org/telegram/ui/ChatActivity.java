@@ -4216,6 +4216,12 @@ public class ChatActivity extends BaseFragment implements
                                 SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, null, null, 0)
                         );
                     });
+                } else if (id == 1000) {
+                    com.radolyn.ayugram.nexogram.NexogramYandexMusicHelper.open(getParentActivity(), trackText -> {
+                        SendMessagesHelper.getInstance(currentAccount).sendMessage(
+                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, null, null, 0)
+                        );
+                    });
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -4929,6 +4935,7 @@ public class ChatActivity extends BaseFragment implements
             boolean inVault = com.radolyn.ayugram.nexogram.NexogramConfig.isChatInVault(dialog_id);
             headerItem.lazilyAddSubItem(nexogram_toggle_vault, R.drawable.msg_secret, inVault ? "Достать из Сейфа" : "Убрать в Сейф");
             headerItem.lazilyAddSubItem(999, R.drawable.msg_search, "Музыка SoundCloud");
+            headerItem.lazilyAddSubItem(1000, R.drawable.msg_search, "Яндекс Музыка");
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
