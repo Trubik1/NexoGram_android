@@ -23,6 +23,10 @@ public class PlayPauseDrawable extends Drawable {
 
     private boolean pause;
     private float progress;
+
+    public float getProgress() {
+        return progress;
+    }
     private long lastUpdateTime;
 
     private View parent;
