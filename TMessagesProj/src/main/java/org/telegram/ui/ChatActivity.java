@@ -4212,14 +4212,14 @@ public class ChatActivity extends BaseFragment implements
                     if (next) finishFragment();
                 } else if (id == 999) {
                     com.radolyn.ayugram.nexogram.NexogramSoundCloudHelper.open(getParentActivity(), trackText -> {
-                        SendMessagesHelper.getInstance(currentAccount).sendMessage(
-                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, null, null, 0)
+                        getSendMessagesHelper().sendMessage(
+                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false)
                         );
                     });
                 } else if (id == 1000) {
                     com.radolyn.ayugram.nexogram.NexogramYandexMusicHelper.open(getParentActivity(), trackText -> {
-                        SendMessagesHelper.getInstance(currentAccount).sendMessage(
-                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, null, null, 0)
+                        getSendMessagesHelper().sendMessage(
+                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false)
                         );
                     });
                 } else if (id == view_as_topics) {
