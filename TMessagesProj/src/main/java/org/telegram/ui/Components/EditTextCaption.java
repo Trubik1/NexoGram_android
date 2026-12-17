@@ -861,7 +861,11 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
             public boolean onCreateActionMode(ActionMode mode, Menu menu) {
                 copyPasteShowed = true;
                 onContextMenuOpen();
-                return callback.onCreateActionMode(mode, menu);
+                boolean res = callback.onCreateActionMode(mode, menu);
+                if (getSelectionEnd() > getSelectionStart()) {
+                    menu.add(0, 99123, 0, "Раскладка RU/EN");
+                }
+                return res;
             }
 
             @Override
@@ -871,6 +875,18 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
 
             @Override
             public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                if (item.getItemId() == 99123) {
+                    int start = Math.max(0, Math.min(getSelectionStart(), getSelectionEnd()));
+                    int end = Math.max(0, Math.max(getSelectionStart(), getSelectionEnd()));
+                    if (end > start && getText() != null) {
+                        String selected = getText().subSequence(start, end).toString();
+                        String converted = com.radolyn.ayugram.nexogram.NexogramLayoutConverter.convert(selected);
+                        getText().replace(start, end, converted);
+                        setSelection(start, start + converted.length());
+                    }
+                    mode.finish();
+                    return true;
+                }
                 if (performMenuAction(item.getItemId())) {
                     mode.finish();
                     return true;
