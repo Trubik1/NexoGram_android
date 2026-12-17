@@ -1995,6 +1995,37 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private float scale;
     private float controlsScale;
+    private org.telegram.ui.Components.voice.VoiceRimWaves rimWaves;
+    private final android.graphics.RectF rimRect = new android.graphics.RectF();
+
+    private org.telegram.ui.Components.chat.ChatInputViewsContainer findInputViewsContainer() {
+        android.view.ViewParent p = getParent();
+        while (p != null) {
+            if (p instanceof org.telegram.ui.Components.chat.ChatInputViewsContainer) {
+                return (org.telegram.ui.Components.chat.ChatInputViewsContainer) p;
+            }
+            p = p.getParent();
+        }
+        return null;
+    }
+
+    private org.telegram.ui.Components.voice.VoiceRimWaves ensureRimDrawer(org.telegram.ui.Components.chat.ChatInputViewsContainer c) {
+        if (rimWaves == null) rimWaves = new org.telegram.ui.Components.voice.VoiceRimWaves();
+        if (c.voiceRimDrawer == null) {
+            c.voiceRimDrawer = (canvas, island) -> {
+                final RecordCircle rc = recordCircle;
+                if (rc == null || rimWaves == null) return;
+                final long now = android.os.SystemClock.uptimeMillis();
+                if (rc.rimK <= .003f || now - rc.rimFrameMs > 100) return;
+                final float level = rc.bigWaveDrawable.amplitude;
+                rimWaves.update(level, now);
+                rimRect.set(island);
+                rimWaves.draw(canvas, rimRect, Math.min(dp(org.telegram.ui.Components.chat.ChatInputViewsContainer.INPUT_BUBBLE_RADIUS), rimRect.height() / 2f), rc.rimK, level, now, slideDelta);
+                c.postInvalidateOnAnimation();
+            };
+        }
+        return rimWaves;
+    }
     private float slideToCancelProgress;
     private float startTranslation;
     private float lockAnimatedTranslation;
@@ -2184,6 +2215,37 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (controlsView != null) {
                 controlsView.invalidate();
             }
+        }
+
+        float rimK;
+        long rimFrameMs;
+        private long rimStartMs;
+        private float rimCancelFrom = -1f;
+
+        private boolean rimEligible() {
+            return org.telegram.ui.Components.voice.VoiceRimWaves.supported()
+                && (recordingAudioVideo || exitTransition != 0 || transformToSeekbar != 0 || canceledByGesture);
+        }
+
+        private void rimFrame(float out) {
+            final long now = android.os.SystemClock.uptimeMillis();
+            final boolean eligible = rimEligible();
+            final org.telegram.ui.Components.chat.ChatInputViewsContainer c = findInputViewsContainer();
+            if (!eligible || c == null) {
+                if (rimK > 0f && c != null) c.invalidate();
+                rimK = 0f;
+                rimStartMs = 0;
+                return;
+            }
+            if (rimStartMs == 0 || now - rimFrameMs > 300) {
+                rimStartMs = now;
+                ensureRimDrawer(c).reset(now);
+            }
+            final float enter = CubicBezierInterpolator.EASE_OUT.getInterpolation(Math.max(0f, Math.min(1f, (now - rimStartMs) / 200f)));
+            final float k = enter * Math.max(0f, Math.min(1f, out));
+            if (k > 0f || rimK > 0f) c.invalidate();
+            rimK = k;
+            rimFrameMs = now;
         }
 
         public void resetLockTranslation(boolean toLock) {
@@ -2434,6 +2496,18 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             lastUpdateTime = System.currentTimeMillis();
             float slideToCancelProgress1 = slideToCancelProgress > 0.7f ? 1f : slideToCancelProgress / 0.7f;
+
+            float rimOut = (1f - progressToSeekbarStep1) * slideToCancelProgress1;
+            if (transformToSeekbar != 0 && audioTimelineView == null) {
+                rimOut *= 1f - Math.min(1f, transformToSeekbar);
+            }
+            if (canceledByGesture) {
+                if (rimCancelFrom < 0f) rimCancelFrom = Math.min(slideToCancelProgress, 0.999f);
+                rimOut *= Math.max(0f, Math.min(1f, (1f - slideToCancelProgress) / (1f - Math.max(0f, rimCancelFrom))));
+            } else {
+                rimCancelFrom = -1f;
+            }
+            rimFrame(rimOut);
 
             if (LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && progressToSeekbarStep2 != 1 && exitProgress2 < 0.4f && slideToCancelProgress1 > 0 && !canceledByGesture) {
                 if (showWaves && wavesEnterAnimation != 1f) {
@@ -4246,6 +4320,20 @@ public class ChatActivityEnterView extends FrameLayout implements
         sizeNotifierLayout.addView(videoTimeHintView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, 0, 52));
 
         audioTimelineView = new RecordedAudioPlayerView(getContext(), resourcesProvider);
+        audioTimelineView.setNewStyle(true);
+        audioTimelineView.setNewStyleDelegate(new RecordedAudioPlayerView.NewStyleDelegate() {
+            @Override
+            public void onTrimStateInvalidated() {
+                if (controlsView != null) controlsView.invalidate();
+                ChatActivityEnterView.this.invalidate();
+            }
+
+            @Override
+            public void onTrimmingChanged(boolean trimming) {
+                if (controlsView != null) controlsView.invalidate();
+                ChatActivityEnterView.this.invalidate();
+            }
+        });
         recordedAudioPanel.addView(audioTimelineView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 32, Gravity.CENTER_VERTICAL | Gravity.LEFT, DEFAULT_HEIGHT, 0, 4, 0));
 
         updateFieldRight(lastAttachVisible);
