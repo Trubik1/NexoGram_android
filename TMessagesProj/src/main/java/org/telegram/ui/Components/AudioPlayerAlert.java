@@ -637,6 +637,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
         };
         seekBarView.setLineWidth(4);
+        seekBarView.setWavyEnabled(true);
+        seekBarView.setWavyPlaying(!MediaController.getInstance().isMessagePaused());
         seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
             @Override
             public void onSeekBarDrag(boolean stop, float progress) {
@@ -2203,6 +2205,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
     private void updateProgress(MessageObject messageObject, boolean animated) {
         if (seekBarView != null) {
+            seekBarView.setWavyPlaying(!MediaController.getInstance().isMessagePaused());
             int newTime;
             if (seekBarView.isDragging()) {
                 newTime = (int) (messageObject.getDuration() * seekBarView.getProgress());
