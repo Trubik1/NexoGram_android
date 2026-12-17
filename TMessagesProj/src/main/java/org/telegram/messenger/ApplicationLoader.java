@@ -288,6 +288,7 @@ public class ApplicationLoader extends Application implements Provider {
         // frame does not wait for it.
         AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(
                 () -> org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext)), 3000);
+        AndroidUtilities.runOnUIThread(com.radolyn.ayugram.nexogram.NexogramAlwaysOnlineManager::sync, 2500);
     }
 
     public ApplicationLoader() {
