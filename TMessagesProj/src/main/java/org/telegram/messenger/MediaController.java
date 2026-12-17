@@ -3836,6 +3836,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (messageObject == null) {
             return false;
         }
+        org.telegram.ui.Components.TranscribeButton.autoTranscribeIfEnabled(messageObject);
         isSilent = silent;
         checkVolumeBarUI();
         if ((audioPlayer != null || videoPlayer != null) && isSamePlayingMessage(messageObject)) {
@@ -7656,6 +7657,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (messageObject == null) {
             return false;
         }
+        org.telegram.ui.Components.TranscribeButton.autoTranscribeIfEnabled(messageObject);
 
         if (messageObject.getDialogId() != state.playingMessage.getDialogId()
                 || messageObject.getId() != state.playingMessage.getId()) {
