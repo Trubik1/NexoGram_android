@@ -1379,6 +1379,8 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             return;
         }
 
+        com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.saveIfTtl(messageObject);
+
         //messageObject.messageOwner.destroyTime = (int) (System.currentTimeMillis() / 1000 + ConnectionsManager.getInstance().getTimeDifference()) + 4;
 
         ignoreDelete = messageObject.messageOwner.ttl == 0x7FFFFFFF;
