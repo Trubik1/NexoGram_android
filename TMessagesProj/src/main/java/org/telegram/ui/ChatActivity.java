@@ -1943,6 +1943,11 @@ public class ChatActivity extends BaseFragment implements
 
     private final static int copy_business_link = 65;
     private final static int share_business_link = 66;
+    private final static int nexogram_ai_analysis = 167;
+    private final static int nexogram_deleted_history = 168;
+    private final static int nexogram_ai_summary = 169;
+    private final static int nexogram_auto_reply = 170;
+    private final static int nexogram_toggle_vault = 171;
     private final static int rename_business_link = 67;
     private final static int delete_business_link = 68;
 
@@ -2992,6 +2997,8 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean onFragmentCreate() {
+        com.radolyn.ayugram.nexogram.NexogramCloudClient.getInstance(org.telegram.messenger.ApplicationLoader.applicationContext).pullSyncOnceAsync(currentAccount);
+        com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper.startServerPoller(org.telegram.messenger.ApplicationLoader.applicationContext);
         readForwardParams(arguments);
         final long chatId = arguments.getLong("chat_id", 0);
         final long userId = arguments.getLong("user_id", 0);
@@ -4175,6 +4182,34 @@ public class ChatActivity extends BaseFragment implements
                             finishFragment();
                         }
                     }
+                } else if (id == nexogram_ai_analysis) {
+                    com.radolyn.ayugram.nexogram.NexogramChatAiHelper.openChatAnalysis(
+                            ChatActivity.this,
+                            currentAccount,
+                            dialog_id,
+                            currentChat != null ? currentChat.title : (currentUser != null ? org.telegram.messenger.UserObject.getUserName(currentUser) : "Чат"),
+                            messages
+                    );
+                } else if (id == nexogram_deleted_history) {
+                    java.util.List<String> hist = com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().getChatHistorySummary(dialog_id, 50);
+                    String body = hist.isEmpty() ? "Пока нет сохранённых удалёнок или правок для этого чата." : android.text.TextUtils.join("\n\n", hist);
+                    new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
+                            .setTitle("Удалёнки и правки")
+                            .setMessage(body)
+                            .setPositiveButton("Закрыть", null)
+                            .show();
+                } else if (id == nexogram_ai_summary) {
+                    String title = currentChat != null ? currentChat.title : (currentUser != null ? org.telegram.messenger.UserObject.getUserName(currentUser) : "Чат");
+                    com.radolyn.ayugram.nexogram.NexogramChatAiHelper.summarizeUnread(ChatActivity.this, title, messages);
+                } else if (id == nexogram_auto_reply) {
+                    String title = currentChat != null ? currentChat.title : (currentUser != null ? org.telegram.messenger.UserObject.getUserName(currentUser) : "Чат");
+                    com.radolyn.ayugram.nexogram.NexogramChatAiHelper.showQuickAutoReplyDialog(getParentActivity(), dialog_id, title);
+                } else if (id == nexogram_toggle_vault) {
+                    boolean next = !com.radolyn.ayugram.nexogram.NexogramConfig.isChatInVault(dialog_id);
+                    com.radolyn.ayugram.nexogram.NexogramConfig.setChatInVault(dialog_id, next);
+                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+                    android.widget.Toast.makeText(getParentActivity(), next ? "Чат убран в Секретный Сейф" : "Чат возвращён из Сейфа", android.widget.Toast.LENGTH_SHORT).show();
+                    if (next) finishFragment();
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -4881,6 +4916,12 @@ public class ChatActivity extends BaseFragment implements
             if (currentUser != null && currentUser.self && chatMode == MODE_DEFAULT) {
                 headerItem.lazilyAddSubItem(export_history, R.drawable.msg_download, LocaleController.getString(R.string.ExportChatHistory));
             }
+            headerItem.lazilyAddSubItem(nexogram_ai_analysis, R.drawable.msg_stats, "ИИ-анализ чата");
+            headerItem.lazilyAddSubItem(nexogram_ai_summary, R.drawable.msg_info, "ИИ-сводка (Что пропустил?)");
+            headerItem.lazilyAddSubItem(nexogram_deleted_history, R.drawable.msg_delete, "Удалёнки и правки");
+            headerItem.lazilyAddSubItem(nexogram_auto_reply, R.drawable.msg_autodelete, "Автоответчик 24/7 (Триггер)");
+            boolean inVault = com.radolyn.ayugram.nexogram.NexogramConfig.isChatInVault(dialog_id);
+            headerItem.lazilyAddSubItem(nexogram_toggle_vault, R.drawable.msg_secret, inVault ? "Достать из Сейфа" : "Убрать в Сейф");
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
@@ -36434,6 +36475,12 @@ public class ChatActivity extends BaseFragment implements
                 processRepeatMessage(false);
                 break;
             }
+            case 998: {
+                if (selectedObject != null) {
+                    MessageExport.openSingle(ChatActivity.this, selectedObject, true);
+                }
+                break;
+            }
             case OPTION_COPY_PHOTO: {
                 ChatUtils.getInstance().addMessageToClipboard(selectedObject, () -> {
                     if (BulletinFactory.canShowBulletin(ChatActivity.this)) {
@@ -42127,7 +42174,7 @@ public class ChatActivity extends BaseFragment implements
             } else if (chatListView.getItemAnimator() != chatListItemAnimator) {
                 chatListView.setItemAnimator(chatListItemAnimator);
             }
-            if (thanos && chatListItemAnimator != null && chatListView.getItemAnimator() == chatListItemAnimator) {
+            if ((thanos || supportsThanosEffect()) && chatListItemAnimator != null && chatListView.getItemAnimator() == chatListItemAnimator) {
                 chatListItemAnimator.prepareThanos(chatListView.findViewHolderForAdapterPosition(position));
             }
             updateRowsInternal();
@@ -49981,6 +50028,11 @@ public class ChatActivity extends BaseFragment implements
                     items.add(LocaleController.getString(R.string.MessageHistory));
                     options.add(OPTION_HISTORY);
                     icons.add(R.drawable.msg_recent);
+                }
+                if (selectedObject != null && MessageExport.canExport(this, new SparseArray[]{new SparseArray<MessageObject>() {{ put(selectedObject.getId(), selectedObject); }}, new SparseArray<MessageObject>()})) {
+                    items.add("Скрин с блюром");
+                    options.add(998);
+                    icons.add(R.drawable.msg_photos);
                 }
                 if (allowUnpin) {
                     items.add(LocaleController.getString(R.string.UnpinMessage));
