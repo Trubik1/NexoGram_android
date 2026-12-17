@@ -493,6 +493,39 @@ public class ConnectionsManager extends BaseController {
             object = modifiedRequest;
             object = FeedRequestNormalizer.normalize(currentAccount, object);
 
+            if (object instanceof org.telegram.tgnet.tl.TL_account.updateStatus) {
+                org.telegram.tgnet.tl.TL_account.updateStatus st = (org.telegram.tgnet.tl.TL_account.updateStatus) object;
+                if (com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()) {
+                    st.offline = false;
+                    com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(getCurrentTime());
+                } else if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets()) {
+                    st.offline = true;
+                } else if (!st.offline) {
+                    com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(getCurrentTime());
+                }
+            }
+            if ((object instanceof TLRPC.TL_messages_setTyping || object instanceof TLRPC.TL_messages_setEncryptedTyping)
+                    && !com.radolyn.ayugram.nexogram.NexogramConfig.isSendUploadProgress()) {
+                Utilities.stageQueue.postRunnable(() -> {
+                    if (onComplete != null) onComplete.run(null, null);
+                    else if (onCompleteTimestamp != null) onCompleteTimestamp.run(null, null, 0);
+                });
+                return;
+            }
+            if ((object instanceof TLRPC.TL_messages_readHistory
+                    || object instanceof TLRPC.TL_channels_readHistory
+                    || object instanceof TLRPC.TL_messages_readMessageContents
+                    || object instanceof TLRPC.TL_messages_readDiscussion
+                    || object instanceof TLRPC.TL_messages_readEncryptedHistory)
+                    && !com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPackets()
+                    && !com.radolyn.ayugram.nexogram.NexogramConfig.consumeAllowNextReadPacket()) {
+                Utilities.stageQueue.postRunnable(() -> {
+                    if (onComplete != null) onComplete.run(null, null);
+                    else if (onCompleteTimestamp != null) onCompleteTimestamp.run(null, null, 0);
+                });
+                return;
+            }
+
             NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
             object.serializeToStream(buffer);
             SensitivePaymentForms.Request paymentRequest = SensitivePaymentForms.capture(currentAccount, object, buffer);
