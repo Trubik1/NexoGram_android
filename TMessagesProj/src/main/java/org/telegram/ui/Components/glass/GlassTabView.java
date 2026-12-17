@@ -213,6 +213,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.save();
             canvas.scale(drawScale, drawScale, tmpRectF.centerX(), tmpRectF.centerY());
             canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
+            int savedStyleColor = paintCounterBackground.getColor();
+            Paint.Style savedStyle = paintCounterBackground.getStyle();
+            float savedStroke = paintCounterBackground.getStrokeWidth();
+            paintCounterBackground.setStyle(Paint.Style.STROKE);
+            paintCounterBackground.setStrokeWidth(dpf2(1f));
+            paintCounterBackground.setColor(Theme.multAlpha(0x3DFFFFFF, MathUtils.clamp(indicatorFactor, 0, 1)));
+            canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
+            paintCounterBackground.setStyle(savedStyle);
+            paintCounterBackground.setStrokeWidth(savedStroke);
+            paintCounterBackground.setColor(savedStyleColor);
             canvas.restore();
         }
 
