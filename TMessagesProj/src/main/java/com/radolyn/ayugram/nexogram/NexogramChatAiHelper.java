@@ -1,15 +1,21 @@
 package com.radolyn.ayugram.nexogram;
 
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -24,9 +30,11 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.LaunchActivity;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -46,11 +54,20 @@ public class NexogramChatAiHelper {
         void onProgressChanged(boolean active, boolean completed, String title, float progress, String statusText);
     }
 
+    private static final String NOTIFY_CHANNEL_ID = "nexogram_ai_analysis";
+    private static final int NOTIFY_ID = 73055;
+
     private static volatile boolean analysisRunning = false;
     private static volatile boolean analysisCompleted = false;
+    private static volatile boolean activeCancelled = false;
     private static volatile float analysisProgress = 0f;
     private static volatile String analysisTitle = "";
     private static volatile String analysisStatusText = "";
+    private static volatile long analysisDialogId = 0L;
+    private static volatile long lastNotifUpdateMs = 0L;
+    private static volatile int lastNotifPct = -1;
+
+    private static volatile long lastCompletedDialogId = 0L;
     private static volatile String lastCompletedTitle = "";
     private static volatile String lastCompletedReport = "";
     private static volatile int lastCompletedMsgCount = 0;
@@ -62,7 +79,16 @@ public class NexogramChatAiHelper {
     public static void addProgressListener(ProgressListener l) {
         if (l != null && !progressListeners.contains(l)) {
             progressListeners.add(l);
-            l.onProgressChanged(analysisRunning, analysisCompleted, analysisTitle, analysisProgress, analysisStatusText);
+            final boolean run = analysisRunning;
+            final boolean comp = analysisCompleted;
+            final String title = analysisTitle;
+            final float prog = analysisProgress;
+            final String st = analysisStatusText;
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    l.onProgressChanged(run, comp, title, prog, st);
+                } catch (Throwable ignored) {}
+            });
         }
     }
 
@@ -70,12 +96,124 @@ public class NexogramChatAiHelper {
         progressListeners.remove(l);
     }
 
+    public static boolean isAnalysisRunning() {
+        return analysisRunning;
+    }
+
     public static boolean hasCompletedReport() {
         return analysisCompleted && !TextUtils.isEmpty(lastCompletedReport);
     }
 
+    public static void cancelActiveAnalysis() {
+        activeCancelled = true;
+        analysisRunning = false;
+        analysisCompleted = false;
+        notifyProgress(false, false, "", 0f, "");
+    }
+
+    public static void showLiveProgressDialog(Context ctx) {
+        if (ctx == null) return;
+        if (!analysisRunning) {
+            if (hasCompletedReport()) {
+                openLastCompletedReport(ctx);
+            }
+            return;
+        }
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int p18 = AndroidUtilities.dp(18);
+        root.setPadding(p18, p18, p18, p18);
+
+        TextView titleTv = makeLabel(ctx, "ИИ-анализ: " + (TextUtils.isEmpty(analysisTitle) ? "Чат" : analysisTitle), 18, true, "#FFFFFF");
+        root.addView(titleTv);
+
+        TextView statusTv = makeLabel(ctx, Math.round(analysisProgress * 100f) + "% · " + analysisStatusText, 13, false, "#94A3B8");
+        statusTv.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(12));
+        root.addView(statusTv);
+
+        NexogramM3Ui.WavyProgressView wave = new NexogramM3Ui.WavyProgressView(
+                ctx, Color.parseColor("#60B8FF"), Color.parseColor("#243447"));
+        wave.setIndeterminate(false);
+        wave.setProgress(analysisProgress);
+        wave.setActive(true);
+        LinearLayout.LayoutParams waveLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(20));
+        waveLp.setMargins(0, 0, 0, AndroidUtilities.dp(14));
+        root.addView(wave, waveLp);
+
+        LinearLayout btns = new LinearLayout(ctx);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button stopBtn = new Button(ctx);
+        stopBtn.setText("Стоп");
+        stopBtn.setTextColor(Color.WHITE);
+        stopBtn.setAllCaps(false);
+        NexogramM3Ui.attachButtonMorph(stopBtn, Color.parseColor("#2B1A20"), 0, 0, 20, 10);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
+        sLp.setMargins(0, 0, AndroidUtilities.dp(6), 0);
+        btns.addView(stopBtn, sLp);
+
+        Button minBtn = new Button(ctx);
+        minBtn.setText("Свернуть");
+        minBtn.setTextColor(Color.WHITE);
+        minBtn.setAllCaps(false);
+        NexogramM3Ui.attachButtonMorph(minBtn, Color.parseColor("#0A95FF"), 0, 0, 20, 10);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
+        mLp.setMargins(AndroidUtilities.dp(6), 0, 0, 0);
+        btns.addView(minBtn, mLp);
+        root.addView(btns);
+
+        AlertDialog dialog = new AlertDialog.Builder(ctx).setView(root).create();
+        if (dialog.getWindow() != null) {
+            GradientDrawable winBg = new GradientDrawable();
+            winBg.setColor(Color.parseColor("#0E1621"));
+            winBg.setCornerRadius(AndroidUtilities.dp(24));
+            dialog.getWindow().setBackgroundDrawable(winBg);
+        }
+
+        final ProgressListener[] liveListenerHolder = new ProgressListener[1];
+        liveListenerHolder[0] = (active, completed, title, progress, status) -> {
+            if (!active && !completed) {
+                if (dialog.isShowing()) {
+                    try { dialog.dismiss(); } catch (Throwable ignored) {}
+                }
+                return;
+            }
+            if (completed) {
+                if (dialog.isShowing()) {
+                    try { dialog.dismiss(); } catch (Throwable ignored) {}
+                    openLastCompletedReport(ctx);
+                }
+                return;
+            }
+            int pct = Math.round(progress * 100f);
+            titleTv.setText("ИИ-анализ: " + (TextUtils.isEmpty(title) ? "Чат" : title));
+            statusTv.setText(pct + "% · " + status);
+            wave.setActive(true);
+            wave.setProgress(progress);
+        };
+        addProgressListener(liveListenerHolder[0]);
+        dialog.setOnDismissListener(d -> removeProgressListener(liveListenerHolder[0]));
+
+        stopBtn.setOnClickListener(v -> {
+            cancelActiveAnalysis();
+            Toast.makeText(ctx, "Анализ остановлен", Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        });
+        minBtn.setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+    }
+
     public static void openLastCompletedReport(Context ctx) {
+        openLastCompletedReport(ctx, null);
+    }
+
+    public static void openLastCompletedReport(Context ctx, Runnable onNewAnalysis) {
         if (ctx == null || !hasCompletedReport()) return;
+        final String repTitle = lastCompletedTitle;
+        final String repText = lastCompletedReport;
+        final int repTotal = lastCompletedMsgCount;
+        final int repMy = lastCompletedMyCount;
+        final int repOther = lastCompletedOtherCount;
         analysisCompleted = false;
         notifyProgress(false, false, "", 0f, "");
 
@@ -87,13 +225,31 @@ public class NexogramChatAiHelper {
         root.setPadding(p16, p16, p16, p16);
         scroll.addView(root);
 
-        root.addView(makeLabel(ctx, "ИИ-аналитика: " + lastCompletedTitle, 18, true, "#FFFFFF"));
-        root.addView(makeLabel(ctx, "Готово · Проанализировано " + lastCompletedMsgCount + " сообщ. (Вы: " + lastCompletedMyCount + ", Собеседник: " + lastCompletedOtherCount + ")", 12, false, "#8BA0BC"));
+        root.addView(makeLabel(ctx, "ИИ-аналитика: " + repTitle, 18, true, "#FFFFFF"));
+        root.addView(makeLabel(ctx, "Готово · Проанализировано " + repTotal + " сообщ. (Вы: " + repMy + ", Собеседник: " + repOther + ")", 12, false, "#8BA0BC"));
         LinearLayout container = new LinearLayout(ctx);
         container.setOrientation(LinearLayout.VERTICAL);
         root.addView(container);
-        renderAiCards(ctx, container, lastCompletedReport);
-        showAnalysisDialog(ctx, scroll, root, new String[]{lastCompletedReport});
+        renderAiCards(ctx, container, repText);
+        if (onNewAnalysis != null) {
+            Button newBtn = new Button(ctx);
+            newBtn.setText("Новый анализ");
+            newBtn.setTextColor(Color.WHITE);
+            newBtn.setAllCaps(false);
+            NexogramM3Ui.attachButtonMorph(newBtn, Color.parseColor("#162334"), Color.parseColor("#2B415C"), 1, 20, 10);
+            LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(42));
+            nLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(4));
+            root.addView(newBtn, nLp);
+            final AlertDialog[] reportDlgHolder = new AlertDialog[1];
+            newBtn.setOnClickListener(v -> {
+                if (reportDlgHolder[0] != null) reportDlgHolder[0].dismiss();
+                onNewAnalysis.run();
+            });
+            showAnalysisDialog(ctx, scroll, root, new String[]{repText}, null, null, reportDlgHolder, null, null);
+        } else {
+            showAnalysisDialog(ctx, scroll, root, new String[]{repText});
+        }
     }
 
     private static String formatEta(long startMs, int done, int total) {
@@ -109,12 +265,68 @@ public class NexogramChatAiHelper {
         return "~" + min + " мин " + sec + " сек";
     }
 
+    private static void updateNotification(boolean active, boolean completed, String title, float progress, String status) {
+        try {
+            Context app = ApplicationLoader.applicationContext;
+            if (app == null) return;
+            NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel ch = new NotificationChannel(NOTIFY_CHANNEL_ID, "ИИ-анализ чатов", NotificationManager.IMPORTANCE_LOW);
+                ch.setShowBadge(false);
+                nm.createNotificationChannel(ch);
+            }
+            if (!active && !completed) {
+                lastNotifPct = -1;
+                nm.cancel(NOTIFY_ID);
+                return;
+            }
+            Intent openIntent = new Intent(app, LaunchActivity.class);
+            openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = PendingIntent.getActivity(app, NOTIFY_ID, openIntent, piFlags);
+
+            int pct = Math.max(0, Math.min(100, Math.round(progress * 100f)));
+            if (completed) {
+                lastNotifPct = 100;
+                Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? new Notification.Builder(app, NOTIFY_CHANNEL_ID)
+                        : new Notification.Builder(app);
+                b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                        .setContentTitle("ИИ-анализ готов: " + (TextUtils.isEmpty(title) ? "Чат" : title))
+                        .setContentText("Нажмите, чтобы открыть отчёт")
+                        .setAutoCancel(true)
+                        .setContentIntent(pi);
+                nm.notify(NOTIFY_ID, b.build());
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (lastNotifPct >= 0 && Math.abs(pct - lastNotifPct) < 2 && now - lastNotifUpdateMs < 500L) {
+                return;
+            }
+            lastNotifPct = pct;
+            lastNotifUpdateMs = now;
+            Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(app, NOTIFY_CHANNEL_ID)
+                    : new Notification.Builder(app);
+            b.setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle("ИИ-анализ: " + (TextUtils.isEmpty(title) ? "Чат" : title))
+                    .setContentText(pct + "%" + (TextUtils.isEmpty(status) ? "" : " · " + status))
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setContentIntent(pi)
+                    .setProgress(100, pct, false);
+            nm.notify(NOTIFY_ID, b.build());
+        } catch (Throwable ignored) {}
+    }
+
     private static void notifyProgress(boolean active, boolean completed, String title, float progress, String status) {
         analysisRunning = active;
         analysisCompleted = completed;
         analysisTitle = title != null ? title : "";
         analysisProgress = Math.max(0f, Math.min(1f, progress));
         analysisStatusText = status != null ? status : "";
+        updateNotification(analysisRunning, analysisCompleted, analysisTitle, analysisProgress, analysisStatusText);
         AndroidUtilities.runOnUIThread(() -> {
             for (ProgressListener l : progressListeners) {
                 try {
@@ -125,6 +337,26 @@ public class NexogramChatAiHelper {
     }
 
     public static void openChatAnalysis(
+            BaseFragment fragment,
+            int currentAccount,
+            long dialogId,
+            String peerTitle,
+            ArrayList<MessageObject> loadedMessages
+    ) {
+        if (fragment == null || fragment.getParentActivity() == null) return;
+        Context ctx = fragment.getParentActivity();
+        if (analysisRunning) {
+            showLiveProgressDialog(ctx);
+            return;
+        }
+        if (hasCompletedReport() && lastCompletedDialogId == dialogId) {
+            openLastCompletedReport(ctx, () -> openChatAnalysisFresh(fragment, currentAccount, dialogId, peerTitle, loadedMessages));
+            return;
+        }
+        openChatAnalysisFresh(fragment, currentAccount, dialogId, peerTitle, loadedMessages);
+    }
+
+    private static void openChatAnalysisFresh(
             BaseFragment fragment,
             int currentAccount,
             long dialogId,
@@ -162,8 +394,8 @@ public class NexogramChatAiHelper {
         final boolean[] wifiOnlyHolder = new boolean[]{true};
         LinearLayout depthRow = new LinearLayout(ctx);
         depthRow.setOrientation(LinearLayout.HORIZONTAL);
-        final int[] depths = new int[]{100, 1000, 5000, -1};
-        final String[] depthLabels = new String[]{"100", "1000", "5000", "Весь чат"};
+        final int[] depths = new int[]{1000, 5000, 10000, -1};
+        final String[] depthLabels = new String[]{"1к", "5к", "10к", "Весь чат"};
 
         final android.widget.CheckBox wifiCheck = new android.widget.CheckBox(ctx);
         wifiCheck.setText("Только по Wi-Fi (для загрузки истории)");
@@ -255,6 +487,8 @@ public class NexogramChatAiHelper {
             }
 
             cancelledHolder[0] = false;
+            activeCancelled = false;
+            analysisDialogId = dialogId;
             runningHolder[0] = true;
             fullReportHolder[0] = "";
             resultsContainer.removeAllViews();
@@ -281,7 +515,7 @@ public class NexogramChatAiHelper {
 
             final String pTitle = peerTitle != null ? peerTitle : "Чат";
             final Runnable processReady = () -> {
-                if (cancelledHolder[0]) return;
+                if (cancelledHolder[0] || activeCancelled) return;
                 List<MessageObject> msgs = new ArrayList<>(initialMsgs);
                 if (msgs.size() > targetLimit) {
                     msgs = new ArrayList<>(msgs.subList(0, targetLimit));
@@ -314,12 +548,12 @@ public class NexogramChatAiHelper {
 
             final Runnable[] fetchStep = new Runnable[1];
             fetchStep[0] = () -> {
-                if (cancelledHolder[0]) {
+                if (cancelledHolder[0] || activeCancelled) {
                     return;
                 }
                 if (wifiOnlyHolder[0] && !org.telegram.messenger.ApplicationLoader.isConnectedToWiFi()) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (cancelledHolder[0]) return;
+                        if (cancelledHolder[0] || activeCancelled) return;
                         notifyProgress(true, false, pTitle, 0.92f, "Отправка в ИИ...");
                         statusTv.setText("Wi-Fi потерян, анализирую " + initialMsgs.size() + " загруженных сообщ.");
                         processReady.run();
@@ -331,12 +565,12 @@ public class NexogramChatAiHelper {
                 req.offset_id = offsetId[0];
                 req.limit = 100;
                 cm.sendRequest(req, (response, error) -> {
-                    if (cancelledHolder[0]) {
+                    if (cancelledHolder[0] || activeCancelled) {
                         return;
                     }
                     if (error != null || !(response instanceof org.telegram.tgnet.TLRPC.messages_Messages)) {
                         AndroidUtilities.runOnUIThread(() -> {
-                            if (cancelledHolder[0]) return;
+                            if (cancelledHolder[0] || activeCancelled) return;
                             notifyProgress(true, false, pTitle, 0.96f, "Отправка в ИИ...");
                             processReady.run();
                         });
@@ -348,7 +582,7 @@ public class NexogramChatAiHelper {
                     }
                     if (res.messages.isEmpty()) {
                         AndroidUtilities.runOnUIThread(() -> {
-                            if (cancelledHolder[0]) return;
+                            if (cancelledHolder[0] || activeCancelled) return;
                             notifyProgress(true, false, pTitle, 0.96f, "Отправка в ИИ...");
                             processReady.run();
                         });
@@ -370,7 +604,7 @@ public class NexogramChatAiHelper {
                     String stLine = initialMsgs.size() + " / " + effTotal + " сообщ." + (eta.isEmpty() ? "" : " · " + eta);
                     notifyProgress(true, false, pTitle, prog, stLine);
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (cancelledHolder[0]) return;
+                        if (cancelledHolder[0] || activeCancelled) return;
                         statusTv.setText("Загрузка: " + pct + "% (" + stLine + ")");
                         if (reachedEnd) {
                             notifyProgress(true, false, pTitle, 0.96f, "Формирую отчёт ИИ...");
@@ -386,6 +620,7 @@ public class NexogramChatAiHelper {
 
         showAnalysisDialog(ctx, scroll, root, fullReportHolder, cancelledHolder, runningHolder, dialogHolder, footerUpdater, () -> {
             cancelledHolder[0] = true;
+            activeCancelled = true;
             runningHolder[0] = false;
             runBtn.setEnabled(true);
             aiWave.setActive(false);
@@ -586,7 +821,7 @@ public class NexogramChatAiHelper {
             new Thread(() -> {
                 JSONObject resp = cloud.analyzeChatAi(sysPromptHolder[0], conversation);
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (cancelledHolder[0]) {
+                    if (cancelledHolder[0] || activeCancelled) {
                         return;
                     }
                     runningHolder[0] = false;
@@ -608,6 +843,7 @@ public class NexogramChatAiHelper {
                         conversation.put(aMsg);
                     } catch (Exception ignored) {}
 
+                    lastCompletedDialogId = analysisDialogId;
                     lastCompletedTitle = peerTitle != null ? peerTitle : "Чат";
                     lastCompletedReport = reply;
                     lastCompletedMsgCount = msgs.size();
