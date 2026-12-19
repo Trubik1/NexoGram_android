@@ -88,6 +88,7 @@ public final class MessageExportListView extends RecyclerListView {
 
     private final MessageExportSession session;
     private final Theme.ResourcesProvider provider;
+    private boolean hideTime;
     private final boolean interactive;
     private final TextSelectionHelper.ChatListTextSelectionHelper selectionHelper;
     private final ArrayList<Item> items = new ArrayList<>();
@@ -604,17 +605,36 @@ public final class MessageExportListView extends RecyclerListView {
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
-        if (pendingAnchor == null || getChildCount() == 0) {
-            return;
+        if (pendingAnchor != null && getChildCount() > 0) {
+            int[] anchor = pendingAnchor;
+            pendingAnchor = null;
+            LayoutManager layoutManager = getLayoutManager();
+            View view = layoutManager != null ? layoutManager.findViewByPosition(anchor[0]) : null;
+            if (view != null) {
+                int delta = layoutManager.getDecoratedBottom(view) - (getHeight() - getPaddingBottom() - anchor[1]);
+                if (delta != 0) {
+                    scrollBy(0, delta);
+                }
+            }
         }
-        int[] anchor = pendingAnchor;
-        pendingAnchor = null;
-        LayoutManager layoutManager = getLayoutManager();
-        View view = layoutManager != null ? layoutManager.findViewByPosition(anchor[0]) : null;
-        if (view != null) {
-            int delta = layoutManager.getDecoratedBottom(view) - (getHeight() - getPaddingBottom() - anchor[1]);
-            if (delta != 0) {
-                scrollBy(0, delta);
+        if (interactive && getChildCount() > 0 && getChildCount() >= items.size()) {
+            int minTop = Integer.MAX_VALUE;
+            int maxBottom = Integer.MIN_VALUE;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getTop() < minTop) minTop = child.getTop();
+                if (child.getBottom() > maxBottom) maxBottom = child.getBottom();
+            }
+            int contentH = maxBottom - minTop;
+            int availH = getHeight() - getPaddingTop() - getPaddingBottom();
+            if (contentH > 0 && contentH < availH) {
+                int desiredTop = getPaddingTop() + (availH - contentH) / 2;
+                int shift = desiredTop - minTop;
+                if (shift != 0) {
+                    for (int i = 0; i < getChildCount(); i++) {
+                        getChildAt(i).offsetTopAndBottom(shift);
+                    }
+                }
             }
         }
     }
@@ -642,6 +662,17 @@ public final class MessageExportListView extends RecyclerListView {
         }
     }
 
+    public void setHideTime(boolean hide) {
+        this.hideTime = hide;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof ChatMessageCell) {
+                ((ChatMessageCell) child).exportHideTime = hide;
+                child.invalidate();
+            }
+        }
+    }
+
     void setDrawingToBitmap(boolean value) {
         if (drawingToBitmap == value) {
             return;
@@ -650,6 +681,7 @@ public final class MessageExportListView extends RecyclerListView {
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             if (child instanceof ChatMessageCell) {
+                ((ChatMessageCell) child).exportHideTime = hideTime;
                 ((ChatMessageCell) child).drawingToBitmap = value;
             }
         }
