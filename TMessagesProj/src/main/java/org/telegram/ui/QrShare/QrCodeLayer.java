@@ -84,7 +84,29 @@ public final class QrCodeLayer {
     }
 
     static Code build(String link, int px) {
-        return build(link, px, ErrorCorrectionLevel.M, 0.75f, null);
+        android.graphics.drawable.Drawable center = null;
+        try {
+            android.content.Context ctx = org.telegram.messenger.ApplicationLoader.applicationContext;
+            if (ctx != null) {
+                android.graphics.drawable.Drawable bg = androidx.core.content.ContextCompat.getDrawable(ctx, org.telegram.messenger.R.drawable.nexogram_icon_bg);
+                android.graphics.drawable.Drawable fg = androidx.core.content.ContextCompat.getDrawable(ctx, org.telegram.messenger.R.drawable.nexogram_icon_fg);
+                if (bg != null && fg != null) {
+                    int sz = 128;
+                    android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas c = new android.graphics.Canvas(out);
+                    android.graphics.Path clip = new android.graphics.Path();
+                    clip.addCircle(sz / 2f, sz / 2f, sz / 2f, android.graphics.Path.Direction.CW);
+                    c.clipPath(clip);
+                    bg.setBounds(0, 0, sz, sz);
+                    bg.draw(c);
+                    fg.setBounds(0, 0, sz, sz);
+                    fg.draw(c);
+                    center = new android.graphics.drawable.BitmapDrawable(ctx.getResources(), out);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return build(link, px, ErrorCorrectionLevel.M, 0.75f, center);
     }
 
     /** {@code center} replaces the Telegram logo drawn in the middle (a transparent drawable leaves it blank). */
