@@ -3246,7 +3246,9 @@ public class LocaleController {
             return getString("ALongTimeAgo", R.string.ALongTimeAgo);
         } else {
             int currentTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-            if (user.self && !com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets()) {
+            if ((user.self || user.id == UserConfig.getInstance(currentAccount).getClientUserId())
+                    && (com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled()
+                    || !com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets())) {
                 if (isOnline != null) {
                     isOnline[0] = false;
                 }
