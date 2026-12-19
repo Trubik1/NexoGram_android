@@ -456,6 +456,17 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         dropletRightSpring.setSpring(new SpringForce(0f).setStiffness(340f).setDampingRatio(0.62f));
     }
 
+    public void clearDropletGesture() {
+        dropletGestureActive = false;
+        View target = findSelectedTab();
+        if (target == null) {
+            target = dropletTargetView;
+        }
+        if (target != null && target.getVisibility() == View.VISIBLE && target.getWidth() > 0) {
+            setDropletTarget(target, true);
+        }
+    }
+
     public void setDropletTarget(@Nullable View target, boolean animated) {
         if (target == null) {
             return;
@@ -463,6 +474,7 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         dropletTargetView = target;
         dropletGestureActive = false;
         if (target.getWidth() <= 0) {
+            invalidate();
             return;
         }
         final float tLeft = target.getX();
@@ -479,20 +491,27 @@ public class MainTabsLayout extends AnimatedLinearLayout {
             return;
         }
 
-        final float curCenter = (dropletLeft + dropletRight) * 0.5f;
-        final float newCenter = (tLeft + tRight) * 0.5f;
-        if (Math.abs(newCenter - curCenter) < 1f && Math.abs(dropletLeft - tLeft) < 1f && Math.abs(dropletRight - tRight) < 1f) {
+        final float curLeft = dropletLeft;
+        final float curRight = dropletRight;
+        final boolean alreadyAtTarget = Math.abs(curLeft - tLeft) < 1f && Math.abs(curRight - tRight) < 1f;
+        final boolean springsAlreadyTargeting = dropletLeftSpring.isRunning()
+                && dropletRightSpring.isRunning()
+                && Math.abs(dropletLeftSpring.getSpring().getFinalPosition() - tLeft) < 1f
+                && Math.abs(dropletRightSpring.getSpring().getFinalPosition() - tRight) < 1f;
+        if (alreadyAtTarget || springsAlreadyTargeting) {
             return;
         }
 
+        final float curCenter = (curLeft + curRight) * 0.5f;
+        final float newCenter = (tLeft + tRight) * 0.5f;
         final boolean movingRight = newCenter >= curCenter;
         // Directional liquid stretch: leading edge darts ahead faster, trailing edge lags like a mercury droplet
         dropletLeftSpring.getSpring()
-                .setStiffness(movingRight ? 240f : 500f)
-                .setDampingRatio(movingRight ? 0.68f : 0.58f);
+                .setStiffness(movingRight ? 260f : 520f)
+                .setDampingRatio(movingRight ? 0.68f : 0.60f);
         dropletRightSpring.getSpring()
-                .setStiffness(movingRight ? 500f : 240f)
-                .setDampingRatio(movingRight ? 0.58f : 0.68f);
+                .setStiffness(movingRight ? 520f : 260f)
+                .setDampingRatio(movingRight ? 0.60f : 0.68f);
 
         dropletLeftSpring.animateToFinalPosition(tLeft);
         dropletRightSpring.animateToFinalPosition(tRight);
@@ -549,6 +568,22 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         }
         if (!dropletInitialized) {
             return;
+        }
+        if (!dropletGestureActive && !isInLongPress && !dropletLeftSpring.isRunning() && !dropletRightSpring.isRunning()) {
+            View actual = findSelectedTab();
+            if (actual == null) {
+                actual = dropletTargetView;
+            }
+            if (actual != null && actual.getVisibility() == View.VISIBLE && actual.getWidth() > 0) {
+                final float expectedL = actual.getX();
+                final float expectedR = expectedL + actual.getWidth();
+                if (Math.abs(dropletLeft - expectedL) > 2f || Math.abs(dropletRight - expectedR) > 2f) {
+                    dropletTargetView = actual;
+                    dropletLeft = expectedL;
+                    dropletRight = expectedR;
+                    dropletTargetWidth = Math.max(dp(44), expectedR - expectedL);
+                }
+            }
         }
         final float minX = getPaddingLeft();
         final float maxX = getWidth() - getPaddingRight();
