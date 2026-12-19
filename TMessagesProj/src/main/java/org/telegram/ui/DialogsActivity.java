@@ -3183,8 +3183,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private android.widget.LinearLayout nexogramAiProgressBar;
+    private com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView nexogramAiWaveView;
+    private android.widget.TextView nexogramAiProgressText;
+    private com.radolyn.ayugram.nexogram.NexogramChatAiHelper.ProgressListener nexogramAiProgressListener;
+
     @Override
     public void onFragmentDestroy() {
+        if (nexogramAiProgressListener != null) {
+            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.removeProgressListener(nexogramAiProgressListener);
+            nexogramAiProgressListener = null;
+        }
         super.onFragmentDestroy();
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -5373,6 +5382,66 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             filterTabsView.setPadding(0, dp(7), 0, dp(7));
             filterTabsView.setBlurredBackground(filterTabsViewBackground);
             contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36 + 7 + 7, Gravity.TOP, 4, 0, 4, 0));
+        }
+
+        if (dialogStoriesCell == null && actionBar != null) {
+            // M3 Expressive AI full-chat analysis progress bar between Nexogram header and filterTabsView
+            nexogramAiProgressBar = new android.widget.LinearLayout(context);
+            nexogramAiProgressBar.setOrientation(android.widget.LinearLayout.VERTICAL);
+            nexogramAiProgressBar.setPadding(dp(14), dp(4), dp(14), dp(4));
+            nexogramAiProgressBar.setVisibility(View.GONE);
+            android.graphics.drawable.GradientDrawable aiBarBg = new android.graphics.drawable.GradientDrawable();
+            aiBarBg.setCornerRadius(dp(14));
+            aiBarBg.setColor(Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.14f));
+            nexogramAiProgressBar.setBackground(aiBarBg);
+
+            nexogramAiProgressText = new android.widget.TextView(context);
+            nexogramAiProgressText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            nexogramAiProgressText.setTypeface(AndroidUtilities.bold());
+            nexogramAiProgressText.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            nexogramAiProgressBar.addView(nexogramAiProgressText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            nexogramAiWaveView = new com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView(
+                    context,
+                    getThemedColor(Theme.key_featuredStickers_addButton),
+                    Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.25f)
+            );
+            nexogramAiWaveView.setIndeterminate(false);
+            nexogramAiProgressBar.addView(nexogramAiWaveView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 14, 0, 2, 0, 0));
+
+            int topDp = Math.round((AndroidUtilities.statusBarHeight + dp(48)) / AndroidUtilities.density);
+            contentView.addView(nexogramAiProgressBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 12, topDp, 12, 0));
+
+            nexogramAiProgressListener = (active, completed, title, progress, statusText) -> {
+                if (nexogramAiProgressBar == null) return;
+                if (!active && !completed) {
+                    nexogramAiProgressBar.setVisibility(View.GONE);
+                    nexogramAiProgressBar.setOnClickListener(null);
+                    if (nexogramAiWaveView != null) nexogramAiWaveView.setActive(false);
+                } else if (completed) {
+                    nexogramAiProgressBar.setVisibility(View.VISIBLE);
+                    nexogramAiProgressText.setText("ИИ-анализ (" + title + ") готов — нажмите, чтобы открыть");
+                    if (nexogramAiWaveView != null) {
+                        nexogramAiWaveView.setActive(false);
+                        nexogramAiWaveView.setProgress(1f);
+                    }
+                    nexogramAiProgressBar.setOnClickListener(v -> {
+                        if (getParentActivity() != null) {
+                            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.openLastCompletedReport(getParentActivity());
+                        }
+                    });
+                } else {
+                    nexogramAiProgressBar.setVisibility(View.VISIBLE);
+                    nexogramAiProgressBar.setOnClickListener(null);
+                    int pct = Math.round(progress * 100f);
+                    nexogramAiProgressText.setText("ИИ-анализ (" + title + "): " + pct + "% · " + statusText);
+                    if (nexogramAiWaveView != null) {
+                        nexogramAiWaveView.setActive(true);
+                        nexogramAiWaveView.setProgress(progress);
+                    }
+                }
+            };
+            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.addProgressListener(nexogramAiProgressListener);
         }
 
         if (fragmentSearchField != null) {
@@ -15099,6 +15168,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(),
                 cardBg, textColor, subColor, accent, onAccent, outline, checked -> {
                     com.radolyn.ayugram.nexogram.NexogramConfig.setGhostModeEnabled(checked);
+                    if (checked) {
+                        com.radolyn.ayugram.nexogram.NexogramConfig.setAlwaysOnline24x7(false);
+                        int nowSec = getConnectionsManager().getCurrentTime();
+                        com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(nowSec);
+                        TLRPC.User selfUser = getMessagesController().getUser(getUserConfig().getClientUserId());
+                        if (selfUser != null) {
+                            TLRPC.TL_userStatusOffline off = new TLRPC.TL_userStatusOffline();
+                            off.expires = nowSec;
+                            selfUser.status = off;
+                        }
+                        org.telegram.tgnet.tl.TL_account.updateStatus req = new org.telegram.tgnet.tl.TL_account.updateStatus();
+                        req.offline = true;
+                        getConnectionsManager().sendRequest(req, (resp, err) -> {});
+                    }
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_STATUS);
                     updateGhostButton();
                     if (dlgHolder[0] != null) dlgHolder[0].dismiss();
                     com.radolyn.ayugram.nexogram.NexogramShockwaveOverlay.trigger(act, ghostItem, checked);
