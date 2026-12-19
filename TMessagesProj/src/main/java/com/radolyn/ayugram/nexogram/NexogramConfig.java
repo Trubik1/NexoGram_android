@@ -240,10 +240,20 @@ public final class NexogramConfig {
                     try { Thread.sleep(d); } catch (InterruptedException ignored) { return; }
                 }
                 try {
-                    boolean ok = NexogramCloudClient.getInstance(ApplicationLoader.applicationContext).setAlwaysOnline(enabled, untilMs);
+                    NexogramCloudClient cloud = NexogramCloudClient.getInstance(ApplicationLoader.applicationContext);
+                    boolean ok = cloud.setAlwaysOnline(enabled, untilMs);
                     if (ok) {
                         if (lastLocalOnlineChangeMs == changeStamp) {
                             cloudPushPending = false;
+                        }
+                        if (enabled && !cloud.isCloudTgConnected()) {
+                            org.telegram.messenger.AndroidUtilities.runOnUIThread(() ->
+                                android.widget.Toast.makeText(
+                                    ApplicationLoader.applicationContext,
+                                    "Сервис на телефоне активен (на сервере Render аккаунт ТГ не подключён)",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            );
                         }
                         return;
                     }
