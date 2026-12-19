@@ -126,33 +126,48 @@ public final class NexogramVoiceTranscriber {
         }
     }
 
+    private static String guessAudioMime(String fileName) {
+        if (fileName == null) return "audio/ogg";
+        String lower = fileName.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".m4a")) return "audio/mp4";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".wav")) return "audio/wav";
+        return "audio/ogg";
+    }
+
     private static String callWhisper(String endpoint, String apiKey, String model, File file) throws Exception {
         String boundary = "----NexogramBoundary" + System.currentTimeMillis();
         HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-        conn.setRequestMethod("POST");
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(45000);
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Authorization", "Bearer " + apiKey);
-        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(45000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
 
-        byte[] fileBytes = readAll(file);
-        try (OutputStream os = conn.getOutputStream()) {
-            String partModel = "--" + boundary + "\r\n"
-                    + "Content-Disposition: form-data; name=\"model\"\r\n\r\n"
-                    + model + "\r\n";
-            os.write(partModel.getBytes(StandardCharsets.UTF_8));
+            byte[] fileBytes = readAll(file);
+            String mimeType = guessAudioMime(file.getName());
+            try (OutputStream os = conn.getOutputStream()) {
+                String partModel = "--" + boundary + "\r\n"
+                        + "Content-Disposition: form-data; name=\"model\"\r\n\r\n"
+                        + model + "\r\n";
+                os.write(partModel.getBytes(StandardCharsets.UTF_8));
 
-            String partFileHeader = "--" + boundary + "\r\n"
-                    + "Content-Disposition: form-data; name=\"file\"; filename=\"" + file.getName() + "\"\r\n"
-                    + "Content-Type: audio/ogg\r\n\r\n";
-            os.write(partFileHeader.getBytes(StandardCharsets.UTF_8));
-            os.write(fileBytes);
-            os.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+                String partFileHeader = "--" + boundary + "\r\n"
+                        + "Content-Disposition: form-data; name=\"file\"; filename=\"" + file.getName() + "\"\r\n"
+                        + "Content-Type: " + mimeType + "\r\n\r\n";
+                os.write(partFileHeader.getBytes(StandardCharsets.UTF_8));
+                os.write(fileBytes);
+                os.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+            }
+
+            String raw = readResponse(conn);
+            return new JSONObject(raw).optString("text", "");
+        } finally {
+            conn.disconnect();
         }
-
-        String raw = readResponse(conn);
-        return new JSONObject(raw).optString("text", "");
     }
 
     private static String callGemini(String apiKey, File file, String mimeType) throws Exception {
@@ -172,27 +187,31 @@ public final class NexogramVoiceTranscriber {
 
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("POST");
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(45000);
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", "application/json");
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-        }
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(45000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
 
-        String raw = readResponse(conn);
-        JSONObject root = new JSONObject(raw);
-        JSONArray candidates = root.optJSONArray("candidates");
-        if (candidates != null && candidates.length() > 0) {
-            JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
-            if (content != null) {
-                JSONArray respParts = content.optJSONArray("parts");
-                if (respParts != null && respParts.length() > 0) {
-                    return respParts.getJSONObject(0).optString("text", "");
+            String raw = readResponse(conn);
+            JSONObject root = new JSONObject(raw);
+            JSONArray candidates = root.optJSONArray("candidates");
+            if (candidates != null && candidates.length() > 0) {
+                JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
+                if (content != null) {
+                    JSONArray respParts = content.optJSONArray("parts");
+                    if (respParts != null && respParts.length() > 0) {
+                        return respParts.getJSONObject(0).optString("text", "");
+                    }
                 }
             }
+            return "";
+        } finally {
+            conn.disconnect();
         }
-        return "";
     }
 }
