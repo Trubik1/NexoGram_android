@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class NexogramChatAiHelper {
@@ -71,6 +72,9 @@ public class NexogramChatAiHelper {
     private static final long MAX_REPLY_GAP_SEC = 12L * 3600L;
     private static final Pattern URL_PATTERN = Pattern.compile("https?://\\S+|www\\.\\S+|t\\.me/\\S+", Pattern.CASE_INSENSITIVE);
     private static final Pattern WORD_SPLIT = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final Pattern FLOOD_WAIT_PATTERN = Pattern.compile("FLOOD_WAIT_(\\d+)");
+    private static final long HISTORY_STEP_DELAY_MS = 10L;
+    private static final int MAX_FLOOD_RETRIES = 6;
     private static final Set<String> STOP_WORDS = new HashSet<>(Arrays.asList(
             "и", "в", "во", "не", "что", "он", "на", "я", "с", "со", "как", "а", "то", "все", "всё", "она", "так", "его", "но", "да",
             "ты", "к", "у", "же", "вы", "за", "бы", "по", "только", "ее", "её", "мне", "было", "вот", "от", "меня", "еще", "ещё",
@@ -433,6 +437,7 @@ public class NexogramChatAiHelper {
             }
             if (!active && !completed) {
                 lastNotifPct = -1;
+                NexogramAnalysisService.stop(app);
                 nm.cancel(NOTIFY_ID);
                 return;
             }
@@ -444,6 +449,7 @@ public class NexogramChatAiHelper {
             int pct = Math.max(0, Math.min(100, Math.round(progress * 100f)));
             if (completed) {
                 lastNotifPct = 100;
+                NexogramAnalysisService.stop(app);
                 Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ? new Notification.Builder(app, NOTIFY_CHANNEL_ID)
                         : new Notification.Builder(app);
@@ -456,22 +462,18 @@ public class NexogramChatAiHelper {
                 return;
             }
             long now = System.currentTimeMillis();
-            if (lastNotifPct >= 0 && Math.abs(pct - lastNotifPct) < 2 && now - lastNotifUpdateMs < 500L) {
+            if (lastNotifPct >= 0 && Math.abs(pct - lastNotifPct) < 2 && now - lastNotifUpdateMs < 400L) {
                 return;
             }
             lastNotifPct = pct;
             lastNotifUpdateMs = now;
-            Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? new Notification.Builder(app, NOTIFY_CHANNEL_ID)
-                    : new Notification.Builder(app);
-            b.setSmallIcon(android.R.drawable.stat_sys_download)
-                    .setContentTitle("Анализ чата: " + (TextUtils.isEmpty(title) ? "Чат" : title))
-                    .setContentText(pct + "%" + (TextUtils.isEmpty(status) ? "" : " · " + status))
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .setContentIntent(pi)
-                    .setProgress(100, pct, false);
-            nm.notify(NOTIFY_ID, b.build());
+            nm.cancel(NOTIFY_ID);
+            NexogramAnalysisService.startOrUpdate(
+                    app,
+                    TextUtils.isEmpty(title) ? "Чат" : title,
+                    status != null ? status : "",
+                    pct
+            );
         } catch (Throwable ignored) {}
     }
 
@@ -744,6 +746,64 @@ public class NexogramChatAiHelper {
         pickerDlg.show();
     }
 
+    private static int parseFloodWaitSec(TLRPC.TL_error error) {
+        if (error == null || error.text == null) return -1;
+        Matcher m = FLOOD_WAIT_PATTERN.matcher(error.text);
+        if (m.find()) {
+            try {
+                int s = Integer.parseInt(m.group(1));
+                return Math.max(1, Math.min(60, s));
+            } catch (NumberFormatException ignored) {}
+        }
+        return -1;
+    }
+
+    private static int classifyMediaIndex(TLRPC.Message m, boolean hasText) {
+        if (m != null && m.media != null) {
+            if (m.media instanceof TLRPC.TL_messageMediaPhoto) {
+                return 1;
+            }
+            if (m.media instanceof TLRPC.TL_messageMediaDocument) {
+                TLRPC.Document doc = ((TLRPC.TL_messageMediaDocument) m.media).document;
+                if (doc != null) {
+                    boolean isRound = false;
+                    boolean isVoice = false;
+                    boolean isSticker = false;
+                    boolean isAnimated = false;
+                    boolean isVideo = false;
+                    if (doc.attributes != null) {
+                        for (int i = 0; i < doc.attributes.size(); i++) {
+                            TLRPC.DocumentAttribute a = doc.attributes.get(i);
+                            if (a instanceof TLRPC.TL_documentAttributeVideo) {
+                                TLRPC.TL_documentAttributeVideo v = (TLRPC.TL_documentAttributeVideo) a;
+                                if (v.round_message) isRound = true;
+                                else isVideo = true;
+                            } else if (a instanceof TLRPC.TL_documentAttributeAudio) {
+                                if (((TLRPC.TL_documentAttributeAudio) a).voice) isVoice = true;
+                            } else if (a instanceof TLRPC.TL_documentAttributeSticker) {
+                                isSticker = true;
+                            } else if (a instanceof TLRPC.TL_documentAttributeAnimated) {
+                                isAnimated = true;
+                            }
+                        }
+                    }
+                    if (!isSticker && doc.mime_type != null) {
+                        if ("image/webp".equalsIgnoreCase(doc.mime_type)
+                                || "application/x-tgsticker".equalsIgnoreCase(doc.mime_type)) {
+                            isSticker = true;
+                        }
+                    }
+                    if (isRound) return 4;
+                    if (isVoice) return 3;
+                    if (isSticker) return 5;
+                    if (isAnimated) return 6;
+                    if (isVideo) return 2;
+                }
+            }
+        }
+        return hasText ? 0 : -1;
+    }
+
     private static void startAnalysisJob(
             Context ctx,
             int currentAccount,
@@ -756,28 +816,29 @@ public class NexogramChatAiHelper {
         activeCancelled = false;
         analysisDialogId = dialogId;
 
-        final List<MessageObject> allMsgs = new ArrayList<>();
+        final List<TLRPC.Message> allMsgs = new ArrayList<>();
         int minLoadedId = 0;
         if (loadedMessages != null) {
             for (MessageObject mo : loadedMessages) {
                 if (mo == null || mo.messageOwner == null) continue;
-                if (mo.getId() > 0 && (minLoadedId == 0 || mo.getId() < minLoadedId)) {
-                    minLoadedId = mo.getId();
+                TLRPC.Message raw = mo.messageOwner;
+                if (raw.id > 0 && (minLoadedId == 0 || raw.id < minLoadedId)) {
+                    minLoadedId = raw.id;
                 }
-                allMsgs.add(mo);
+                allMsgs.add(raw);
                 if (allMsgs.size() >= targetLimit) break;
             }
         }
 
         final Runnable computeAndSave = () -> {
             if (activeCancelled) return;
-            List<MessageObject> snapshot = new ArrayList<>(allMsgs);
+            List<TLRPC.Message> snapshot = new ArrayList<>(allMsgs);
             if (snapshot.size() > targetLimit) {
                 snapshot = new ArrayList<>(snapshot.subList(0, targetLimit));
             }
             Collections.reverse(snapshot);
             notifyProgress(true, false, pTitle, 0.97f, "Подсчёт метрик...");
-            final List<MessageObject> finalList = snapshot;
+            final List<TLRPC.Message> finalList = snapshot;
             new Thread(() -> {
                 ChatReport report = computeReport(currentAccount, dialogId, pTitle, finalList, null);
                 if (activeCancelled) return;
@@ -799,6 +860,7 @@ public class NexogramChatAiHelper {
         final long startMs = System.currentTimeMillis();
         final int[] knownTotal = new int[]{targetLimit};
         final int[] offsetId = new int[]{minLoadedId};
+        final int[] floodRetries = new int[]{0};
         notifyProgress(true, false, pTitle, 0.03f, allMsgs.size() + " / " + targetLimit + " сообщ.");
 
         final ConnectionsManager cm = ConnectionsManager.getInstance(currentAccount);
@@ -822,10 +884,24 @@ public class NexogramChatAiHelper {
             req.limit = 100;
             cm.sendRequest(req, (response, error) -> {
                 if (activeCancelled) return;
-                if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+                if (error != null) {
+                    int waitSec = parseFloodWaitSec(error);
+                    if (waitSec > 0 && floodRetries[0] < MAX_FLOOD_RETRIES) {
+                        floodRetries[0]++;
+                        float curProg = Math.min(0.95f, allMsgs.size() / (float) Math.max(1, knownTotal[0]));
+                        notifyProgress(true, false, pTitle, curProg,
+                                allMsgs.size() + " / " + knownTotal[0] + " · пауза " + waitSec + "с (лимит TG)");
+                        AndroidUtilities.runOnUIThread(fetchStep[0], (waitSec + 1L) * 1000L);
+                        return;
+                    }
                     AndroidUtilities.runOnUIThread(computeAndSave);
                     return;
                 }
+                if (!(response instanceof TLRPC.messages_Messages)) {
+                    AndroidUtilities.runOnUIThread(computeAndSave);
+                    return;
+                }
+                floodRetries[0] = 0;
                 TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
                 if (res instanceof TLRPC.TL_messages_messagesSlice && res.count > 0) {
                     knownTotal[0] = Math.min(targetLimit, Math.max(allMsgs.size(), res.count));
@@ -836,8 +912,9 @@ public class NexogramChatAiHelper {
                 }
                 int nextMin = offsetId[0];
                 for (TLRPC.Message m : res.messages) {
+                    if (m == null) continue;
                     if (m.id > 0 && m.id < nextMin) nextMin = m.id;
-                    allMsgs.add(new MessageObject(currentAccount, m, false, false));
+                    allMsgs.add(m);
                 }
                 int effTotal = Math.max(allMsgs.size(), knownTotal[0]);
                 boolean reachedEnd = nextMin >= offsetId[0] || res.messages.size() < 20 || allMsgs.size() >= targetLimit;
@@ -851,7 +928,7 @@ public class NexogramChatAiHelper {
                     if (reachedEnd) {
                         computeAndSave.run();
                     } else {
-                        AndroidUtilities.runOnUIThread(fetchStep[0], 140);
+                        AndroidUtilities.runOnUIThread(fetchStep[0], HISTORY_STEP_DELAY_MS);
                     }
                 });
             });
@@ -863,7 +940,7 @@ public class NexogramChatAiHelper {
             int currentAccount,
             long dialogId,
             String peerTitle,
-            List<MessageObject> msgsChrono,
+            List<TLRPC.Message> msgsChrono,
             ChatReport base
     ) {
         ChatReport r = base != null ? base : new ChatReport();
@@ -890,11 +967,11 @@ public class NexogramChatAiHelper {
         boolean prevOut = false;
         boolean hasPrev = base != null && base.lastMsgTimeSec > 0L;
 
-        for (MessageObject mo : msgsChrono) {
-            if (mo == null || mo.messageOwner == null) continue;
-            if (mo.getId() > r.lastMsgId) r.lastMsgId = mo.getId();
-            boolean out = mo.isOutOwner();
-            long msgSec = mo.messageOwner.date;
+        for (TLRPC.Message m : msgsChrono) {
+            if (m == null) continue;
+            if (m.id > r.lastMsgId) r.lastMsgId = m.id;
+            boolean out = m.out;
+            long msgSec = m.date;
             if (msgSec <= 0L) continue;
             long dateMs = msgSec * 1000L;
 
@@ -938,15 +1015,10 @@ public class NexogramChatAiHelper {
 
             // Media classification: [text, photo, video, voice, round, sticker, gif, links]
             int[] mediaArr = out ? r.myMedia : r.otherMedia;
-            String rawText = mo.messageOwner.message != null ? mo.messageOwner.message.trim() : "";
+            String rawText = m.message != null ? m.message.trim() : "";
             boolean hasText = !rawText.isEmpty();
-            if (mo.isPhoto()) mediaArr[1]++;
-            else if (mo.isRoundVideo()) mediaArr[4]++;
-            else if (mo.isVoice()) mediaArr[3]++;
-            else if (mo.isSticker() || mo.isAnimatedSticker()) mediaArr[5]++;
-            else if (mo.isGif()) mediaArr[6]++;
-            else if (mo.isVideo()) mediaArr[2]++;
-            else if (hasText) mediaArr[0]++;
+            int mediaIdx = classifyMediaIndex(m, hasText);
+            if (mediaIdx >= 0) mediaArr[mediaIdx]++;
 
             if (hasText) {
                 if (URL_PATTERN.matcher(rawText).find()) {
@@ -1616,8 +1688,9 @@ public class NexogramChatAiHelper {
             return;
         }
 
-        final List<MessageObject> fresh = new ArrayList<>();
+        final List<TLRPC.Message> fresh = new ArrayList<>();
         final int[] offsetId = new int[]{0};
+        final int[] floodRetries = new int[]{0};
         final Runnable[] step = new Runnable[1];
         final Runnable finish = () -> {
             if (activeCancelled) return;
@@ -1653,10 +1726,23 @@ public class NexogramChatAiHelper {
             req.limit = 100;
             cm.sendRequest(req, (response, error) -> {
                 if (activeCancelled) return;
-                if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+                if (error != null) {
+                    int waitSec = parseFloodWaitSec(error);
+                    if (waitSec > 0 && floodRetries[0] < MAX_FLOOD_RETRIES) {
+                        floodRetries[0]++;
+                        notifyProgress(true, false, pTitle, 0.5f,
+                                "Новых сообщ.: " + fresh.size() + " · пауза " + waitSec + "с (лимит TG)");
+                        AndroidUtilities.runOnUIThread(step[0], (waitSec + 1L) * 1000L);
+                        return;
+                    }
                     AndroidUtilities.runOnUIThread(finish);
                     return;
                 }
+                if (!(response instanceof TLRPC.messages_Messages)) {
+                    AndroidUtilities.runOnUIThread(finish);
+                    return;
+                }
+                floodRetries[0] = 0;
                 TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
                 if (res.messages.isEmpty()) {
                     AndroidUtilities.runOnUIThread(finish);
@@ -1665,19 +1751,20 @@ public class NexogramChatAiHelper {
                 boolean hitOld = false;
                 int nextMin = offsetId[0] == 0 ? Integer.MAX_VALUE : offsetId[0];
                 for (TLRPC.Message m : res.messages) {
+                    if (m == null) continue;
                     if (m.id > 0 && m.id < nextMin) nextMin = m.id;
                     if (m.id <= afterId) {
                         hitOld = true;
                         continue;
                     }
-                    fresh.add(new MessageObject(currentAccount, m, false, false));
+                    fresh.add(m);
                 }
                 offsetId[0] = nextMin;
                 boolean stop = hitOld || res.messages.size() < 20 || fresh.size() >= 5000;
                 notifyProgress(true, false, pTitle, stop ? 0.8f : 0.5f, "Новых сообщ.: " + fresh.size());
                 AndroidUtilities.runOnUIThread(() -> {
                     if (stop) finish.run();
-                    else AndroidUtilities.runOnUIThread(step[0], 140);
+                    else AndroidUtilities.runOnUIThread(step[0], HISTORY_STEP_DELAY_MS);
                 });
             });
         };
