@@ -20341,6 +20341,11 @@ public class MessagesController extends BaseController implements NotificationCe
                         dbUsersStatus.add(toDbUser);
                         if (update.user_id == getUserConfig().getClientUserId()) {
                             getNotificationsController().setLastOnlineFromOtherDevice(update.status.expires);
+                            if (update.status instanceof TLRPC.TL_userStatusOffline
+                                    && com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()
+                                    && !com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled()) {
+                                com.radolyn.ayugram.nexogram.NexogramAlwaysOnlineManager.forceOnlineNow();
+                            }
                         }
                     } else if (baseUpdate instanceof TL_update.TL_updateMonoForumNoPaidException) {
                         TL_update.TL_updateMonoForumNoPaidException update = (TL_update.TL_updateMonoForumNoPaidException) baseUpdate;
