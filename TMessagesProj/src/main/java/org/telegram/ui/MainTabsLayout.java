@@ -310,6 +310,7 @@ public class MainTabsLayout extends AnimatedLinearLayout {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
         checkVisualWidth();
+        syncDropletAfterLayout();
     }
 
     @Override
@@ -358,11 +359,11 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         return null;
     }
 
-    private final Runnable restoreDrawSelector = () -> setSkipDrawSelector(false);
+    private final Runnable restoreDrawSelector = () -> setSkipDrawSelector(!drawTopDivider);
 
     private boolean drawCustomSelector;
     private void setSkipDrawSelector(boolean skipDrawSelector) {
-        drawCustomSelector = skipDrawSelector;
+        drawCustomSelector = skipDrawSelector && drawTopDivider;
         if (drawCustomSelector) {
             selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 0.09f));
         }
@@ -387,7 +388,9 @@ public class MainTabsLayout extends AnimatedLinearLayout {
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (drawCustomSelector) {
+        if (!drawTopDivider) {
+            drawDroplet(canvas);
+        } else if (drawCustomSelector) {
             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
             final float sWidth = getInterpolatedWidthByX(x, this);
             final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
@@ -400,38 +403,204 @@ public class MainTabsLayout extends AnimatedLinearLayout {
 
         super.dispatchDraw(canvas);
 
-        if (!drawTopDivider && getWidth() > 0 && getHeight() > 0) {
-            drawLiquidGlassRim(canvas);
-        }
-
         if (drawTopDivider) {
             dividerPaint.setColor(Theme.getDividerColor(resourcesProvider));
             canvas.drawLine(0, 1, getMeasuredWidth(), 1, dividerPaint);
         }
     }
 
-    private final Paint liquidGlassRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF liquidGlassRect = new RectF();
-    private int lastGlassRimH = -1;
+    // ---- Sliding Elastic Liquid Glass Droplet ("шарик") ----
+    private final Paint dropletFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dropletGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dropletRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF dropletRect = new RectF();
+    private boolean dropletInitialized;
+    private float dropletLeft;
+    private float dropletRight;
+    private float dropletTargetWidth;
+    private View dropletTargetView;
+    private float dropletLastH = -1f;
+    private boolean dropletLastDark;
+    private boolean dropletGestureActive;
 
-    private void drawLiquidGlassRim(Canvas canvas) {
-        int w = getWidth();
-        int h = getHeight();
-        float inset = dp(0.75f);
-        liquidGlassRect.set(inset, inset, w - inset, h - inset);
-        float radius = h * 0.5f;
-        if (lastGlassRimH != h) {
-            lastGlassRimH = h;
-            liquidGlassRimPaint.setStyle(Paint.Style.STROKE);
-            liquidGlassRimPaint.setStrokeWidth(dp(1.1f));
-            liquidGlassRimPaint.setShader(new LinearGradient(
-                    0, 0, 0, h,
-                    new int[]{0x52FFFFFF, 0x12FFFFFF, 0x08FFFFFF, 0x2CFFFFFF},
-                    new float[]{0f, 0.35f, 0.72f, 1f},
+    private final SpringAnimation dropletLeftSpring = new SpringAnimation(this, new FloatPropertyCompat<MainTabsLayout>("dropletLeft") {
+        @Override
+        public float getValue(MainTabsLayout object) {
+            return object.dropletLeft;
+        }
+
+        @Override
+        public void setValue(MainTabsLayout object, float value) {
+            object.dropletLeft = value;
+            object.invalidate();
+        }
+    });
+
+    private final SpringAnimation dropletRightSpring = new SpringAnimation(this, new FloatPropertyCompat<MainTabsLayout>("dropletRight") {
+        @Override
+        public float getValue(MainTabsLayout object) {
+            return object.dropletRight;
+        }
+
+        @Override
+        public void setValue(MainTabsLayout object, float value) {
+            object.dropletRight = value;
+            object.invalidate();
+        }
+    });
+
+    {
+        dropletLeftSpring.setMinimumVisibleChange(0.5f);
+        dropletRightSpring.setMinimumVisibleChange(0.5f);
+        dropletLeftSpring.setSpring(new SpringForce(0f).setStiffness(340f).setDampingRatio(0.62f));
+        dropletRightSpring.setSpring(new SpringForce(0f).setStiffness(340f).setDampingRatio(0.62f));
+    }
+
+    public void setDropletTarget(@Nullable View target, boolean animated) {
+        if (target == null) {
+            return;
+        }
+        dropletTargetView = target;
+        dropletGestureActive = false;
+        if (target.getWidth() <= 0) {
+            return;
+        }
+        final float tLeft = target.getX();
+        final float tRight = tLeft + target.getWidth();
+        dropletTargetWidth = Math.max(dp(44), tRight - tLeft);
+
+        if (!animated || !dropletInitialized) {
+            dropletLeftSpring.cancel();
+            dropletRightSpring.cancel();
+            dropletLeft = tLeft;
+            dropletRight = tRight;
+            dropletInitialized = true;
+            invalidate();
+            return;
+        }
+
+        final float curCenter = (dropletLeft + dropletRight) * 0.5f;
+        final float newCenter = (tLeft + tRight) * 0.5f;
+        if (Math.abs(newCenter - curCenter) < 1f && Math.abs(dropletLeft - tLeft) < 1f && Math.abs(dropletRight - tRight) < 1f) {
+            return;
+        }
+
+        final boolean movingRight = newCenter >= curCenter;
+        // Directional liquid stretch: leading edge darts ahead faster, trailing edge lags like a mercury droplet
+        dropletLeftSpring.getSpring()
+                .setStiffness(movingRight ? 240f : 500f)
+                .setDampingRatio(movingRight ? 0.68f : 0.58f);
+        dropletRightSpring.getSpring()
+                .setStiffness(movingRight ? 500f : 240f)
+                .setDampingRatio(movingRight ? 0.58f : 0.68f);
+
+        dropletLeftSpring.animateToFinalPosition(tLeft);
+        dropletRightSpring.animateToFinalPosition(tRight);
+    }
+
+    public void setDropletGesture(@NonNull View leftTab, @NonNull View rightTab, float fraction) {
+        if (leftTab.getWidth() <= 0 || rightTab.getWidth() <= 0) {
+            return;
+        }
+        dropletGestureActive = true;
+        dropletLeftSpring.cancel();
+        dropletRightSpring.cancel();
+        final float l0 = leftTab.getX();
+        final float r0 = l0 + leftTab.getWidth();
+        final float l1 = rightTab.getX();
+        final float r1 = l1 + rightTab.getWidth();
+        // Smooth rubber stretch peaking in the middle of the swipe
+        final float stretch = (float) Math.sin(Math.max(0f, Math.min(1f, fraction)) * Math.PI);
+        final float fastF = Math.min(1f, fraction * 1.18f);
+        final float slowF = Math.max(0f, (fraction - 0.14f) / 0.86f);
+        dropletLeft = lerp(l0, l1, slowF);
+        dropletRight = lerp(r0, r1, fastF);
+        dropletTargetWidth = Math.max(dp(44), lerp(r0 - l0, r1 - l1, fraction));
+        if (stretch > 0.01f) {
+            final float extra = Math.min(dp(10), stretch * dp(8));
+            dropletLeft = Math.max(getPaddingLeft(), dropletLeft - extra * 0.2f);
+            dropletRight = Math.min(getWidth() - getPaddingRight(), dropletRight + extra * 0.2f);
+        }
+        dropletInitialized = true;
+        invalidate();
+    }
+
+    private void syncDropletAfterLayout() {
+        if (drawTopDivider) {
+            return;
+        }
+        View target = dropletTargetView != null && dropletTargetView.getVisibility() == View.VISIBLE
+                ? dropletTargetView
+                : findSelectedTab();
+        if (target != null && target.getWidth() > 0) {
+            if (!dropletInitialized) {
+                setDropletTarget(target, false);
+            } else if (!dropletGestureActive && !isInLongPress && !dropletLeftSpring.isRunning() && !dropletRightSpring.isRunning()) {
+                dropletLeft = target.getX();
+                dropletRight = dropletLeft + target.getWidth();
+                dropletTargetWidth = Math.max(dp(44), dropletRight - dropletLeft);
+            }
+        }
+    }
+
+    private void drawDroplet(@NonNull Canvas canvas) {
+        if (!dropletInitialized) {
+            syncDropletAfterLayout();
+        }
+        if (!dropletInitialized) {
+            return;
+        }
+        final float minX = getPaddingLeft();
+        final float maxX = getWidth() - getPaddingRight();
+        final float left = Math.max(minX, Math.min(dropletLeft, dropletRight));
+        final float right = Math.min(maxX, Math.max(dropletLeft, dropletRight));
+        final float baseH = getHeight() - getPaddingTop() - getPaddingBottom();
+        if (right <= left || baseH <= 0) {
+            return;
+        }
+
+        final float curW = right - left;
+        final float excess = Math.max(0f, curW - Math.max(dp(48), dropletTargetWidth));
+        final float squash = Math.min(dp(5.5f), excess * 0.085f);
+        final float top = getPaddingTop() + squash;
+        final float bottom = getHeight() - getPaddingBottom() - squash;
+        final float h = bottom - top;
+        if (h <= 0) {
+            return;
+        }
+
+        dropletRect.set(left, top, right, bottom);
+        final float radius = h * 0.5f;
+        final boolean isDark = AndroidUtilities.computePerceivedBrightness(
+                Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) < 0.5f;
+
+        if (Math.abs(dropletLastH - h) > 0.5f || dropletLastDark != isDark) {
+            dropletLastH = h;
+            dropletLastDark = isDark;
+            dropletFillPaint.setShader(new LinearGradient(
+                    0, top, 0, bottom,
+                    isDark ? new int[]{0x30FFFFFF, 0x16FFFFFF, 0x0CFFFFFF}
+                           : new int[]{0x66FFFFFF, 0x38FFFFFF, 0x22FFFFFF},
+                    new float[]{0f, 0.55f, 1f},
+                    Shader.TileMode.CLAMP
+            ));
+            dropletRimPaint.setStyle(Paint.Style.STROKE);
+            dropletRimPaint.setStrokeWidth(AndroidUtilities.dpf2(0.85f));
+            dropletRimPaint.setShader(new LinearGradient(
+                    0, top, 0, bottom,
+                    isDark ? new int[]{0x62FFFFFF, 0x18FFFFFF, 0x34FFFFFF}
+                           : new int[]{0xAAFFFFFF, 0x28FFFFFF, 0x44FFFFFF},
+                    new float[]{0f, 0.48f, 1f},
                     Shader.TileMode.CLAMP
             ));
         }
-        canvas.drawRoundRect(liquidGlassRect, radius, radius, liquidGlassRimPaint);
+
+        // Subtle tinted inner glass body so the droplet reads clearly over both dark & light pages
+        final int accent = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
+        dropletGlowPaint.setColor(Theme.multAlpha(accent, isDark ? 0.14f : 0.11f));
+        canvas.drawRoundRect(dropletRect, radius, radius, dropletGlowPaint);
+        canvas.drawRoundRect(dropletRect, radius, radius, dropletFillPaint);
+        canvas.drawRoundRect(dropletRect, radius, radius, dropletRimPaint);
     }
 
 
@@ -528,6 +697,15 @@ public class MainTabsLayout extends AnimatedLinearLayout {
 
         if (!end) {
             animatedLongSelectedViewCenterX = x;
+            if (!drawTopDivider) {
+                final float sWidth = getInterpolatedWidthByX(x, this);
+                dropletLeftSpring.cancel();
+                dropletRightSpring.cancel();
+                dropletLeft = x - sWidth * 0.5f;
+                dropletRight = x + sWidth * 0.5f;
+                dropletTargetWidth = Math.max(dp(44), sWidth);
+                dropletInitialized = true;
+            }
             invalidate();
         }
 
@@ -538,7 +716,9 @@ public class MainTabsLayout extends AnimatedLinearLayout {
             if (end) {
                 final float vw = found.getWidth();
                 final float cx = found.getX() + vw / 2f;
-                if (lastLongSelectedViewWidth != vw || lastLongSelectedViewCenterX != cx) {
+                if (!drawTopDivider) {
+                    setDropletTarget(found, true);
+                } else if (lastLongSelectedViewWidth != vw || lastLongSelectedViewCenterX != cx) {
                     selectedTabPositionX.animateToFinalPosition(cx);
                 }
             }
