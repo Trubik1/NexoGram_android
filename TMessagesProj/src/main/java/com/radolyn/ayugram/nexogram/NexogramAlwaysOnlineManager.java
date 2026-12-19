@@ -20,7 +20,7 @@ public final class NexogramAlwaysOnlineManager {
         @Override
         public void run() {
             pullFromCloudIfDue();
-            if (!NexogramConfig.isAlwaysOnlineActiveNow()) {
+            if (NexogramConfig.isGhostModeEnabled() || !NexogramConfig.isAlwaysOnlineActiveNow()) {
                 running = false;
                 sendStatus(true);
                 return;
@@ -47,7 +47,7 @@ public final class NexogramAlwaysOnlineManager {
             lastCloudPullMs = System.currentTimeMillis();
         }
         AndroidUtilities.cancelRunOnUIThread(TICK);
-        if (NexogramConfig.isAlwaysOnlineActiveNow()) {
+        if (NexogramConfig.isAlwaysOnlineActiveNow() && !NexogramConfig.isGhostModeEnabled()) {
             running = true;
             sendStatus(false);
             AndroidUtilities.runOnUIThread(TICK, KEEPALIVE_INTERVAL_MS);
@@ -79,6 +79,9 @@ public final class NexogramAlwaysOnlineManager {
     }
 
     private static void sendStatus(boolean offline) {
+        if (!offline && NexogramConfig.isGhostModeEnabled()) {
+            return;
+        }
         try {
             int account = UserConfig.selectedAccount;
             if (!UserConfig.getInstance(account).isClientActivated()) {
