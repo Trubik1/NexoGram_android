@@ -102,7 +102,7 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asButton(ItemId.AI_PROVIDER.id, "Провайдер ИИ", NexogramConfig.getAiProvider()))
         val hasKey = NexogramConfig.getAiApiKey().isNotEmpty()
         items.add(UItem.asButton(ItemId.AI_KEY.id, "API-ключ ИИ", if (hasKey) "Настроен" else "Не задан"))
-        items.add(UItem.asButton(ItemId.LOCAL_VOICE_MODEL.id, "Локальная модель ГС (~32 МБ)", NexogramLocalVoiceModel.getModelStatusSummary()))
+        items.add(UItem.asButton(ItemId.LOCAL_VOICE_MODEL.id, "Локальная модель ГС (TinyASR ~34 МБ)", NexogramLocalVoiceModel.getModelStatusSummary()))
         items.add(UItem.asCheck(ItemId.AUTO_TRANSCRIBE.id, "Авторасшифровка ГС через ИИ").setChecked(NexogramConfig.isAutoTranscribeVoice()))
         items.add(UItem.asShadow("При заданном API-ключе или скачанной локальной модели (~32 МБ) голосовые сообщения и кружки расшифровываются бесплатно без Telegram Premium."))
 
@@ -685,10 +685,10 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
 
     private fun handleLocalVoiceModelClick() {
         val ctx = parentActivity ?: return
-        if (NexogramLocalVoiceModel.isModelReady()) {
+        if (NexogramLocalVoiceModel.isTinyAsrReady()) {
             AlertDialog.Builder(ctx)
-                .setTitle("Локальная модель ГС")
-                .setMessage("Офлайн-модель Whisper (~32 МБ) уже скачана и готова к расшифровке ГС и кружков без API-ключа.")
+                .setTitle("Telegram TinyASR (RU/EN/UK)")
+                .setMessage("Локальная офлайн-модель TinyASR (с Silero VAD и пунктуацией) скачана и готова к лайв-диктовке и расшифровке ГС без API-ключа.")
                 .setPositiveButton("Закрыть", null)
                 .setNegativeButton("Удалить модель") { _, _ ->
                     NexogramLocalVoiceModel.deleteModel()
@@ -699,8 +699,8 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             return
         }
         val dlg = AlertDialog.Builder(ctx)
-            .setTitle("Загрузка модели ГС")
-            .setMessage("Скачивание Whisper tiny-q5_1 (~32 МБ): 0%")
+            .setTitle("Загрузка Telegram TinyASR")
+            .setMessage("Скачивание RU/EN/UK + Silero VAD (~34 МБ): 0%")
             .create()
         dlg.setCancelable(false)
         dlg.show()
@@ -709,7 +709,7 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 AndroidUtilities.runOnUIThread {
                     val mb = downloadedBytes / (1024L * 1024L)
                     val totalMb = Math.max(1L, totalBytes / (1024L * 1024L))
-                    dlg.setMessage("Скачивание Whisper tiny-q5_1: $percent% ($mb / $totalMb МБ)")
+                    dlg.setMessage("Скачивание TinyASR (RU/EN/UK): $percent% ($mb / $totalMb МБ)")
                 }
             }
 
