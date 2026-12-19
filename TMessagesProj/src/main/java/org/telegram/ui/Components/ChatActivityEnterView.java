@@ -4334,7 +4334,54 @@ public class ChatActivityEnterView extends FrameLayout implements
                 ChatActivityEnterView.this.invalidate();
             }
         });
-        recordedAudioPanel.addView(audioTimelineView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 32, Gravity.CENTER_VERTICAL | Gravity.LEFT, DEFAULT_HEIGHT, 0, 4, 0));
+        recordedAudioPanel.addView(audioTimelineView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 32, Gravity.CENTER_VERTICAL | Gravity.LEFT, DEFAULT_HEIGHT, 0, 44, 0));
+
+        android.widget.ImageView transcribeRecordedBtn = new android.widget.ImageView(getContext());
+        transcribeRecordedBtn.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        transcribeRecordedBtn.setImageResource(R.drawable.msg_translate);
+        transcribeRecordedBtn.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_messagePanelIcons), PorterDuff.Mode.MULTIPLY));
+        transcribeRecordedBtn.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)));
+        transcribeRecordedBtn.setContentDescription("Расшифровать локальной моделью");
+        transcribeRecordedBtn.setOnClickListener(v -> {
+            if (audioToSendPath == null) return;
+            if (!com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isModelReady()) {
+                android.widget.Toast.makeText(getContext(), "Скачайте локальную модель ГС (~32 МБ) в Настройках Nexogram", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            transcribeRecordedBtn.setEnabled(false);
+            transcribeRecordedBtn.setAlpha(0.45f);
+            final String pathCopy = audioToSendPath;
+            new Thread(() -> {
+                try {
+                    String text = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.transcribeAudioFile(new java.io.File(pathCopy));
+                    AndroidUtilities.runOnUIThread(() -> {
+                        transcribeRecordedBtn.setEnabled(true);
+                        transcribeRecordedBtn.setAlpha(1f);
+                        if (text == null || text.trim().isEmpty()) {
+                            android.widget.Toast.makeText(getContext(), "Речь не распознана", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), resourcesProvider)
+                                .setTitle("Локальная расшифровка")
+                                .setMessage(text)
+                                .setPositiveButton("Вставить как текст", (d, w) -> {
+                                    resetRecordedState();
+                                    setFieldText(text);
+                                })
+                                .setNeutralButton("Копировать", (d, w) -> AndroidUtilities.addToClipboard(text))
+                                .setNegativeButton("Закрыть", null)
+                                .show();
+                    });
+                } catch (Throwable e) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        transcribeRecordedBtn.setEnabled(true);
+                        transcribeRecordedBtn.setAlpha(1f);
+                        android.widget.Toast.makeText(getContext(), "Ошибка: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }).start();
+        });
+        recordedAudioPanel.addView(transcribeRecordedBtn, LayoutHelper.createFrame(38, 38, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, 4, 0));
 
         updateFieldRight(lastAttachVisible);
     }
@@ -9582,6 +9629,115 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private int lastRecordState;
+    private android.widget.LinearLayout liveWhisperPill;
+    private android.widget.TextView liveWhisperText;
+    private android.widget.TextView liveWhisperUseBtn;
+    private String liveWhisperLastText = "";
+    private volatile boolean liveWhisperRunning = false;
+    private volatile boolean liveWhisperBusy = false;
+    private final Runnable liveWhisperTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!liveWhisperRunning || !recordingAudioVideo) return;
+            if (!com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isModelReady()) {
+                return;
+            }
+            java.io.File src = MediaController.getInstance().getRecordingAudioFile();
+            if (src != null && src.exists() && src.length() > 2048 && !liveWhisperBusy) {
+                liveWhisperBusy = true;
+                new Thread(() -> {
+                    try {
+                        java.io.File tmp = new java.io.File(getContext().getCacheDir(), "nexogram_live_rec.ogg");
+                        try (java.io.FileInputStream in = new java.io.FileInputStream(src);
+                             java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        }
+                        String txt = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.transcribeAudioFile(tmp);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            liveWhisperBusy = false;
+                            if (!liveWhisperRunning || liveWhisperText == null) return;
+                            if (txt != null && !txt.trim().isEmpty()) {
+                                liveWhisperLastText = txt.trim();
+                                liveWhisperText.setText("Расшифровка: " + liveWhisperLastText);
+                                if (liveWhisperUseBtn != null) liveWhisperUseBtn.setVisibility(View.VISIBLE);
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                        liveWhisperBusy = false;
+                    }
+                }, "NexogramLiveWhisper").start();
+            }
+            AndroidUtilities.runOnUIThread(this, 2400);
+        }
+    };
+
+    private void startLiveWhisperLoop() {
+        if (!com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isModelReady() || sizeNotifierLayout == null) {
+            return;
+        }
+        if (liveWhisperPill == null) {
+            android.content.Context ctx = getContext();
+            liveWhisperPill = new android.widget.LinearLayout(ctx);
+            liveWhisperPill.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            liveWhisperPill.setGravity(Gravity.CENTER_VERTICAL);
+            int pH = AndroidUtilities.dp(14);
+            int pV = AndroidUtilities.dp(8);
+            liveWhisperPill.setPadding(pH, pV, pH, pV);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(AndroidUtilities.dp(18));
+            bg.setColor(0xE6141C27);
+            bg.setStroke(AndroidUtilities.dp(1), 0x33FFFFFF);
+            liveWhisperPill.setBackground(bg);
+
+            liveWhisperText = new android.widget.TextView(ctx);
+            liveWhisperText.setTextColor(0xFFFFFFFF);
+            liveWhisperText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            liveWhisperText.setMaxLines(3);
+            liveWhisperText.setEllipsize(TextUtils.TruncateAt.START);
+            liveWhisperPill.addView(liveWhisperText, new android.widget.LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+            liveWhisperUseBtn = new android.widget.TextView(ctx);
+            liveWhisperUseBtn.setText("В текст");
+            liveWhisperUseBtn.setTextColor(0xFFFFFFFF);
+            liveWhisperUseBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            liveWhisperUseBtn.setTypeface(AndroidUtilities.bold());
+            liveWhisperUseBtn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+            com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(liveWhisperUseBtn, 0xFF0A95FF, 0, 0, 14, 7);
+            liveWhisperUseBtn.setOnClickListener(v -> {
+                String txt = liveWhisperLastText;
+                if (TextUtils.isEmpty(txt)) return;
+                stopLiveWhisperLoop();
+                MediaController.getInstance().stopRecording(0, false, 0, voiceOnce, 0);
+                if (delegate != null) delegate.needStartRecordAudio(0);
+                recordingAudioVideo = false;
+                updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE, false);
+                setFieldText(txt);
+            });
+            android.widget.LinearLayout.LayoutParams btnLp = new android.widget.LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+            btnLp.leftMargin = AndroidUtilities.dp(10);
+            liveWhisperPill.addView(liveWhisperUseBtn, btnLp);
+            sizeNotifierLayout.addView(liveWhisperPill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 12, 0, 12, 68));
+        }
+        liveWhisperLastText = "";
+        liveWhisperText.setText("Whisper слушает в реальном времени...");
+        liveWhisperUseBtn.setVisibility(View.GONE);
+        liveWhisperPill.setVisibility(View.VISIBLE);
+        if (!liveWhisperRunning) {
+            liveWhisperRunning = true;
+            AndroidUtilities.cancelRunOnUIThread(liveWhisperTick);
+            AndroidUtilities.runOnUIThread(liveWhisperTick, 2000);
+        }
+    }
+
+    private void stopLiveWhisperLoop() {
+        liveWhisperRunning = false;
+        AndroidUtilities.cancelRunOnUIThread(liveWhisperTick);
+        if (liveWhisperPill != null) {
+            liveWhisperPill.setVisibility(View.GONE);
+        }
+    }
 
     protected void updateRecordInterface(int recordState, boolean animated) {
         if (moveToSendStateRunnable != null) {
@@ -9592,6 +9748,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             recordCircle.voiceEnterTransitionInProgress = false;
         }
         if (recordingAudioVideo) {
+            startLiveWhisperLoop();
             if (recordInterfaceState == 1) {
                 lastRecordState = recordState;
                 return;
@@ -9808,6 +9965,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             accountInstance.getMessagesController().sendTyping(dialog_id, getThreadMessageId(), 2, 0);
+            stopLiveWhisperLoop();
             recordInterfaceState = 0;
             if (emojiView != null) {
                 emojiView.setEnabled(true);
