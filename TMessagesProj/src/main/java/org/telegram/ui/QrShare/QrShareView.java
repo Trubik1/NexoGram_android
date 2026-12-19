@@ -685,6 +685,20 @@ public class QrShareView extends View {
 
     static final int DEFAULT_TOP = 0xFF3FB1FF, DEFAULT_BOTTOM = 0xFF166ACE, DEFAULT_QR = 0xFF0075F1; // as tuned by the user 2026-10-15
 
+    public void applyCustomPalette(int centerColor, int edgeColor, int qrColor) {
+        final Scene s = new Scene();
+        s.type = SCENE_COLOR;
+        s.index = -1;
+        s.center = centerColor;
+        s.edge = edgeColor;
+        s.pattern = Backdrops.PATTERN.length > 0 ? Backdrops.PATTERN[0] : 0x33FFFFFF;
+        s.vertical = true;
+        s.qr = qrColor;
+        s.light = false;
+        setSceneFromCard(s);
+        invalidate();
+    }
+
     private Scene colorScene(int i) {
         final Scene s = new Scene();
         s.type = SCENE_COLOR;
