@@ -36,6 +36,11 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.LaunchActivity;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -74,7 +79,398 @@ public class NexogramChatAiHelper {
     private static volatile int lastCompletedMyCount = 0;
     private static volatile int lastCompletedOtherCount = 0;
     private static volatile int[] lastCompletedHours = new int[24];
+    private static volatile SavedReport lastCompletedReportObj = null;
     private static final java.util.concurrent.CopyOnWriteArrayList<ProgressListener> progressListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static final class PhraseStat {
+        public final String text;
+        public final int count;
+        public PhraseStat(String text, int count) {
+            this.text = text;
+            this.count = count;
+        }
+    }
+
+    public static final class ReportUpdate {
+        public final long atMs;
+        public final int addedMsgs;
+        public final String text;
+        public ReportUpdate(long atMs, int addedMsgs, String text) {
+            this.atMs = atMs;
+            this.addedMsgs = addedMsgs;
+            this.text = text;
+        }
+    }
+
+    public static final class SavedReport {
+        public long dialogId;
+        public int account;
+        public String title;
+        public long savedAtMs;
+        public int lastMsgId;
+        public int totalMsgs;
+        public int myCount;
+        public int otherCount;
+        public long myChars;
+        public long otherChars;
+        public int[] hours = new int[24];
+        public List<PhraseStat> myTopPhrases = new ArrayList<>();
+        public List<PhraseStat> otherTopPhrases = new ArrayList<>();
+        public String aiReport = "";
+        public List<ReportUpdate> updates = new ArrayList<>();
+
+        public JSONObject toJson() throws Exception {
+            JSONObject o = new JSONObject();
+            o.put("dialogId", dialogId);
+            o.put("account", account);
+            o.put("title", title != null ? title : "Чат");
+            o.put("savedAtMs", savedAtMs);
+            o.put("lastMsgId", lastMsgId);
+            o.put("totalMsgs", totalMsgs);
+            o.put("myCount", myCount);
+            o.put("otherCount", otherCount);
+            o.put("myChars", myChars);
+            o.put("otherChars", otherChars);
+            JSONArray hArr = new JSONArray();
+            for (int i = 0; i < 24; i++) hArr.put(hours != null && i < hours.length ? hours[i] : 0);
+            o.put("hours", hArr);
+            o.put("myTopPhrases", phrasesToJson(myTopPhrases));
+            o.put("otherTopPhrases", phrasesToJson(otherTopPhrases));
+            o.put("aiReport", aiReport != null ? aiReport : "");
+            JSONArray uArr = new JSONArray();
+            if (updates != null) {
+                for (ReportUpdate u : updates) {
+                    JSONObject uo = new JSONObject();
+                    uo.put("atMs", u.atMs);
+                    uo.put("addedMsgs", u.addedMsgs);
+                    uo.put("text", u.text != null ? u.text : "");
+                    uArr.put(uo);
+                }
+            }
+            o.put("updates", uArr);
+            return o;
+        }
+
+        public static SavedReport fromJson(JSONObject o) {
+            SavedReport r = new SavedReport();
+            r.dialogId = o.optLong("dialogId", 0L);
+            r.account = o.optInt("account", 0);
+            r.title = o.optString("title", "Чат");
+            r.savedAtMs = o.optLong("savedAtMs", 0L);
+            r.lastMsgId = o.optInt("lastMsgId", 0);
+            r.totalMsgs = o.optInt("totalMsgs", 0);
+            r.myCount = o.optInt("myCount", 0);
+            r.otherCount = o.optInt("otherCount", 0);
+            r.myChars = o.optLong("myChars", 0L);
+            r.otherChars = o.optLong("otherChars", 0L);
+            JSONArray hArr = o.optJSONArray("hours");
+            if (hArr != null) {
+                for (int i = 0; i < Math.min(24, hArr.length()); i++) {
+                    r.hours[i] = hArr.optInt(i, 0);
+                }
+            }
+            r.myTopPhrases = phrasesFromJson(o.optJSONArray("myTopPhrases"));
+            r.otherTopPhrases = phrasesFromJson(o.optJSONArray("otherTopPhrases"));
+            r.aiReport = o.optString("aiReport", "");
+            JSONArray uArr = o.optJSONArray("updates");
+            if (uArr != null) {
+                for (int i = 0; i < uArr.length(); i++) {
+                    JSONObject uo = uArr.optJSONObject(i);
+                    if (uo != null) {
+                        r.updates.add(new ReportUpdate(uo.optLong("atMs", 0L), uo.optInt("addedMsgs", 0), uo.optString("text", "")));
+                    }
+                }
+            }
+            return r;
+        }
+
+        private static JSONArray phrasesToJson(List<PhraseStat> list) throws Exception {
+            JSONArray arr = new JSONArray();
+            if (list != null) {
+                for (PhraseStat ps : list) {
+                    JSONObject po = new JSONObject();
+                    po.put("text", ps.text);
+                    po.put("count", ps.count);
+                    arr.put(po);
+                }
+            }
+            return arr;
+        }
+
+        private static List<PhraseStat> phrasesFromJson(JSONArray arr) {
+            List<PhraseStat> out = new ArrayList<>();
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject po = arr.optJSONObject(i);
+                    if (po != null) {
+                        String t = po.optString("text", "");
+                        int c = po.optInt("count", 0);
+                        if (!t.isEmpty() && c > 0) out.add(new PhraseStat(t, c));
+                    }
+                }
+            }
+            return out;
+        }
+    }
+
+    private static File getReportFile(long dialogId) {
+        Context app = ApplicationLoader.applicationContext;
+        if (app == null) return null;
+        File dir = new File(app.getFilesDir(), "nexogram_ai_reports");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return new File(dir, dialogId + ".json");
+    }
+
+    private static void saveReportToDisk(SavedReport report) {
+        if (report == null || report.dialogId == 0L) return;
+        try {
+            File f = getReportFile(report.dialogId);
+            if (f == null) return;
+            byte[] data = report.toJson().toString().getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(f)) {
+                fos.write(data);
+                fos.flush();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static SavedReport loadReportFromDisk(long dialogId) {
+        if (dialogId == 0L) return null;
+        try {
+            File f = getReportFile(dialogId);
+            if (f == null || !f.exists() || f.length() == 0L) return null;
+            try (FileInputStream fis = new FileInputStream(f); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[4096];
+                int r;
+                while ((r = fis.read(buf)) != -1) bos.write(buf, 0, r);
+                JSONObject o = new JSONObject(new String(bos.toByteArray(), StandardCharsets.UTF_8));
+                SavedReport rep = SavedReport.fromJson(o);
+                if (TextUtils.isEmpty(rep.aiReport) && rep.totalMsgs <= 0) return null;
+                return rep;
+            }
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static List<PhraseStat> mergeTopPhrases(List<PhraseStat> base, Map<String, Integer> extra, int maxItems) {
+        Map<String, Integer> merged = new HashMap<>();
+        if (base != null) {
+            for (PhraseStat ps : base) {
+                merged.put(ps.text, merged.getOrDefault(ps.text, 0) + ps.count);
+            }
+        }
+        if (extra != null) {
+            for (Map.Entry<String, Integer> e : extra.entrySet()) {
+                merged.put(e.getKey(), merged.getOrDefault(e.getKey(), 0) + e.getValue());
+            }
+        }
+        List<Map.Entry<String, Integer>> sorted = new ArrayList<>(merged.entrySet());
+        sorted.sort((a, b) -> b.getValue().compareTo(a.getValue()));
+        List<PhraseStat> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(maxItems, sorted.size()); i++) {
+            out.add(new PhraseStat(sorted.get(i).getKey(), sorted.get(i).getValue()));
+        }
+        return out;
+    }
+
+    private static int findPeakHour(int[] hours) {
+        if (hours == null || hours.length == 0) return 0;
+        int best = 0;
+        for (int i = 1; i < Math.min(24, hours.length); i++) {
+            if (hours[i] > hours[best]) best = i;
+        }
+        return best;
+    }
+
+    private static String formatReportForShare(SavedReport r) {
+        StringBuilder sb = new StringBuilder();
+        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault());
+        String peer = TextUtils.isEmpty(r.title) ? "Собеседник" : r.title;
+        sb.append("ИИ-анализ переписки: ").append(peer).append("\n");
+        if (r.savedAtMs > 0L) {
+            sb.append("Сохранено: ").append(sdf.format(new Date(r.savedAtMs))).append("\n");
+        }
+        int total = Math.max(1, r.totalMsgs);
+        int myPct = Math.round(r.myCount * 100f / total);
+        int otherPct = 100 - myPct;
+        int myAvg = r.myCount > 0 ? (int) (r.myChars / r.myCount) : 0;
+        int otherAvg = r.otherCount > 0 ? (int) (r.otherChars / r.otherCount) : 0;
+        sb.append("\nБаланс общения (").append(r.totalMsgs).append(" сообщ.):\n");
+        sb.append("- Вы: ").append(r.myCount).append(" (").append(myPct).append("%, ср. ").append(myAvg).append(" симв.)\n");
+        sb.append("- ").append(peer).append(": ").append(r.otherCount).append(" (").append(otherPct).append("%, ср. ").append(otherAvg).append(" симв.)\n");
+        int peak = findPeakHour(r.hours);
+        if (r.hours != null && r.hours[peak] > 0) {
+            sb.append(String.format(Locale.getDefault(), "Пик активности: %02d:00–%02d:59 (%d сообщ.)\n", peak, peak, r.hours[peak]));
+        }
+        if (r.myTopPhrases != null && !r.myTopPhrases.isEmpty()) {
+            sb.append("\nЧастые сообщения (Вы):\n");
+            for (int i = 0; i < Math.min(5, r.myTopPhrases.size()); i++) {
+                PhraseStat ps = r.myTopPhrases.get(i);
+                sb.append("- «").append(ps.text).append("» — ").append(ps.count).append("×\n");
+            }
+        }
+        if (r.otherTopPhrases != null && !r.otherTopPhrases.isEmpty()) {
+            sb.append("\nЧастые сообщения (").append(peer).append("):\n");
+            for (int i = 0; i < Math.min(5, r.otherTopPhrases.size()); i++) {
+                PhraseStat ps = r.otherTopPhrases.get(i);
+                sb.append("- «").append(ps.text).append("» — ").append(ps.count).append("×\n");
+            }
+        }
+        if (!TextUtils.isEmpty(r.aiReport)) {
+            sb.append("\n").append(r.aiReport.trim()).append("\n");
+        }
+        if (r.updates != null && !r.updates.isEmpty()) {
+            sb.append("\nДополнения:\n");
+            for (ReportUpdate u : r.updates) {
+                sb.append("\n[").append(sdf.format(new Date(u.atMs))).append(" · +").append(u.addedMsgs).append(" сообщ.]\n");
+                sb.append(u.text.trim()).append("\n");
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    private static void renderStatsCards(Context ctx, LinearLayout container, SavedReport r) {
+        String peer = TextUtils.isEmpty(r.title) ? "Собеседник" : r.title;
+        int total = Math.max(1, r.totalMsgs);
+        int myPct = Math.round(r.myCount * 100f / total);
+        int otherPct = 100 - myPct;
+        int myAvg = r.myCount > 0 ? (int) (r.myChars / r.myCount) : 0;
+        int otherAvg = r.otherCount > 0 ? (int) (r.otherChars / r.otherCount) : 0;
+
+        LinearLayout balanceCard = makeCard(ctx, "#162130", "#26384F");
+        balanceCard.addView(makeLabel(ctx, "Кто больше пишет (" + r.totalMsgs + " сообщ.)", 14, true, "#FFFFFF"));
+        String winner = r.myCount > r.otherCount
+                ? ("Больше пишете вы (+ " + (r.myCount - r.otherCount) + ")")
+                : (r.otherCount > r.myCount ? ("Больше пишет " + peer + " (+ " + (r.otherCount - r.myCount) + ")") : "Поровну");
+        balanceCard.addView(makeLabel(ctx, winner, 12, true, "#60B8FF"));
+        balanceCard.addView(makeLabel(ctx,
+                "Вы: " + r.myCount + " (" + myPct + "%, ср. " + myAvg + " симв.)  ·  " + peer + ": " + r.otherCount + " (" + otherPct + "%, ср. " + otherAvg + " симв.)",
+                12, false, "#CBD5E1"));
+        View balanceBar = new View(ctx) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                float w = getWidth();
+                float h = getHeight();
+                p.setColor(Color.parseColor("#A855F7"));
+                canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2f, h / 2f, p);
+                p.setColor(Color.parseColor("#0A95FF"));
+                canvas.drawRoundRect(new RectF(0, 0, w * (myPct / 100f), h), h / 2f, h / 2f, p);
+            }
+        };
+        LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(10));
+        bbLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(4));
+        balanceBar.setLayoutParams(bbLp);
+        balanceCard.addView(balanceBar);
+        container.addView(balanceCard);
+
+        // Hours activity chart
+        final int[] hours = r.hours != null && r.hours.length == 24 ? r.hours : new int[24];
+        final int peak = findPeakHour(hours);
+        LinearLayout hourCard = makeCard(ctx, "#162130", "#26384F");
+        hourCard.addView(makeLabel(ctx, "Время актива по часам (00:00 — 23:00)", 14, true, "#FFFFFF"));
+        String peakHint = hours[peak] > 0
+                ? String.format(Locale.getDefault(), "Пик: %02d:00–%02d:59 (%d сообщ.) · нажмите на столбец", peak, peak, hours[peak])
+                : "Нажмите на столбец, чтобы увидеть детали часа";
+        final TextView hourDetailTv = makeLabel(ctx, peakHint, 12, false, "#8BA0BC");
+        final int[] selectedHour = new int[]{peak};
+        final int totalHourMsgs = Math.max(1, r.totalMsgs);
+        View hourView = new View(ctx) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                int maxH = 1;
+                for (int hVal : hours) if (hVal > maxH) maxH = hVal;
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                float w = getWidth();
+                float h = getHeight();
+                float step = w / 24f;
+                float bw = Math.max(4f, step - 4f);
+                for (int i = 0; i < 24; i++) {
+                    float ratio = hours[i] / (float) maxH;
+                    float bh = Math.max(4f, ratio * (h - 8));
+                    if (i == selectedHour[0]) {
+                        p.setColor(Color.parseColor("#38BDF8"));
+                    } else if (hours[i] == maxH) {
+                        p.setColor(Color.parseColor("#0A95FF"));
+                    } else {
+                        p.setColor(Color.parseColor("#255685"));
+                    }
+                    canvas.drawRoundRect(new RectF(i * step + 2, h - bh, i * step + 2 + bw, h), 4, 4, p);
+                }
+            }
+
+            @Override
+            public boolean onTouchEvent(android.view.MotionEvent event) {
+                if (event.getAction() == android.view.MotionEvent.ACTION_DOWN || event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    float w = Math.max(1f, getWidth());
+                    int idx = Math.max(0, Math.min(23, (int) (event.getX() / (w / 24f))));
+                    if (selectedHour[0] != idx) {
+                        selectedHour[0] = idx;
+                        int cnt = hours[idx];
+                        int pct = Math.round(cnt * 100f / totalHourMsgs);
+                        hourDetailTv.setText(String.format(Locale.getDefault(), "%02d:00–%02d:59 · %d сообщ. (%d%%)", idx, idx, cnt, pct));
+                        invalidate();
+                    }
+                    return true;
+                }
+                return super.onTouchEvent(event);
+            }
+        };
+        LinearLayout.LayoutParams hvLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(74));
+        hvLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(6));
+        hourView.setLayoutParams(hvLp);
+        hourCard.addView(hourView);
+        hourCard.addView(hourDetailTv);
+        container.addView(hourCard);
+
+        renderPhraseCard(ctx, container, "Ваши самые частые сообщения", r.myTopPhrases, "#38BDF8");
+        renderPhraseCard(ctx, container, "Самые частые сообщения (" + peer + ")", r.otherTopPhrases, "#A855F7");
+    }
+
+    private static void renderPhraseCard(Context ctx, LinearLayout container, String title, List<PhraseStat> phrases, String barHex) {
+        if (phrases == null || phrases.isEmpty()) return;
+        LinearLayout phraseCard = makeCard(ctx, "#162130", "#26384F");
+        phraseCard.addView(makeLabel(ctx, title, 14, true, "#FFFFFF"));
+        int maxCnt = Math.max(1, phrases.get(0).count);
+        for (int i = 0; i < Math.min(6, phrases.size()); i++) {
+            PhraseStat ps = phrases.get(i);
+            phraseCard.addView(makeLabel(ctx, "«" + ps.text + "» — " + ps.count + "×", 12, false, "#E2E8F0"));
+            final float ratio = ps.count / (float) maxCnt;
+            View bar = new View(ctx) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    p.setColor(Color.parseColor("#243447"));
+                    canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), 6, 6, p);
+                    p.setColor(Color.parseColor(barHex));
+                    canvas.drawRoundRect(new RectF(0, 0, getWidth() * ratio, getHeight()), 6, 6, p);
+                }
+            };
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(6));
+            blp.setMargins(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(6));
+            bar.setLayoutParams(blp);
+            phraseCard.addView(bar);
+        }
+        container.addView(phraseCard);
+    }
+
+    private static void renderSavedUpdates(Context ctx, LinearLayout container, SavedReport r) {
+        if (r.updates == null || r.updates.isEmpty()) return;
+        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
+        for (ReportUpdate u : r.updates) {
+            LinearLayout c = makeCard(ctx, "#182438", "#38BDF8");
+            c.addView(makeLabel(ctx, "Дополнение от " + sdf.format(new Date(u.atMs)) + " (+" + u.addedMsgs + " сообщ.)", 13, true, "#7DD3FC"));
+            c.addView(makeLabel(ctx, u.text.trim(), 13, false, "#E2E8F0"));
+            container.addView(c);
+        }
+    }
 
     public static void addProgressListener(ProgressListener l) {
         if (l != null && !progressListeners.contains(l)) {
@@ -208,14 +604,41 @@ public class NexogramChatAiHelper {
     }
 
     public static void openLastCompletedReport(Context ctx, Runnable onNewAnalysis) {
-        if (ctx == null || !hasCompletedReport()) return;
-        final String repTitle = lastCompletedTitle;
-        final String repText = lastCompletedReport;
-        final int repTotal = lastCompletedMsgCount;
-        final int repMy = lastCompletedMyCount;
-        final int repOther = lastCompletedOtherCount;
+        if (ctx == null) return;
+        SavedReport report = lastCompletedReportObj;
+        if (report == null && lastCompletedDialogId != 0L) {
+            report = loadReportFromDisk(lastCompletedDialogId);
+        }
+        if (report == null) {
+            if (!hasCompletedReport()) return;
+            report = new SavedReport();
+            report.dialogId = lastCompletedDialogId;
+            report.title = lastCompletedTitle;
+            report.totalMsgs = lastCompletedMsgCount;
+            report.myCount = lastCompletedMyCount;
+            report.otherCount = lastCompletedOtherCount;
+            report.hours = lastCompletedHours.clone();
+            report.aiReport = lastCompletedReport;
+            report.savedAtMs = System.currentTimeMillis();
+        }
         analysisCompleted = false;
         notifyProgress(false, false, "", 0f, "");
+        openReportDialog(ctx, report, null, report.account, report.dialogId, report.title, null, onNewAnalysis);
+    }
+
+    private static void openReportDialog(
+            Context ctx,
+            SavedReport report,
+            BaseFragment fragment,
+            int currentAccount,
+            long dialogId,
+            String peerTitle,
+            ArrayList<MessageObject> loadedMessages,
+            Runnable onNewAnalysis
+    ) {
+        if (ctx == null || report == null) return;
+        final String shareText = formatReportForShare(report);
+        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
 
         ScrollView scroll = new ScrollView(ctx);
         scroll.setBackgroundColor(Color.parseColor("#0E1621"));
@@ -225,31 +648,270 @@ public class NexogramChatAiHelper {
         root.setPadding(p16, p16, p16, p16);
         scroll.addView(root);
 
-        root.addView(makeLabel(ctx, "ИИ-аналитика: " + repTitle, 18, true, "#FFFFFF"));
-        root.addView(makeLabel(ctx, "Готово · Проанализировано " + repTotal + " сообщ. (Вы: " + repMy + ", Собеседник: " + repOther + ")", 12, false, "#8BA0BC"));
+        root.addView(makeLabel(ctx, "ИИ-аналитика: " + (TextUtils.isEmpty(report.title) ? "Чат" : report.title), 18, true, "#FFFFFF"));
+        String meta = (report.savedAtMs > 0L ? ("Сохранено " + sdf.format(new Date(report.savedAtMs)) + " · ") : "")
+                + report.totalMsgs + " сообщ.";
+        root.addView(makeLabel(ctx, meta, 12, false, "#8BA0BC"));
+
         LinearLayout container = new LinearLayout(ctx);
         container.setOrientation(LinearLayout.VERTICAL);
         root.addView(container);
-        renderAiCards(ctx, container, repText);
+
+        renderStatsCards(ctx, container, report);
+        if (!TextUtils.isEmpty(report.aiReport)) {
+            renderAiCards(ctx, container, report.aiReport);
+        }
+        renderSavedUpdates(ctx, container, report);
+
+        final AlertDialog[] reportDlgHolder = new AlertDialog[1];
+
+        LinearLayout actionRow = new LinearLayout(ctx);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        arLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(6));
+        actionRow.setLayoutParams(arLp);
+
+        Button shareBtn = new Button(ctx);
+        shareBtn.setText("Поделиться");
+        shareBtn.setTextColor(Color.WHITE);
+        shareBtn.setAllCaps(false);
+        NexogramM3Ui.attachButtonMorph(shareBtn, Color.parseColor("#1C2736"), Color.parseColor("#2B415C"), 1, 20, 10);
+        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
+        shLp.setMargins(0, 0, AndroidUtilities.dp(5), 0);
+        actionRow.addView(shareBtn, shLp);
+
+        Button appendBtn = new Button(ctx);
+        appendBtn.setText("Дополнить");
+        appendBtn.setTextColor(Color.WHITE);
+        appendBtn.setAllCaps(false);
+        NexogramM3Ui.attachButtonMorph(appendBtn, Color.parseColor("#0A95FF"), 0, 0, 20, 10);
+        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
+        apLp.setMargins(AndroidUtilities.dp(5), 0, 0, 0);
+        actionRow.addView(appendBtn, apLp);
+        root.addView(actionRow);
+
         if (onNewAnalysis != null) {
             Button newBtn = new Button(ctx);
-            newBtn.setText("Новый анализ");
+            newBtn.setText("Новый анализ (заново)");
             newBtn.setTextColor(Color.WHITE);
             newBtn.setAllCaps(false);
             NexogramM3Ui.attachButtonMorph(newBtn, Color.parseColor("#162334"), Color.parseColor("#2B415C"), 1, 20, 10);
             LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(42));
-            nLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(4));
+                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(40));
+            nLp.setMargins(0, 0, 0, AndroidUtilities.dp(4));
             root.addView(newBtn, nLp);
-            final AlertDialog[] reportDlgHolder = new AlertDialog[1];
             newBtn.setOnClickListener(v -> {
                 if (reportDlgHolder[0] != null) reportDlgHolder[0].dismiss();
                 onNewAnalysis.run();
             });
-            showAnalysisDialog(ctx, scroll, root, new String[]{repText}, null, null, reportDlgHolder, null, null);
-        } else {
-            showAnalysisDialog(ctx, scroll, root, new String[]{repText});
         }
+
+        shareBtn.setOnClickListener(v -> {
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, "ИИ-анализ: " + report.title);
+                send.putExtra(Intent.EXTRA_TEXT, shareText);
+                ctx.startActivity(Intent.createChooser(send, "Поделиться анализом"));
+            } catch (Throwable t) {
+                Toast.makeText(ctx, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        appendBtn.setOnClickListener(v -> {
+            if (dialogId == 0L) {
+                Toast.makeText(ctx, "Откройте этот чат, чтобы дополнить анализ", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (reportDlgHolder[0] != null) reportDlgHolder[0].dismiss();
+            appendNewMessagesToReport(ctx, report, currentAccount, dialogId, peerTitle != null ? peerTitle : report.title, fragment, loadedMessages);
+        });
+
+        showAnalysisDialog(ctx, scroll, root, new String[]{shareText}, null, null, reportDlgHolder, null, null);
+    }
+
+    private static void appendNewMessagesToReport(
+            Context ctx,
+            SavedReport existing,
+            int currentAccount,
+            long dialogId,
+            String peerTitle,
+            BaseFragment fragment,
+            ArrayList<MessageObject> loadedMessages
+    ) {
+        NexogramCloudClient cloud = NexogramCloudClient.getInstance(ctx);
+        if (TextUtils.isEmpty(cloud.getAuthToken()) || TextUtils.isEmpty(cloud.getAiApiKey())) {
+            Toast.makeText(ctx, "Укажите Sync Token и AI API-ключ в Настройках Nexogram", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String pTitle = TextUtils.isEmpty(peerTitle) ? "Чат" : peerTitle;
+        final int afterId = existing.lastMsgId;
+        activeCancelled = false;
+        analysisDialogId = dialogId;
+        notifyProgress(true, false, pTitle, 0.25f, "Поиск новых сообщений...");
+
+        final org.telegram.tgnet.ConnectionsManager cm = org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount);
+        final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(currentAccount);
+        final org.telegram.tgnet.TLRPC.InputPeer inputPeer = mc.getInputPeer(dialogId);
+        if (inputPeer == null) {
+            notifyProgress(false, false, "", 0f, "");
+            Toast.makeText(ctx, "Откройте чат, чтобы дополнить анализ", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final List<MessageObject> fresh = new ArrayList<>();
+        final int[] offsetId = new int[]{0};
+        final int[] maxSeen = new int[]{afterId};
+        final Runnable[] step = new Runnable[1];
+        step[0] = () -> {
+            if (activeCancelled) return;
+            org.telegram.tgnet.TLRPC.TL_messages_getHistory req = new org.telegram.tgnet.TLRPC.TL_messages_getHistory();
+            req.peer = inputPeer;
+            req.offset_id = offsetId[0];
+            req.limit = 100;
+            cm.sendRequest(req, (response, error) -> {
+                if (activeCancelled) return;
+                if (error != null || !(response instanceof org.telegram.tgnet.TLRPC.messages_Messages)) {
+                    AndroidUtilities.runOnUIThread(() -> finalizeAppend(ctx, cloud, existing, fresh, maxSeen[0], pTitle, fragment, currentAccount, dialogId, loadedMessages));
+                    return;
+                }
+                org.telegram.tgnet.TLRPC.messages_Messages res = (org.telegram.tgnet.TLRPC.messages_Messages) response;
+                if (res.messages.isEmpty()) {
+                    AndroidUtilities.runOnUIThread(() -> finalizeAppend(ctx, cloud, existing, fresh, maxSeen[0], pTitle, fragment, currentAccount, dialogId, loadedMessages));
+                    return;
+                }
+                boolean hitOld = false;
+                int nextMin = offsetId[0] == 0 ? Integer.MAX_VALUE : offsetId[0];
+                for (org.telegram.tgnet.TLRPC.Message m : res.messages) {
+                    if (m.id > 0 && m.id < nextMin) nextMin = m.id;
+                    if (m.id > maxSeen[0]) maxSeen[0] = m.id;
+                    if (m.id <= afterId) {
+                        hitOld = true;
+                        continue;
+                    }
+                    if (!TextUtils.isEmpty(m.message)) {
+                        fresh.add(new MessageObject(currentAccount, m, false, false));
+                    }
+                }
+                offsetId[0] = nextMin;
+                boolean stop = hitOld || res.messages.size() < 20 || fresh.size() >= 3000;
+                notifyProgress(true, false, pTitle, stop ? 0.8f : 0.45f, "Новых сообщ.: " + fresh.size());
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (stop) {
+                        finalizeAppend(ctx, cloud, existing, fresh, maxSeen[0], pTitle, fragment, currentAccount, dialogId, loadedMessages);
+                    } else {
+                        AndroidUtilities.runOnUIThread(step[0], 180);
+                    }
+                });
+            });
+        };
+        step[0].run();
+    }
+
+    private static void finalizeAppend(
+            Context ctx,
+            NexogramCloudClient cloud,
+            SavedReport existing,
+            List<MessageObject> fresh,
+            int newMaxId,
+            String pTitle,
+            BaseFragment fragment,
+            int currentAccount,
+            long dialogId,
+            ArrayList<MessageObject> loadedMessages
+    ) {
+        if (fresh.isEmpty()) {
+            notifyProgress(false, false, "", 0f, "");
+            Toast.makeText(ctx, "Новых сообщений с прошлого анализа нет", Toast.LENGTH_SHORT).show();
+            openReportDialog(ctx, existing, fragment, currentAccount, dialogId, pTitle, loadedMessages,
+                    fragment != null ? () -> openChatAnalysisFresh(fragment, currentAccount, dialogId, pTitle, loadedMessages) : null);
+            return;
+        }
+        Collections.reverse(fresh);
+        notifyProgress(true, false, pTitle, 0.9f, "Дополняю отчёт ИИ (+" + fresh.size() + ")...");
+        Map<String, Integer> myExtra = new HashMap<>();
+        Map<String, Integer> otherExtra = new HashMap<>();
+        Pattern urlPattern = Pattern.compile("https?://\\S+|www\\.\\S+|t\\.me/\\S+", Pattern.CASE_INSENSITIVE);
+        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
+        StringBuilder digest = new StringBuilder();
+        int addMy = 0, addOther = 0;
+        long addMyChars = 0L, addOtherChars = 0L;
+        int[] hoursCopy = existing.hours != null && existing.hours.length == 24 ? existing.hours.clone() : new int[24];
+
+        for (MessageObject mo : fresh) {
+            if (mo.messageOwner == null || TextUtils.isEmpty(mo.messageOwner.message)) continue;
+            String txt = mo.messageOwner.message.trim();
+            String clean = urlPattern.matcher(txt).replaceAll(" ").replaceAll("\\s+", " ").trim();
+            boolean out = mo.isOutOwner();
+            if (out) {
+                addMy++;
+                addMyChars += clean.length();
+                if (!clean.isEmpty() && clean.length() <= 46) {
+                    String k = clean.toLowerCase(Locale.ROOT);
+                    myExtra.put(k, myExtra.getOrDefault(k, 0) + 1);
+                }
+            } else {
+                addOther++;
+                addOtherChars += clean.length();
+                if (!clean.isEmpty() && clean.length() <= 46) {
+                    String k = clean.toLowerCase(Locale.ROOT);
+                    otherExtra.put(k, otherExtra.getOrDefault(k, 0) + 1);
+                }
+            }
+            long dateMs = (long) mo.messageOwner.date * 1000L;
+            Calendar cal = Calendar.getInstance();
+            cal.setTimeInMillis(dateMs);
+            hoursCopy[cal.get(Calendar.HOUR_OF_DAY)]++;
+            if (digest.length() < 9000) {
+                digest.append("[").append(sdf.format(new Date(dateMs))).append("] ")
+                        .append(out ? "Вы" : pTitle).append(": ").append(txt).append("\n");
+            }
+        }
+
+        final int fAddMy = addMy;
+        final int fAddOther = addOther;
+        final long fAddMyChars = addMyChars;
+        final long fAddOtherChars = addOtherChars;
+        final int fAdded = fresh.size();
+        final String sys = "Ты аналитик переписок. Вот предыдущий отчёт по чату «" + pTitle + "» и новые сообщения после него. Коротко (4–6 предложений) опиши, что нового появилось, какие темы добавились и изменилась ли динамика.";
+        final JSONArray msgsArr = new JSONArray();
+        try {
+            JSONObject u = new JSONObject();
+            u.put("role", "user");
+            u.put("content", "Предыдущий отчёт:\n" + existing.aiReport + "\n\nНовые сообщения (" + fAdded + " шт.):\n" + digest);
+            msgsArr.put(u);
+        } catch (Exception ignored) {}
+
+        new Thread(() -> {
+            JSONObject resp = cloud.analyzeChatAi(sys, msgsArr);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (activeCancelled) return;
+                if (!resp.optBoolean("ok", false)) {
+                    notifyProgress(false, false, "", 0f, "");
+                    Toast.makeText(ctx, "Ошибка дополнения: " + resp.optString("error", "ИИ"), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                existing.totalMsgs += fAdded;
+                existing.myCount += fAddMy;
+                existing.otherCount += fAddOther;
+                existing.myChars += fAddMyChars;
+                existing.otherChars += fAddOtherChars;
+                existing.hours = hoursCopy;
+                existing.myTopPhrases = mergeTopPhrases(existing.myTopPhrases, myExtra, 6);
+                existing.otherTopPhrases = mergeTopPhrases(existing.otherTopPhrases, otherExtra, 6);
+                existing.lastMsgId = Math.max(existing.lastMsgId, newMaxId);
+                existing.savedAtMs = System.currentTimeMillis();
+                existing.updates.add(new ReportUpdate(existing.savedAtMs, fAdded, resp.optString("reply", "")));
+                saveReportToDisk(existing);
+                lastCompletedDialogId = dialogId;
+                lastCompletedTitle = pTitle;
+                lastCompletedReport = existing.aiReport;
+                lastCompletedReportObj = existing;
+                notifyProgress(false, true, pTitle, 1f, "Дополнено · +" + fAdded + " сообщ.");
+                Toast.makeText(ctx, "Анализ дополнен (+" + fAdded + " сообщ.) и сохранён", Toast.LENGTH_LONG).show();
+            });
+        }, "NexogramAiAppend").start();
     }
 
     private static String formatEta(long startMs, int done, int total) {
@@ -351,6 +1013,12 @@ public class NexogramChatAiHelper {
         }
         if (hasCompletedReport() && lastCompletedDialogId == dialogId) {
             openLastCompletedReport(ctx, () -> openChatAnalysisFresh(fragment, currentAccount, dialogId, peerTitle, loadedMessages));
+            return;
+        }
+        SavedReport saved = loadReportFromDisk(dialogId);
+        if (saved != null) {
+            openReportDialog(ctx, saved, fragment, currentAccount, dialogId, peerTitle, loadedMessages,
+                    () -> openChatAnalysisFresh(fragment, currentAccount, dialogId, peerTitle, loadedMessages));
             return;
         }
         openChatAnalysisFresh(fragment, currentAccount, dialogId, peerTitle, loadedMessages);
@@ -521,7 +1189,7 @@ public class NexogramChatAiHelper {
                     msgs = new ArrayList<>(msgs.subList(0, targetLimit));
                 }
                 Collections.reverse(msgs);
-                runAnalysisBody(ctx, cloud, peerTitle, statusTv, runBtn, aiWave, resultsContainer, conversation, sysPromptHolder, fullReportHolder, cancelledHolder, runningHolder, dialogHolder, footerUpdater, msgs);
+                runAnalysisBody(ctx, cloud, currentAccount, dialogId, peerTitle, statusTv, runBtn, aiWave, resultsContainer, conversation, sysPromptHolder, fullReportHolder, cancelledHolder, runningHolder, dialogHolder, footerUpdater, msgs);
             };
 
             if (targetLimit <= 100 || initialMsgs.size() >= targetLimit || minLoadedId <= 1) {
@@ -634,6 +1302,8 @@ public class NexogramChatAiHelper {
     private static void runAnalysisBody(
             Context ctx,
             NexogramCloudClient cloud,
+            int currentAccount,
+            long dialogId,
             String peerTitle,
             TextView statusTv,
             Button runBtn,
@@ -653,13 +1323,16 @@ public class NexogramChatAiHelper {
             int otherCount = 0;
             long myChars = 0;
             long otherChars = 0;
+            int maxMsgId = 0;
             int[] hours = new int[24];
-            Map<String, Integer> phraseCounts = new HashMap<>();
+            Map<String, Integer> myPhraseCounts = new HashMap<>();
+            Map<String, Integer> otherPhraseCounts = new HashMap<>();
             Pattern urlPattern = Pattern.compile("https?://\\S+|www\\.\\S+|t\\.me/\\S+", Pattern.CASE_INSENSITIVE);
             SimpleDateFormat sdf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
             StringBuilder digest = new StringBuilder();
 
             for (MessageObject mo : msgs) {
+                if (mo.getId() > maxMsgId) maxMsgId = mo.getId();
                 String txt = mo.messageOwner.message.trim();
                 String clean = urlPattern.matcher(txt).replaceAll(" ").replaceAll("\\s+", " ").trim();
                 boolean out = mo.isOutOwner();
@@ -668,11 +1341,15 @@ public class NexogramChatAiHelper {
                     myChars += clean.length();
                     if (!clean.isEmpty() && clean.length() <= 46) {
                         String key = clean.toLowerCase(Locale.ROOT);
-                        phraseCounts.put(key, phraseCounts.getOrDefault(key, 0) + 1);
+                        myPhraseCounts.put(key, myPhraseCounts.getOrDefault(key, 0) + 1);
                     }
                 } else {
                     otherCount++;
                     otherChars += clean.length();
+                    if (!clean.isEmpty() && clean.length() <= 46) {
+                        String key = clean.toLowerCase(Locale.ROOT);
+                        otherPhraseCounts.put(key, otherPhraseCounts.getOrDefault(key, 0) + 1);
+                    }
                 }
                 long dateMs = (long) mo.messageOwner.date * 1000L;
                 Calendar cal = Calendar.getInstance();
@@ -686,119 +1363,23 @@ public class NexogramChatAiHelper {
                 }
             }
 
-            int total = Math.max(1, msgs.size());
-            int myPct = Math.round(myCount * 100f / total);
-            int otherPct = 100 - myPct;
+            final List<PhraseStat> myTop = mergeTopPhrases(null, myPhraseCounts, 6);
+            final List<PhraseStat> otherTop = mergeTopPhrases(null, otherPhraseCounts, 6);
+            final SavedReport draftReport = new SavedReport();
+            draftReport.dialogId = dialogId;
+            draftReport.account = currentAccount;
+            draftReport.title = peerTitle != null ? peerTitle : "Чат";
+            draftReport.lastMsgId = maxMsgId;
+            draftReport.totalMsgs = msgs.size();
+            draftReport.myCount = myCount;
+            draftReport.otherCount = otherCount;
+            draftReport.myChars = myChars;
+            draftReport.otherChars = otherChars;
+            draftReport.hours = hours.clone();
+            draftReport.myTopPhrases = myTop;
+            draftReport.otherTopPhrases = otherTop;
 
-            // Card 1: Donut/Balance bar
-            LinearLayout balanceCard = makeCard(ctx, "#162130", "#26384F");
-            balanceCard.addView(makeLabel(ctx, "Баланс общения (" + msgs.size() + " сообщ.)", 14, true, "#FFFFFF"));
-            balanceCard.addView(makeLabel(ctx,
-                    "Ты: " + myCount + " (" + myPct + "%)  ·  " + (peerTitle != null ? peerTitle : "Собеседник") + ": " + otherCount + " (" + otherPct + "%)",
-                    12, false, "#CBD5E1"));
-            View balanceBar = new View(ctx) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    float w = getWidth();
-                    float h = getHeight();
-                    p.setColor(Color.parseColor("#A855F7"));
-                    canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2f, h / 2f, p);
-                    p.setColor(Color.parseColor("#0A95FF"));
-                    canvas.drawRoundRect(new RectF(0, 0, w * (myPct / 100f), h), h / 2f, h / 2f, p);
-                }
-            };
-            LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(10));
-            bbLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(4));
-            balanceBar.setLayoutParams(bbLp);
-            balanceCard.addView(balanceBar);
-            resultsContainer.addView(balanceCard);
-
-            // Card 2: Top phrases
-            List<Map.Entry<String, Integer>> topPhrases = new ArrayList<>(phraseCounts.entrySet());
-            topPhrases.sort((a, b) -> b.getValue().compareTo(a.getValue()));
-            if (!topPhrases.isEmpty()) {
-                LinearLayout phraseCard = makeCard(ctx, "#162130", "#26384F");
-                phraseCard.addView(makeLabel(ctx, "Твои самые частые сообщения", 14, true, "#FFFFFF"));
-                int maxCnt = topPhrases.get(0).getValue();
-                for (int i = 0; i < Math.min(5, topPhrases.size()); i++) {
-                    Map.Entry<String, Integer> e = topPhrases.get(i);
-                    phraseCard.addView(makeLabel(ctx, "«" + e.getKey() + "» — " + e.getValue() + "×", 12, false, "#E2E8F0"));
-                    final float ratio = e.getValue() / (float) Math.max(1, maxCnt);
-                    View bar = new View(ctx) {
-                        @Override
-                        protected void onDraw(Canvas canvas) {
-                            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                            p.setColor(Color.parseColor("#243447"));
-                            canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), 6, 6, p);
-                            p.setColor(Color.parseColor("#38BDF8"));
-                            canvas.drawRoundRect(new RectF(0, 0, getWidth() * ratio, getHeight()), 6, 6, p);
-                        }
-                    };
-                    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(6));
-                    blp.setMargins(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(6));
-                    bar.setLayoutParams(blp);
-                    phraseCard.addView(bar);
-                }
-                resultsContainer.addView(phraseCard);
-            }
-
-            // Card 3: Interactive Hours chart
-            LinearLayout hourCard = makeCard(ctx, "#162130", "#26384F");
-            hourCard.addView(makeLabel(ctx, "Активность по часам (00:00 — 23:00)", 14, true, "#FFFFFF"));
-            final TextView hourDetailTv = makeLabel(ctx, "Нажмите на столбец, чтобы увидеть детали часа", 12, false, "#8BA0BC");
-            final int[] selectedHour = new int[]{-1};
-            final int totalHourMsgs = Math.max(1, msgs.size());
-            View hourView = new View(ctx) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    int maxH = 1;
-                    for (int hVal : hours) if (hVal > maxH) maxH = hVal;
-                    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    float w = getWidth();
-                    float h = getHeight();
-                    float step = w / 24f;
-                    float bw = Math.max(4f, step - 4f);
-                    for (int i = 0; i < 24; i++) {
-                        float ratio = hours[i] / (float) maxH;
-                        float bh = Math.max(4f, ratio * (h - 8));
-                        if (i == selectedHour[0]) {
-                            p.setColor(Color.parseColor("#38BDF8"));
-                        } else if (hours[i] == maxH) {
-                            p.setColor(Color.parseColor("#0A95FF"));
-                        } else {
-                            p.setColor(Color.parseColor("#255685"));
-                        }
-                        canvas.drawRoundRect(new RectF(i * step + 2, h - bh, i * step + 2 + bw, h), 4, 4, p);
-                    }
-                }
-
-                @Override
-                public boolean onTouchEvent(android.view.MotionEvent event) {
-                    if (event.getAction() == android.view.MotionEvent.ACTION_DOWN || event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
-                        float w = Math.max(1f, getWidth());
-                        int idx = Math.max(0, Math.min(23, (int) (event.getX() / (w / 24f))));
-                        if (selectedHour[0] != idx) {
-                            selectedHour[0] = idx;
-                            int cnt = hours[idx];
-                            int pct = Math.round(cnt * 100f / totalHourMsgs);
-                            hourDetailTv.setText(String.format(Locale.getDefault(), "%02d:00–%02d:59 · %d сообщ. (%d%%)", idx, idx, cnt, pct));
-                            invalidate();
-                        }
-                        return true;
-                    }
-                    return super.onTouchEvent(event);
-                }
-            };
-            LinearLayout.LayoutParams hvLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(74));
-            hvLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(6));
-            hourView.setLayoutParams(hvLp);
-            hourCard.addView(hourView);
-            hourCard.addView(hourDetailTv);
-            resultsContainer.addView(hourCard);
+            renderStatsCards(ctx, resultsContainer, draftReport);
 
             statusTv.setText("Графики построены. ИИ формирует портрет...");
 
@@ -843,23 +1424,50 @@ public class NexogramChatAiHelper {
                         conversation.put(aMsg);
                     } catch (Exception ignored) {}
 
-                    lastCompletedDialogId = analysisDialogId;
-                    lastCompletedTitle = peerTitle != null ? peerTitle : "Чат";
+                    draftReport.savedAtMs = System.currentTimeMillis();
+                    draftReport.aiReport = reply;
+                    saveReportToDisk(draftReport);
+
+                    lastCompletedDialogId = dialogId;
+                    lastCompletedTitle = draftReport.title;
                     lastCompletedReport = reply;
                     lastCompletedMsgCount = msgs.size();
                     lastCompletedMyCount = finalMyCount;
                     lastCompletedOtherCount = finalOtherCount;
                     lastCompletedHours = hours.clone();
-                    notifyProgress(false, true, lastCompletedTitle, 1f, "Готово · нажмите, чтобы открыть");
+                    lastCompletedReportObj = draftReport;
+                    notifyProgress(false, true, lastCompletedTitle, 1f, "Готово · сохранено");
 
-                    statusTv.setText("Готово · Проанализировано " + msgs.size() + " сообщений");
-                    fullReportHolder[0] = reply;
+                    String shareFormatted = formatReportForShare(draftReport);
+                    statusTv.setText("Готово и сохранено · " + msgs.size() + " сообщений");
+                    fullReportHolder[0] = shareFormatted;
                     if (footerUpdater[0] != null) footerUpdater[0].run();
                     if (dialogHolder[0] == null || !dialogHolder[0].isShowing()) {
-                        Toast.makeText(ctx, "ИИ-анализ готов — нажмите на баннер в списке чатов", Toast.LENGTH_LONG).show();
+                        Toast.makeText(ctx, "ИИ-анализ готов и сохранён — нажмите на полоску или откройте чат", Toast.LENGTH_LONG).show();
                     }
 
                     renderAiCards(ctx, resultsContainer, reply);
+
+                    Button shareInlineBtn = new Button(ctx);
+                    shareInlineBtn.setText("Поделиться анализом");
+                    shareInlineBtn.setTextColor(Color.WHITE);
+                    shareInlineBtn.setAllCaps(false);
+                    NexogramM3Ui.attachButtonMorph(shareInlineBtn, Color.parseColor("#1C2736"), Color.parseColor("#2B415C"), 1, 20, 10);
+                    LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(40));
+                    siLp.setMargins(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(8));
+                    resultsContainer.addView(shareInlineBtn, siLp);
+                    shareInlineBtn.setOnClickListener(sv -> {
+                        try {
+                            Intent send = new Intent(Intent.ACTION_SEND);
+                            send.setType("text/plain");
+                            send.putExtra(Intent.EXTRA_SUBJECT, "ИИ-анализ: " + draftReport.title);
+                            send.putExtra(Intent.EXTRA_TEXT, shareFormatted);
+                            ctx.startActivity(Intent.createChooser(send, "Поделиться анализом"));
+                        } catch (Throwable t) {
+                            Toast.makeText(ctx, "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show();
+                        }
+                    });
 
                     // Mini-chat question field
                     EditText qInput = new EditText(ctx);
