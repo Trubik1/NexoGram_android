@@ -12,7 +12,7 @@ import org.telegram.tgnet.tl.TL_account;
  */
 public final class NexogramAlwaysOnlineManager {
 
-    private static final long KEEPALIVE_INTERVAL_MS = 12_000L;
+    private static final long KEEPALIVE_INTERVAL_MS = 10_000L;
     private static boolean running = false;
     private static volatile long lastCloudPullMs = 0L;
 
@@ -22,6 +22,7 @@ public final class NexogramAlwaysOnlineManager {
             pullFromCloudIfDue();
             if (NexogramConfig.isGhostModeEnabled() || !NexogramConfig.isAlwaysOnlineActiveNow()) {
                 running = false;
+                NexogramOnlineService.stop(ApplicationLoader.applicationContext);
                 sendStatus(true);
                 NexogramConfig.notifyStatusUpdated();
                 return;
@@ -32,6 +33,13 @@ public final class NexogramAlwaysOnlineManager {
     };
 
     private NexogramAlwaysOnlineManager() {
+    }
+
+    public static void forceOnlineNow() {
+        if (NexogramConfig.isGhostModeEnabled() || !NexogramConfig.isAlwaysOnlineActiveNow()) {
+            return;
+        }
+        sendStatus(false);
     }
 
     public static synchronized void sync() {
@@ -50,9 +58,11 @@ public final class NexogramAlwaysOnlineManager {
         AndroidUtilities.cancelRunOnUIThread(TICK);
         if (NexogramConfig.isAlwaysOnlineActiveNow() && !NexogramConfig.isGhostModeEnabled()) {
             running = true;
+            NexogramOnlineService.start(ApplicationLoader.applicationContext);
             sendStatus(false);
             AndroidUtilities.runOnUIThread(TICK, KEEPALIVE_INTERVAL_MS);
         } else {
+            NexogramOnlineService.stop(ApplicationLoader.applicationContext);
             if (running) {
                 running = false;
                 sendStatus(true);
