@@ -5432,7 +5432,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     });
                 } else {
                     nexogramAiProgressBar.setVisibility(View.VISIBLE);
-                    nexogramAiProgressBar.setOnClickListener(null);
+                    nexogramAiProgressBar.setOnClickListener(v -> {
+                        if (getParentActivity() != null) {
+                            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.showLiveProgressDialog(getParentActivity());
+                        }
+                    });
                     int pct = Math.round(progress * 100f);
                     nexogramAiProgressText.setText("ИИ-анализ (" + title + "): " + pct + "% · " + statusText);
                     if (nexogramAiWaveView != null) {
@@ -15218,6 +15222,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         btn20m.setLayoutParams(b20Lp);
         btn20m.setOnClickListener(v -> {
             com.radolyn.ayugram.nexogram.NexogramConfig.setAlwaysOnlineTimed(20L * 60_000L);
+            updateGhostButton();
+            android.widget.Toast.makeText(act, com.radolyn.ayugram.nexogram.NexogramConfig.getAlwaysOnlineStatusSummary(), android.widget.Toast.LENGTH_SHORT).show();
             if (dlgHolder[0] != null) dlgHolder[0].dismiss();
         });
         timerRow.addView(btn20m);
@@ -15235,6 +15241,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         btn1h.setLayoutParams(b1hLp);
         btn1h.setOnClickListener(v -> {
             com.radolyn.ayugram.nexogram.NexogramConfig.setAlwaysOnlineTimed(60L * 60_000L);
+            updateGhostButton();
+            android.widget.Toast.makeText(act, com.radolyn.ayugram.nexogram.NexogramConfig.getAlwaysOnlineStatusSummary(), android.widget.Toast.LENGTH_SHORT).show();
             if (dlgHolder[0] != null) dlgHolder[0].dismiss();
         });
         timerRow.addView(btn1h);
