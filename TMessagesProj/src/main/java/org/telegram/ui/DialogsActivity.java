@@ -5420,7 +5420,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     if (nexogramAiWaveView != null) nexogramAiWaveView.setActive(false);
                 } else if (completed) {
                     nexogramAiProgressBar.setVisibility(View.VISIBLE);
-                    nexogramAiProgressText.setText("ИИ-анализ (" + title + ") готов — нажмите, чтобы открыть");
+                    nexogramAiProgressText.setText("Анализ чата (" + title + ") готов — нажмите, чтобы открыть");
                     if (nexogramAiWaveView != null) {
                         nexogramAiWaveView.setActive(false);
                         nexogramAiWaveView.setProgress(1f);
@@ -5438,7 +5438,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     });
                     int pct = Math.round(progress * 100f);
-                    nexogramAiProgressText.setText("ИИ-анализ (" + title + "): " + pct + "% · " + statusText);
+                    nexogramAiProgressText.setText("Анализ чата (" + title + "): " + pct + "% · " + statusText);
                     if (nexogramAiWaveView != null) {
                         nexogramAiWaveView.setActive(true);
                         nexogramAiWaveView.setProgress(progress);
