@@ -44,9 +44,8 @@ public final class NexogramUpdater {
 
     public static void checkForUpdates(Activity activity, boolean silentIfUpToDate) {
         if (activity == null) return;
-        if (silentIfUpToDate) {
-            if (checkedOnStartup) return;
-            checkedOnStartup = true;
+        if (silentIfUpToDate && checkedOnStartup) {
+            return;
         }
         String baseUrl = NexogramConfig.getCloudUrl();
         if (TextUtils.isEmpty(baseUrl)) {
@@ -57,8 +56,9 @@ public final class NexogramUpdater {
         }
         String checkUrl = baseUrl.replaceAll("/+$", "") + "/api/v1/app/version";
         new Thread(() -> {
+            HttpURLConnection conn = null;
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL(checkUrl).openConnection();
+                conn = (HttpURLConnection) new URL(checkUrl).openConnection();
                 conn.setRequestMethod("GET");
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(15000);
@@ -74,6 +74,7 @@ public final class NexogramUpdater {
                     }
                     return;
                 }
+                checkedOnStartup = true;
                 String raw;
                 try (InputStream is = conn.getInputStream(); ByteArrayOutputStream os = new ByteArrayOutputStream()) {
                     byte[] buf = new byte[4096];
@@ -106,6 +107,8 @@ public final class NexogramUpdater {
                     AndroidUtilities.runOnUIThread(() ->
                             Toast.makeText(activity, "Ошибка проверки обновлений: " + t.getMessage(), Toast.LENGTH_SHORT).show());
                 }
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         }, "NexogramUpdater").start();
     }
@@ -210,13 +213,15 @@ public final class NexogramUpdater {
         updateProgressNotification(appCtx, 0, true);
 
         new Thread(() -> {
+            File tmpFile = null;
+            HttpURLConnection conn = null;
             try {
                 File dir = appCtx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 if (dir == null) dir = appCtx.getCacheDir();
-                File tmpFile = new File(dir, "nexogram-update.apk.tmp");
+                tmpFile = new File(dir, "nexogram-update.apk.tmp");
                 File apkFile = new File(dir, "nexogram-update.apk");
 
-                HttpURLConnection conn = (HttpURLConnection) new URL(downloadUrl).openConnection();
+                conn = (HttpURLConnection) new URL(downloadUrl).openConnection();
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
@@ -224,10 +229,14 @@ public final class NexogramUpdater {
                 if (!TextUtils.isEmpty(token)) {
                     conn.setRequestProperty("Authorization", "Bearer " + token);
                 }
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    throw new IllegalStateException("HTTP " + code);
+                }
                 long len = conn.getContentLengthLong();
+                long total = 0;
                 try (InputStream is = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(tmpFile)) {
                     byte[] buf = new byte[32768];
-                    long total = 0;
                     int r;
                     int lastPct = -1;
                     while ((r = is.read(buf)) != -1) {
@@ -242,6 +251,9 @@ public final class NexogramUpdater {
                         }
                     }
                     fos.flush();
+                }
+                if (total <= 0 || (len > 0 && total != len)) {
+                    throw new IllegalStateException("Загрузка прервана (" + total + "/" + len + " байт)");
                 }
                 if (apkFile.exists()) {
                     //noinspection ResultOfMethodCallIgnored
@@ -259,10 +271,16 @@ public final class NexogramUpdater {
                 });
             } catch (Throwable t) {
                 downloading = false;
+                if (tmpFile != null && tmpFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
+                }
                 FileLog.e(t);
                 cancelNotification(appCtx);
                 AndroidUtilities.runOnUIThread(() ->
                         Toast.makeText(appCtx, "Ошибка загрузки обновления: " + t.getMessage(), Toast.LENGTH_LONG).show());
+            } finally {
+                if (conn != null) conn.disconnect();
             }
         }, "NexogramApkDownload").start();
     }
