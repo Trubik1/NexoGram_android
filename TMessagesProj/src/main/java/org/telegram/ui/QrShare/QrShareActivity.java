@@ -180,6 +180,19 @@ public class QrShareActivity extends BaseFragment {
             }
         });
         frame.addView(view, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        final android.widget.ImageView customPaletteBtn = new android.widget.ImageView(context);
+        customPaletteBtn.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        customPaletteBtn.setImageResource(org.telegram.messenger.R.drawable.msg_colors);
+        customPaletteBtn.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
+        android.graphics.drawable.GradientDrawable palBg = new android.graphics.drawable.GradientDrawable();
+        palBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        palBg.setColor(0x36FFFFFF);
+        palBg.setStroke(org.telegram.messenger.AndroidUtilities.dp(0.8f), 0x4DFFFFFF);
+        customPaletteBtn.setBackground(palBg);
+        customPaletteBtn.setOnClickListener(v -> showCustomPaletteDialog(context));
+        int topPad = org.telegram.messenger.AndroidUtilities.statusBarHeight + org.telegram.messenger.AndroidUtilities.dp(12);
+        frame.addView(customPaletteBtn, LayoutHelper.createFrame(38, 38, android.view.Gravity.LEFT | android.view.Gravity.TOP, 60, topPad / org.telegram.messenger.AndroidUtilities.density, 0, 0));
         // the open's first state from the very first frame: no frame of the fully open screen before the transition
         // starts (it was drawn opaque, the open's fade then compiled every draw a second time)
         view.setImmediateOnOpen(immediateOnOpen);
@@ -201,6 +214,90 @@ public class QrShareActivity extends BaseFragment {
     }
 
     /** Shares the QR as an image: the backdrop with its pattern and the card with the code that is shown now. */
+    private void showCustomPaletteDialog(Context context) {
+        final float[] hsvBg = new float[]{210f, 0.85f, 0.85f};
+        final float[] hsvQr = new float[]{210f, 0.90f, 0.72f};
+        final android.widget.LinearLayout root = new android.widget.LinearLayout(context);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int p = org.telegram.messenger.AndroidUtilities.dp(18);
+        root.setPadding(p, org.telegram.messenger.AndroidUtilities.dp(12), p, org.telegram.messenger.AndroidUtilities.dp(6));
+
+        final android.view.View preview = new android.view.View(context);
+        final android.graphics.drawable.GradientDrawable prevBg = new android.graphics.drawable.GradientDrawable();
+        prevBg.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(14));
+        preview.setBackground(prevBg);
+        root.addView(preview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 12));
+
+        final android.widget.TextView bgLbl = new android.widget.TextView(context);
+        bgLbl.setText("Оттенок фона");
+        bgLbl.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        bgLbl.setTextSize(13);
+        root.addView(bgLbl);
+
+        final android.widget.SeekBar bgHue = new android.widget.SeekBar(context);
+        bgHue.setMax(360);
+        bgHue.setProgress(210);
+        root.addView(bgHue, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 8));
+
+        final android.widget.TextView satLbl = new android.widget.TextView(context);
+        satLbl.setText("Насыщенность и яркость");
+        satLbl.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        satLbl.setTextSize(13);
+        root.addView(satLbl);
+
+        final android.widget.SeekBar bgSat = new android.widget.SeekBar(context);
+        bgSat.setMax(100);
+        bgSat.setProgress(85);
+        root.addView(bgSat, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 8));
+
+        final android.widget.TextView qrLbl = new android.widget.TextView(context);
+        qrLbl.setText("Цвет самого QR-кода");
+        qrLbl.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        qrLbl.setTextSize(13);
+        root.addView(qrLbl);
+
+        final android.widget.SeekBar qrHue = new android.widget.SeekBar(context);
+        qrHue.setMax(360);
+        qrHue.setProgress(210);
+        root.addView(qrHue, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 4));
+
+        final Runnable updatePreview = () -> {
+            hsvBg[0] = bgHue.getProgress();
+            hsvBg[1] = Math.max(0.1f, bgSat.getProgress() / 100f);
+            hsvBg[2] = 0.55f + (bgSat.getProgress() / 100f) * 0.40f;
+            hsvQr[0] = qrHue.getProgress();
+            int cTop = android.graphics.Color.HSVToColor(hsvBg);
+            float[] hsvBot = new float[]{hsvBg[0], Math.min(1f, hsvBg[1] + 0.1f), Math.max(0.25f, hsvBg[2] - 0.25f)};
+            int cBot = android.graphics.Color.HSVToColor(hsvBot);
+            prevBg.setColors(new int[]{cTop, cBot});
+            prevBg.setStroke(org.telegram.messenger.AndroidUtilities.dp(3), android.graphics.Color.HSVToColor(hsvQr));
+        };
+        android.widget.SeekBar.OnSeekBarChangeListener l = new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar sb, int pr, boolean u) { updatePreview.run(); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        };
+        bgHue.setOnSeekBarChangeListener(l);
+        bgSat.setOnSeekBarChangeListener(l);
+        qrHue.setOnSeekBarChangeListener(l);
+        updatePreview.run();
+
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(context)
+                .setTitle("Своя палитра QR")
+                .setView(root)
+                .setPositiveButton("Применить", (d, w) -> {
+                    int cTop = android.graphics.Color.HSVToColor(hsvBg);
+                    float[] hsvBot = new float[]{hsvBg[0], Math.min(1f, hsvBg[1] + 0.1f), Math.max(0.25f, hsvBg[2] - 0.25f)};
+                    int cBot = android.graphics.Color.HSVToColor(hsvBot);
+                    int cQr = android.graphics.Color.HSVToColor(hsvQr);
+                    if (view != null) {
+                        view.applyCustomPalette(cTop, cBot, cQr);
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
     public void performShare() {
         if (view != null) {
             shareLink(view.getCurrentLink());
