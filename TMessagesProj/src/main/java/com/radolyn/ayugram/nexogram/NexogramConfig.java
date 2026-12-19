@@ -67,10 +67,13 @@ public final class NexogramConfig {
     }
 
     public static boolean isSendOnlinePackets() {
+        if (isGhostModeEnabled()) {
+            return false;
+        }
         if (isAlwaysOnlineActiveNow()) {
             return true;
         }
-        return !isGhostModeEnabled() && prefs().getBoolean("send_online_packets", true);
+        return prefs().getBoolean("send_online_packets", true);
     }
 
     public static boolean isSendOnlinePacketsRaw() {
@@ -326,12 +329,43 @@ public final class NexogramConfig {
         prefs().edit().putBoolean("show_gift_captions", v).apply();
     }
 
+    public static final int DELETE_ANIM_OFF = 0;
+    public static final int DELETE_ANIM_THANOS = 1;
+    public static final int DELETE_ANIM_SHATTER = 2;
+    public static final int DELETE_ANIM_PEEL = 3;
+    public static final int DELETE_ANIM_BLOCKS = 4;
+    public static final int DELETE_ANIM_SAND = 5;
+
+    public static int getDeleteAnimationStyle() {
+        if (prefs().contains("delete_anim_style")) {
+            return prefs().getInt("delete_anim_style", DELETE_ANIM_SHATTER);
+        }
+        return prefs().getBoolean("black_hole_delete", true) ? DELETE_ANIM_SHATTER : DELETE_ANIM_OFF;
+    }
+
+    public static void setDeleteAnimationStyle(int style) {
+        int clamped = Math.max(DELETE_ANIM_OFF, Math.min(DELETE_ANIM_SAND, style));
+        prefs().edit()
+                .putInt("delete_anim_style", clamped)
+                .putBoolean("black_hole_delete", clamped != DELETE_ANIM_OFF)
+                .apply();
+    }
+
+    public static int getDeleteShatterCount() {
+        return Math.max(12, Math.min(120, prefs().getInt("delete_shatter_count", 48)));
+    }
+
+    public static void setDeleteShatterCount(int count) {
+        int clamped = Math.max(12, Math.min(120, count));
+        prefs().edit().putInt("delete_shatter_count", clamped).apply();
+    }
+
     public static boolean isBlackHoleDeleteEnabled() {
-        return prefs().getBoolean("black_hole_delete", true);
+        return getDeleteAnimationStyle() != DELETE_ANIM_OFF;
     }
 
     public static void setBlackHoleDeleteEnabled(boolean v) {
-        prefs().edit().putBoolean("black_hole_delete", v).apply();
+        setDeleteAnimationStyle(v ? DELETE_ANIM_SHATTER : DELETE_ANIM_OFF);
     }
 
     // --- mokaGram & staticGram features ---
