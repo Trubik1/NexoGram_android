@@ -864,13 +864,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected void onViewPagerTabAnimationUpdate(boolean manual) {
-        final boolean isDragByGesture = !manual;
+        final boolean isDragByGesture = !manual && (viewPager.isManualScrolling() || viewPager.isTouch());
 
         if (tabsView != null) {
             final float position = viewPager.getPositionAnimated();
-            setGestureSelectedOverride(position, isDragByGesture);
             if (isDragByGesture) {
-                selectTab(Math.round(position), true);
+                setGestureSelectedOverride(position, true);
             }
         }
 
@@ -1035,8 +1034,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (position == leftPos) leftTab = tabs[index];
             if (position == rightPos) rightTab = tabs[index];
         }
-        if (useDroplet && tabsView != null && allow && leftTab != null && rightTab != null) {
-            tabsView.setDropletGesture(leftTab, rightTab, animatedPosition - leftPos);
+        if (useDroplet && tabsView != null) {
+            if (allow && leftTab != null && rightTab != null) {
+                tabsView.setDropletGesture(leftTab, rightTab, animatedPosition - leftPos);
+            } else if (!allow) {
+                tabsView.clearDropletGesture();
+            }
         }
         tabsView.invalidate();
     }
