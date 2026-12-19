@@ -1186,6 +1186,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private int recordingCurrentAccount;
     private File recordingPrevAudioFile;
     private File recordingAudioFile;
+    public File getRecordingAudioFile() {
+        return recordingAudioFile;
+    }
     private long recordStartTime;
     public long recordTimeCount;
     public int writtenFrame;
