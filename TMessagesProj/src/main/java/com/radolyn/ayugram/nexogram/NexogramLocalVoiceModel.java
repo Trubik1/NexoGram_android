@@ -4,7 +4,10 @@ import android.content.Context;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.text.TextUtils;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 
@@ -16,17 +19,34 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.zip.GZIPInputStream;
 
 /**
- * Локальная офлайн-модель Whisper (ggml-tiny-q5_1.bin, ~32 МБ) для расшифровки ГС и кружков без API-ключа.
+ * Локальная офлайн-модель распознавания речи Telegram TinyASR (en-ru-uk, ~34 МБ, INT4 Zipformer + Silero VAD)
+ * с поддержкой реального времени (streaming) и фолбэком на whisper.cpp (ggml-tiny-q5_1.bin).
  */
 public final class NexogramLocalVoiceModel {
 
+    // Telegram TinyASR (primary engine: ~5.1% WER RU, live streaming + Silero VAD + punctuation)
+    public static final String TINYASR_ASR_FILE = "en-ru-uk.tzf";
+    public static final String TINYASR_VAD_FILE = "silero_vad.onnx";
+    public static final String TINYASR_PARA_FILE = "tinypar.tpar";
+
+    public static final String TINYASR_ASR_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-ru-uk.tzf.gz";
+    public static final String TINYASR_VAD_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz";
+    public static final String TINYASR_PARA_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/tinypar.tpar.gz";
+
+    private static final long MIN_ASR_BYTES = 20L * 1024L * 1024L;
+    private static final long MIN_VAD_BYTES = 500L * 1024L;
+    private static final long MIN_PARA_BYTES = 200L * 1024L;
+
+    // Legacy Whisper fallback
     public static final String MODEL_FILE_NAME = "ggml-tiny-q5_1.bin";
     public static final String MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin";
     private static final long MIN_VALID_BYTES = 15L * 1024L * 1024L;
 
-    private static volatile boolean libLoaded = false;
+    private static volatile boolean whisperLibLoaded = false;
+    private static volatile boolean tinyAsrLibLoaded = false;
 
     public interface DownloadCallback {
         void onProgress(int percent, long downloadedBytes, long totalBytes);
@@ -36,11 +56,40 @@ public final class NexogramLocalVoiceModel {
     private NexogramLocalVoiceModel() {
     }
 
-    private static synchronized void ensureLibLoaded() {
-        if (!libLoaded) {
+    private static synchronized void ensureWhisperLoaded() {
+        if (!whisperLibLoaded) {
             System.loadLibrary("nexowhisper");
-            libLoaded = true;
+            whisperLibLoaded = true;
         }
+    }
+
+    private static synchronized void ensureTinyAsrLoaded() {
+        if (!tinyAsrLibLoaded) {
+            System.loadLibrary("nexotinyasr");
+            tinyAsrLibLoaded = true;
+        }
+    }
+
+    private static File getTinyAsrDir() {
+        Context ctx = ApplicationLoader.applicationContext;
+        File dir = new File(ctx.getFilesDir(), "nexogram_tinyasr");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    public static File getTinyAsrFile() {
+        return new File(getTinyAsrDir(), TINYASR_ASR_FILE);
+    }
+
+    public static File getTinyVadFile() {
+        return new File(getTinyAsrDir(), TINYASR_VAD_FILE);
+    }
+
+    public static File getTinyParaFile() {
+        return new File(getTinyAsrDir(), TINYASR_PARA_FILE);
     }
 
     public static File getModelFile() {
@@ -53,98 +102,329 @@ public final class NexogramLocalVoiceModel {
         return new File(dir, MODEL_FILE_NAME);
     }
 
-    public static boolean isModelReady() {
+    public static boolean isTinyAsrReady() {
+        File asr = getTinyAsrFile();
+        File vad = getTinyVadFile();
+        return asr.exists() && asr.length() >= MIN_ASR_BYTES
+                && vad.exists() && vad.length() >= MIN_VAD_BYTES;
+    }
+
+    public static boolean isWhisperReady() {
         File f = getModelFile();
         return f.exists() && f.length() >= MIN_VALID_BYTES;
     }
 
+    public static boolean isModelReady() {
+        return isTinyAsrReady() || isWhisperReady();
+    }
+
     public static String getModelStatusSummary() {
-        File f = getModelFile();
-        if (f.exists() && f.length() >= MIN_VALID_BYTES) {
-            long mb = Math.max(1L, f.length() / (1024L * 1024L));
-            return "Скачана (" + mb + " МБ, офлайн)";
+        if (isTinyAsrReady()) {
+            long bytes = getTinyAsrFile().length() + getTinyVadFile().length();
+            if (getTinyParaFile().exists()) bytes += getTinyParaFile().length();
+            long mb = Math.max(1L, bytes / (1024L * 1024L));
+            return "TinyASR RU/EN/UK скачана (" + mb + " МБ, лайв)";
         }
-        return "Не скачана (~32 МБ, нажмите для загрузки)";
+        if (isWhisperReady()) {
+            long mb = Math.max(1L, getModelFile().length() / (1024L * 1024L));
+            return "Whisper (" + mb + " МБ) · нажмите для TinyASR RU";
+        }
+        return "Не скачана (TinyASR RU/EN/UK ~34 МБ, лайв)";
     }
 
     public static boolean deleteModel() {
-        File f = getModelFile();
-        return !f.exists() || f.delete();
+        try {
+            if (tinyAsrLibLoaded) {
+                nativeTinyAsrFree();
+            }
+        } catch (Throwable ignored) {}
+        boolean ok = true;
+        File[] files = new File[]{getTinyAsrFile(), getTinyVadFile(), getTinyParaFile(), getModelFile()};
+        for (File f : files) {
+            if (f.exists() && !f.delete()) {
+                ok = false;
+            }
+        }
+        return ok;
     }
 
     public static void downloadModelAsync(DownloadCallback cb) {
         new Thread(() -> {
-            File target = getModelFile();
-            File tmp = new File(target.getParentFile(), MODEL_FILE_NAME + ".tmp");
-            HttpURLConnection conn = null;
             try {
-                URL url = new URL(MODEL_URL);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(60000);
-                conn.setRequestProperty("User-Agent", "Nexogram-Android");
-                int code = conn.getResponseCode();
-                if (code < 200 || code >= 300) {
-                    if (cb != null) cb.onComplete(false, "HTTP " + code);
-                    return;
-                }
-                long total = conn.getContentLengthLong();
-                long downloaded = 0L;
-                int lastPct = -1;
-                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
-                    byte[] buf = new byte[32768];
-                    int r;
-                    while ((r = in.read(buf)) != -1) {
-                        out.write(buf, 0, r);
-                        downloaded += r;
-                        if (cb != null && total > 0) {
-                            int pct = (int) Math.min(100L, (downloaded * 100L) / total);
-                            if (pct != lastPct) {
-                                lastPct = pct;
-                                cb.onProgress(pct, downloaded, total);
-                            }
-                        }
-                    }
-                    out.flush();
-                }
-                if (tmp.length() < MIN_VALID_BYTES) {
-                    //noinspection ResultOfMethodCallIgnored
-                    tmp.delete();
-                    if (cb != null) cb.onComplete(false, "Файл модели повреждён");
-                    return;
-                }
-                if (target.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    target.delete();
-                }
-                if (!tmp.renameTo(target)) {
-                    if (cb != null) cb.onComplete(false, "Ошибка сохранения файла");
-                    return;
+                // Approximate total download bytes (compressed gz): 33.4 + 1.94 + 0.71 MB
+                long totalEst = 36_052_622L;
+                downloadGzipped(TINYASR_ASR_URL, getTinyAsrFile(), MIN_ASR_BYTES, 0L, 33_400_935L, totalEst, cb);
+                downloadGzipped(TINYASR_VAD_URL, getTinyVadFile(), MIN_VAD_BYTES, 33_400_935L, 1_936_861L, totalEst, cb);
+                try {
+                    downloadGzipped(TINYASR_PARA_URL, getTinyParaFile(), MIN_PARA_BYTES, 35_337_796L, 714_826L, totalEst, cb);
+                } catch (Throwable paraErr) {
+                    FileLog.e(paraErr);
                 }
                 if (cb != null) cb.onComplete(true, null);
             } catch (Throwable t) {
                 FileLog.e(t);
-                //noinspection ResultOfMethodCallIgnored
-                if (tmp.exists()) tmp.delete();
                 if (cb != null) cb.onComplete(false, t.getMessage());
-            } finally {
-                if (conn != null) conn.disconnect();
             }
-        }, "NexogramModelDownload").start();
+        }, "NexogramTinyAsrDownload").start();
+    }
+
+    private static void downloadGzipped(
+            String urlStr,
+            File target,
+            long minValidBytes,
+            long baseDone,
+            long estPartBytes,
+            long totalEst,
+            DownloadCallback cb
+    ) throws Exception {
+        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("User-Agent", "Nexogram-Android");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("HTTP " + code + " для " + target.getName());
+            }
+            long contentLen = conn.getContentLengthLong();
+            long partTotal = contentLen > 0 ? contentLen : estPartBytes;
+            final long[] compressedRead = new long[]{0L};
+            final int[] lastPct = new int[]{-1};
+
+            InputStream rawIn = conn.getInputStream();
+            InputStream countingIn = new InputStream() {
+                @Override
+                public int read() throws java.io.IOException {
+                    int b = rawIn.read();
+                    if (b >= 0) {
+                        compressedRead[0]++;
+                    }
+                    return b;
+                }
+
+                @Override
+                public int read(byte[] b, int off, int len) throws java.io.IOException {
+                    int r = rawIn.read(b, off, len);
+                    if (r > 0) {
+                        compressedRead[0] += r;
+                        if (cb != null && totalEst > 0) {
+                            long overall = Math.min(totalEst, baseDone + Math.min(partTotal, compressedRead[0]));
+                            int pct = (int) Math.min(99L, (overall * 100L) / totalEst);
+                            if (pct != lastPct[0]) {
+                                lastPct[0] = pct;
+                                cb.onProgress(pct, overall, totalEst);
+                            }
+                        }
+                    }
+                    return r;
+                }
+
+                @Override
+                public void close() throws java.io.IOException {
+                    rawIn.close();
+                }
+            };
+
+            try (GZIPInputStream gz = new GZIPInputStream(countingIn, 32768);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[32768];
+                int r;
+                while ((r = gz.read(buf)) != -1) {
+                    out.write(buf, 0, r);
+                }
+                out.flush();
+            }
+            if (tmp.length() < minValidBytes) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                throw new IllegalStateException("Файл " + target.getName() + " повреждён");
+            }
+            if (target.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+            }
+            if (!tmp.renameTo(target)) {
+                throw new IllegalStateException("Не удалось сохранить " + target.getName());
+            }
+        } catch (Throwable t) {
+            if (tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+            throw t;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     public static String transcribeAudioFile(File mediaFile) throws Exception {
-        if (!isModelReady()) {
+        if (isTinyAsrReady()) {
+            try {
+                ensureTinyAsrLoaded();
+                float[] pcm16k = decodeToMono16kFloat(mediaFile);
+                if (pcm16k.length == 0) {
+                    return "";
+                }
+                String paraPath = getTinyParaFile().exists() ? getTinyParaFile().getAbsolutePath() : "";
+                String json = nativeTinyAsrTranscribeFile(
+                        getTinyAsrFile().getAbsolutePath(),
+                        getTinyVadFile().getAbsolutePath(),
+                        paraPath,
+                        pcm16k,
+                        "ru,en,uk"
+                );
+                return extractJoinedTextFromWordsJson(json);
+            } catch (Throwable t) {
+                FileLog.e(t);
+                if (!isWhisperReady()) throw t;
+            }
+        }
+        if (!isWhisperReady()) {
             throw new IllegalStateException("LOCAL_MODEL_NOT_READY");
         }
-        ensureLibLoaded();
+        ensureWhisperLoaded();
         float[] pcm16k = decodeToMono16kFloat(mediaFile);
         if (pcm16k.length == 0) {
             return "";
         }
         String text = nativeTranscribePcm(getModelFile().getAbsolutePath(), pcm16k, "auto");
         return text == null ? "" : text.trim();
+    }
+
+    public static final class LiveSession {
+        private long handle;
+        private int pushedSamples;
+        private final StringBuilder committed = new StringBuilder();
+        private String lastPartial = "";
+
+        public synchronized boolean start() {
+            if (!isTinyAsrReady()) return false;
+            try {
+                ensureTinyAsrLoaded();
+                String paraPath = getTinyParaFile().exists() ? getTinyParaFile().getAbsolutePath() : "";
+                handle = nativeTinyAsrSessionStart(
+                        getTinyAsrFile().getAbsolutePath(),
+                        getTinyVadFile().getAbsolutePath(),
+                        paraPath,
+                        "ru,en,uk",
+                        "ru"
+                );
+                pushedSamples = 0;
+                committed.setLength(0);
+                lastPartial = "";
+                return handle != 0L;
+            } catch (Throwable t) {
+                FileLog.e(t);
+                handle = 0L;
+                return false;
+            }
+        }
+
+        public synchronized String pushAudioFileDelta(File audioFile) {
+            if (handle == 0L || audioFile == null || !audioFile.exists()) return getCurrentText();
+            try {
+                float[] full = decodeToMono16kFloat(audioFile);
+                if (full.length <= pushedSamples + 800) {
+                    return getCurrentText();
+                }
+                int deltaLen = full.length - pushedSamples;
+                float[] delta = new float[deltaLen];
+                System.arraycopy(full, pushedSamples, delta, 0, deltaLen);
+                pushedSamples = full.length;
+                String eventsJson = nativeTinyAsrSessionPush(handle, delta);
+                applyEvents(eventsJson);
+            } catch (Throwable ignored) {}
+            return getCurrentText();
+        }
+
+        public synchronized String finish() {
+            if (handle == 0L) return getCurrentText();
+            try {
+                String eventsJson = nativeTinyAsrSessionFinish(handle);
+                applyEvents(eventsJson);
+            } catch (Throwable ignored) {}
+            return getCurrentText();
+        }
+
+        public synchronized void release() {
+            if (handle != 0L) {
+                try {
+                    nativeTinyAsrSessionFree(handle);
+                } catch (Throwable ignored) {}
+                handle = 0L;
+            }
+        }
+
+        public synchronized String getCurrentText() {
+            String c = committed.toString().trim();
+            String p = lastPartial != null ? lastPartial.trim() : "";
+            if (c.isEmpty()) return p;
+            if (p.isEmpty()) return c;
+            return c + " " + p;
+        }
+
+        private void applyEvents(String eventsJson) {
+            if (TextUtils.isEmpty(eventsJson)) return;
+            try {
+                JSONArray arr = new JSONArray(eventsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject ev = arr.optJSONObject(i);
+                    if (ev == null) continue;
+                    String type = ev.optString("type", "");
+                    if ("commit".equals(type)) {
+                        String chunk = joinWordsArray(ev.optJSONArray("words"));
+                        if (!chunk.isEmpty()) {
+                            if (committed.length() > 0 && !chunk.startsWith("\n")) committed.append(' ');
+                            committed.append(chunk);
+                        }
+                        lastPartial = "";
+                    } else if ("replace".equals(type)) {
+                        committed.setLength(0);
+                        String chunk = joinWordsArray(ev.optJSONArray("words"));
+                        if (!chunk.isEmpty()) committed.append(chunk);
+                        lastPartial = "";
+                    } else if ("partial".equals(type)) {
+                        String open = joinWordsArray(ev.optJSONArray("open"));
+                        String tail = joinWordsArray(ev.optJSONArray("tail"));
+                        if (!open.isEmpty() && !tail.isEmpty()) {
+                            lastPartial = open + " " + tail;
+                        } else {
+                            lastPartial = !open.isEmpty() ? open : tail;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static String extractJoinedTextFromWordsJson(String json) {
+        if (TextUtils.isEmpty(json)) return "";
+        try {
+            JSONArray arr = new JSONArray(json);
+            return joinWordsArray(arr);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String joinWordsArray(JSONArray words) {
+        if (words == null || words.length() == 0) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < words.length(); i++) {
+            JSONObject w = words.optJSONObject(i);
+            if (w == null) continue;
+            String txt = w.optString("text", "");
+            if (txt.isEmpty()) continue;
+            boolean join = w.optBoolean("join", false);
+            if (sb.length() > 0 && !join && !txt.startsWith("\n")) {
+                sb.append(' ');
+            }
+            sb.append(txt);
+        }
+        return sb.toString().trim();
     }
 
     private static float[] decodeToMono16kFloat(File file) throws Exception {
@@ -258,5 +538,12 @@ public final class NexogramLocalVoiceModel {
         return resampled;
     }
 
+    private static native String nativeTinyAsrInit(String asrPath, String vadPath, String paraPath);
+    private static native void nativeTinyAsrFree();
+    private static native String nativeTinyAsrTranscribeFile(String asrPath, String vadPath, String paraPath, float[] pcm16k, String langs);
+    private static native long nativeTinyAsrSessionStart(String asrPath, String vadPath, String paraPath, String langs, String startLang);
+    private static native String nativeTinyAsrSessionPush(long handle, float[] pcm16k);
+    private static native String nativeTinyAsrSessionFinish(long handle);
+    private static native void nativeTinyAsrSessionFree(long handle);
     private static native String nativeTranscribePcm(String modelPath, float[] pcm16k, String lang);
 }
