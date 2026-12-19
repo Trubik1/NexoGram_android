@@ -7,9 +7,13 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Локальная SQLite БД для сохранения удалённых сообщений и истории правок (AyuGram Spy).
@@ -17,6 +21,7 @@ import java.util.List;
 public final class NexogramArchiveDb extends SQLiteOpenHelper {
 
     private static volatile NexogramArchiveDb instance;
+    private final Set<String> deletedKeys = Collections.synchronizedSet(new HashSet<>());
 
     public static NexogramArchiveDb getInstance() {
         if (instance == null) {
@@ -31,6 +36,29 @@ public final class NexogramArchiveDb extends SQLiteOpenHelper {
 
     private NexogramArchiveDb(Context context) {
         super(context, "nexogram_archive.db", null, 1);
+        loadDeletedKeys();
+    }
+
+    private void loadDeletedKeys() {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT dialog_id, msg_id FROM deleted_messages", null)) {
+            while (c.moveToNext()) {
+                deletedKeys.add(c.getLong(0) + ":" + c.getInt(1));
+            }
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
+    }
+
+    public boolean isMessageDeleted(long dialogId, int msgId) {
+        return deletedKeys.contains(dialogId + ":" + msgId);
+    }
+
+    public void clearDeletedMark(long dialogId, int msgId) {
+        deletedKeys.remove(dialogId + ":" + msgId);
+        try {
+            getWritableDatabase().delete("deleted_messages", "dialog_id = ? AND msg_id = ?", new String[]{String.valueOf(dialogId), String.valueOf(msgId)});
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -76,6 +104,7 @@ public final class NexogramArchiveDb extends SQLiteOpenHelper {
             cv.put("msg_date", msgDate);
             cv.put("observed_at", System.currentTimeMillis() / 1000L);
             getWritableDatabase().insertWithOnConflict("deleted_messages", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            deletedKeys.add(dialogId + ":" + msgId);
         } catch (Throwable ignored) {
         }
     }
@@ -184,7 +213,7 @@ public final class NexogramArchiveDb extends SQLiteOpenHelper {
     public List<ArchiveEntry> getRecentAllEntries(int limit) {
         List<ArchiveEntry> out = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT 'deleted' AS kind, dialog_id, text, '' AS new_text, deleted_at AS ts FROM deleted_messages " +
+                "SELECT 'deleted' AS kind, dialog_id, text, '' AS new_text, observed_at AS ts FROM deleted_messages " +
                         "UNION ALL " +
                         "SELECT 'edited' AS kind, dialog_id, old_text AS text, new_text, edited_at AS ts FROM edited_messages " +
                         "ORDER BY ts DESC LIMIT ?",
@@ -200,17 +229,20 @@ public final class NexogramArchiveDb extends SQLiteOpenHelper {
                 String timeStr = fmt.format(new java.util.Date(ts));
                 out.add(new ArchiveEntry(kind, dialogId, timeStr, text != null ? text : "", newText != null ? newText : ""));
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            FileLog.e(t);
         }
         return out;
     }
 
     public void clearAll() {
+        deletedKeys.clear();
         try {
             SQLiteDatabase db = getWritableDatabase();
             db.delete("deleted_messages", null, null);
             db.delete("edited_messages", null, null);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            FileLog.e(t);
         }
     }
 }
