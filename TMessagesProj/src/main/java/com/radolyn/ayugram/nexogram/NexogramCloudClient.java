@@ -27,7 +27,8 @@ public class NexogramCloudClient {
     private static final MediaType JSON_MT = MediaType.get("application/json; charset=utf-8");
 
     private static volatile NexogramCloudClient instance;
-    private static volatile boolean initialSyncStarted = false;
+    private static volatile boolean syncInProgress = false;
+    private static volatile boolean syncCompleted = false;
 
     private final SharedPreferences prefs;
     private final OkHttpClient http;
@@ -53,8 +54,11 @@ public class NexogramCloudClient {
     }
 
     public String getServerUrl() {
-        String u = prefs.getString("server_url", "https://nexogram.onrender.com");
-        return u != null ? u.trim().replaceAll("/+$", "") : "https://nexogram.onrender.com";
+        String u = prefs.getString("server_url", "");
+        if (TextUtils.isEmpty(u)) {
+            u = NexogramConfig.getCloudUrl();
+        }
+        return !TextUtils.isEmpty(u) ? u.trim().replaceAll("/+$", "") : "https://nexogram.onrender.com";
     }
 
     public void setServerUrl(String url) {
@@ -62,7 +66,11 @@ public class NexogramCloudClient {
     }
 
     public String getAuthToken() {
-        return prefs.getString("auth_token", "");
+        String t = prefs.getString("auth_token", "");
+        if (TextUtils.isEmpty(t)) {
+            t = NexogramConfig.getCloudToken();
+        }
+        return t != null ? t.trim() : "";
     }
 
     public void setAuthToken(String token) {
@@ -233,21 +241,28 @@ public class NexogramCloudClient {
     }
 
     public void pullSyncOnceAsync(int currentAccount) {
-        if (initialSyncStarted || !isConfigured()) return;
-        initialSyncStarted = true;
+        if (syncCompleted || syncInProgress || !isConfigured()) return;
+        syncInProgress = true;
         new Thread(() -> {
+            boolean allOk = true;
             try {
                 long since = prefs.getLong("last_sync_seq", 0L);
-                long userId = UserConfig.getInstance(currentAccount).getClientUserId();
                 boolean hasMore = true;
-                while (hasMore) {
+                int pages = 0;
+                while (hasMore && pages < 100) {
+                    pages++;
                     Request req = authed("/api/v1/sync?since=" + since + "&limit=500").get().build();
                     try (Response r = http.newCall(req).execute()) {
-                        if (!r.isSuccessful() || r.body() == null) break;
+                        if (!r.isSuccessful() || r.body() == null) {
+                            allOk = false;
+                            break;
+                        }
                         JSONObject root = new JSONObject(r.body().string());
                         JSONArray events = root.optJSONArray("events");
+                        int count = 0;
                         if (events != null) {
-                            for (int i = 0; i < events.length(); i++) {
+                            count = events.length();
+                            for (int i = 0; i < count; i++) {
                                 JSONObject ev = events.getJSONObject(i);
                                 String kind = ev.optString("kind", "deleted");
                                 long chatId = ev.optLong("chat_id", 0L);
@@ -256,7 +271,6 @@ public class NexogramCloudClient {
                                 String text = ev.optString("text", "");
                                 String newText = ev.optString("new_text", "");
                                 int msgDate = parseIsoUnix(ev.optString("message_date", ""));
-                                int obsDate = parseIsoUnix(ev.optString("observed_at", ""));
                                 if ("edited".equals(kind)) {
                                     NexogramArchiveDb.getInstance().saveEdit(chatId, msgId, text, newText);
                                 } else {
@@ -264,15 +278,21 @@ public class NexogramCloudClient {
                                 }
                             }
                         }
-                        since = root.optLong("next_seq", since);
-                        hasMore = root.optBoolean("has_more", false);
+                        long nextSince = root.optLong("next_seq", since);
+                        hasMore = root.optBoolean("has_more", false) && count > 0 && nextSince > since;
+                        since = nextSince;
                     }
                 }
                 prefs.edit().putLong("last_sync_seq", since).apply();
+                if (allOk) {
+                    syncCompleted = true;
+                }
             } catch (Exception e) {
                 FileLog.e(e);
+            } finally {
+                syncInProgress = false;
             }
-        }).start();
+        }, "NexogramSyncPull").start();
     }
 
     public JSONObject analyzeChatAi(String systemPrompt, JSONArray messages) {
@@ -280,7 +300,7 @@ public class NexogramCloudClient {
         if (!isConfigured()) {
             try {
                 out.put("ok", false);
-                out.put("error", "РЈРєР°Р¶РёС‚Рµ Server URL Рё Sync Token РІ РќР°СЃС‚СЂРѕР№РєР°С… Nexogram");
+                out.put("error", "Укажите Server URL и Sync Token в Настройках Nexogram");
             } catch (Exception ignored) {}
             return out;
         }
@@ -288,7 +308,7 @@ public class NexogramCloudClient {
         if (TextUtils.isEmpty(key)) {
             try {
                 out.put("ok", false);
-                out.put("error", "РЈРєР°Р¶РёС‚Рµ API-РєР»СЋС‡ РР РІ РќР°СЃС‚СЂРѕР№РєР°С… Nexogram");
+                out.put("error", "Укажите API-ключ ИИ в Настройках Nexogram");
             } catch (Exception ignored) {}
             return out;
         }
@@ -307,10 +327,10 @@ public class NexogramCloudClient {
             try (Response r = http.newCall(req).execute()) {
                 if (r.body() == null) {
                     out.put("ok", false);
-                    out.put("error", "РџСѓСЃС‚РѕР№ РѕС‚РІРµС‚ РѕС‚ СЃРµСЂРІРµСЂР° (" + r.code() + ")");
+                    out.put("error", "Пустой ответ от сервера (" + r.code() + ")");
                     return out;
                 }
-                return new JSONObject(r.body().string());
+                String raw = r.body().string(); try { return new JSONObject(raw); } catch (Exception parseEx) { out.put("ok", false); out.put("error", "Ошибка сервера (" + r.code() + ")"); return out; }
             }
         } catch (Exception e) {
             try {
