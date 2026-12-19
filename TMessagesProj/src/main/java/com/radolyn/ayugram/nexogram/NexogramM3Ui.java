@@ -104,6 +104,7 @@ public final class NexogramM3Ui {
     public static final class WavyProgressView extends View {
         private final Paint activePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path wavePath = new Path();
 
         private float progress = 0f;
@@ -118,18 +119,22 @@ public final class NexogramM3Ui {
             activePaint.setStyle(Paint.Style.STROKE);
             activePaint.setStrokeCap(Paint.Cap.ROUND);
             activePaint.setStrokeJoin(Paint.Join.ROUND);
-            activePaint.setStrokeWidth(AndroidUtilities.dp(4));
+            activePaint.setStrokeWidth(AndroidUtilities.dp(4.2f));
             activePaint.setColor(activeColor);
 
             trackPaint.setStyle(Paint.Style.STROKE);
             trackPaint.setStrokeCap(Paint.Cap.ROUND);
-            trackPaint.setStrokeWidth(AndroidUtilities.dp(4));
+            trackPaint.setStrokeWidth(AndroidUtilities.dp(4.2f));
             trackPaint.setColor(trackColor);
+
+            dotPaint.setStyle(Paint.Style.FILL);
+            dotPaint.setColor(activeColor);
         }
 
         public void setColors(int activeColor, int trackColor) {
             activePaint.setColor(activeColor);
             trackPaint.setColor(trackColor);
+            dotPaint.setColor(activeColor);
             invalidate();
         }
 
@@ -169,60 +174,81 @@ public final class NexogramM3Ui {
             lastFrameMs = now;
 
             if (active) {
-                amplitudeFactor = Math.min(1f, amplitudeFactor + dt * 5f);
-                phase += dt * 4.5f;
+                amplitudeFactor = Math.min(1f, amplitudeFactor + dt * 5.5f);
+                phase += dt * 4.2f;
             } else {
-                amplitudeFactor = Math.max(0f, amplitudeFactor - dt * 5f);
+                amplitudeFactor = Math.max(0f, amplitudeFactor - dt * 5.5f);
             }
 
-            float pad = AndroidUtilities.dp(4);
+            float pad = AndroidUtilities.dp(5f);
             float cy = h * 0.5f;
-            float totalW = w - pad * 2f;
-            if (totalW <= 4f) return;
+            float endAll = w - pad;
+            float totalW = endAll - pad;
+            if (totalW <= 8f) return;
 
-            float startX = pad;
-            float endX;
+            float gap = AndroidUtilities.dp(8f);
+            float dotR = AndroidUtilities.dp(2.1f);
+            float amp = AndroidUtilities.dp(3.0f) * amplitudeFactor;
+            float waveLen = AndroidUtilities.dp(26f);
+
             if (indeterminate) {
-                float cycle = (now % 1600L) / 1600f;
-                float head = (float) Math.sin(cycle * Math.PI);
-                startX = pad + totalW * Math.max(0f, cycle - 0.38f);
-                endX = pad + totalW * Math.min(1f, cycle + 0.12f + 0.25f * head);
-            } else {
-                endX = pad + totalW * progress;
-            }
+                // Clean non-overlapping M3 Expressive segments: track | gap | wave | gap | track
+                float cycle = (now % 1500L) / 1500f;
+                float segLen = totalW * (0.28f + 0.14f * (float) Math.sin(cycle * Math.PI));
+                float segStart = pad + (totalW + segLen) * cycle - segLen;
+                float segEnd = segStart + segLen;
+                float aStart = Math.max(pad, segStart);
+                float aEnd = Math.min(endAll, segEnd);
 
-            // Draw inactive track
-            float gap = AndroidUtilities.dp(6);
-            if (indeterminate) {
-                canvas.drawLine(pad, cy, pad + totalW, cy, trackPaint);
-            } else if (endX + gap < pad + totalW) {
-                canvas.drawLine(Math.max(pad, endX + gap), cy, pad + totalW, cy, trackPaint);
-            }
-
-            // Draw active wavy segment
-            if (endX > startX + 2f) {
-                float amp = AndroidUtilities.dp(3.4f) * amplitudeFactor;
-                float waveLen = AndroidUtilities.dp(22);
-                wavePath.reset();
-                float step = AndroidUtilities.dp(2);
-                boolean first = true;
-                for (float x = startX; x <= endX; x += step) {
-                    float y = cy + (float) Math.sin(((x - pad) / waveLen) * Math.PI * 2.0 - phase) * amp;
-                    if (first) {
-                        wavePath.moveTo(x, y);
-                        first = false;
-                    } else {
-                        wavePath.lineTo(x, y);
-                    }
+                if (aStart - gap > pad) {
+                    canvas.drawLine(pad, cy, aStart - gap, cy, trackPaint);
                 }
-                float lastY = cy + (float) Math.sin(((endX - pad) / waveLen) * Math.PI * 2.0 - phase) * amp;
-                wavePath.lineTo(endX, lastY);
-                canvas.drawPath(wavePath, activePaint);
+                if (aEnd > aStart + 2f) {
+                    drawWaveSegment(canvas, aStart, aEnd, pad, cy, waveLen, amp);
+                }
+                if (aEnd + gap < endAll) {
+                    canvas.drawLine(aEnd + gap, cy, endAll, cy, trackPaint);
+                }
+                if (aEnd + gap < endAll - dotR) {
+                    canvas.drawCircle(endAll, cy, dotR, dotPaint);
+                }
+            } else {
+                // Exact M3 Expressive determinate bar: wavy [0..endX] | clean gap | flat gray track [endX+gap..end] | stop dot
+                float endX = pad + totalW * progress;
+                if (progress > 0.005f && endX > pad + 1f) {
+                    drawWaveSegment(canvas, pad, Math.min(endAll, endX), pad, cy, waveLen, amp);
+                }
+                float trackStart = progress <= 0.005f ? pad : (endX + gap);
+                if (trackStart < endAll - 1f) {
+                    canvas.drawLine(trackStart, cy, endAll, cy, trackPaint);
+                    // Crisp stop indicator dot at right end (matches M3 Expressive spec)
+                    canvas.drawCircle(endAll, cy, dotR, dotPaint);
+                } else if (progress < 0.995f) {
+                    canvas.drawCircle(endAll, cy, dotR, dotPaint);
+                }
             }
 
             if (active || amplitudeFactor > 0.01f) {
                 postInvalidateOnAnimation();
             }
+        }
+
+        private void drawWaveSegment(Canvas canvas, float startX, float endX, float originX, float cy, float waveLen, float amp) {
+            wavePath.reset();
+            float step = AndroidUtilities.dp(1.5f);
+            boolean first = true;
+            for (float x = startX; x <= endX; x += step) {
+                float y = cy + (float) Math.sin(((x - originX) / waveLen) * Math.PI * 2.0 - phase) * amp;
+                if (first) {
+                    wavePath.moveTo(x, y);
+                    first = false;
+                } else {
+                    wavePath.lineTo(x, y);
+                }
+            }
+            float lastY = cy + (float) Math.sin(((endX - originX) / waveLen) * Math.PI * 2.0 - phase) * amp;
+            wavePath.lineTo(endX, lastY);
+            canvas.drawPath(wavePath, activePaint);
         }
     }
 
