@@ -42,6 +42,88 @@ import java.util.regex.Pattern;
 
 public class NexogramChatAiHelper {
 
+    public interface ProgressListener {
+        void onProgressChanged(boolean active, boolean completed, String title, float progress, String statusText);
+    }
+
+    private static volatile boolean analysisRunning = false;
+    private static volatile boolean analysisCompleted = false;
+    private static volatile float analysisProgress = 0f;
+    private static volatile String analysisTitle = "";
+    private static volatile String analysisStatusText = "";
+    private static volatile String lastCompletedTitle = "";
+    private static volatile String lastCompletedReport = "";
+    private static volatile int lastCompletedMsgCount = 0;
+    private static volatile int lastCompletedMyCount = 0;
+    private static volatile int lastCompletedOtherCount = 0;
+    private static volatile int[] lastCompletedHours = new int[24];
+    private static final java.util.concurrent.CopyOnWriteArrayList<ProgressListener> progressListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static void addProgressListener(ProgressListener l) {
+        if (l != null && !progressListeners.contains(l)) {
+            progressListeners.add(l);
+            l.onProgressChanged(analysisRunning, analysisCompleted, analysisTitle, analysisProgress, analysisStatusText);
+        }
+    }
+
+    public static void removeProgressListener(ProgressListener l) {
+        progressListeners.remove(l);
+    }
+
+    public static boolean hasCompletedReport() {
+        return analysisCompleted && !TextUtils.isEmpty(lastCompletedReport);
+    }
+
+    public static void openLastCompletedReport(Context ctx) {
+        if (ctx == null || !hasCompletedReport()) return;
+        analysisCompleted = false;
+        notifyProgress(false, false, "", 0f, "");
+
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.setBackgroundColor(Color.parseColor("#0E1621"));
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int p16 = AndroidUtilities.dp(16);
+        root.setPadding(p16, p16, p16, p16);
+        scroll.addView(root);
+
+        root.addView(makeLabel(ctx, "ИИ-аналитика: " + lastCompletedTitle, 18, true, "#FFFFFF"));
+        root.addView(makeLabel(ctx, "Готово · Проанализировано " + lastCompletedMsgCount + " сообщ. (Вы: " + lastCompletedMyCount + ", Собеседник: " + lastCompletedOtherCount + ")", 12, false, "#8BA0BC"));
+        LinearLayout container = new LinearLayout(ctx);
+        container.setOrientation(LinearLayout.VERTICAL);
+        root.addView(container);
+        renderAiCards(ctx, container, lastCompletedReport);
+        showAnalysisDialog(ctx, scroll, root, new String[]{lastCompletedReport});
+    }
+
+    private static String formatEta(long startMs, int done, int total) {
+        if (done < 50 || total <= done) return "";
+        long elapsedMs = Math.max(200L, System.currentTimeMillis() - startMs);
+        double rate = done / (elapsedMs / 1000.0);
+        if (rate <= 0.1) return "";
+        int remainSec = (int) Math.ceil((total - done) / rate);
+        if (remainSec < 2) return "~2 сек";
+        if (remainSec < 60) return "~" + remainSec + " сек";
+        int min = remainSec / 60;
+        int sec = remainSec % 60;
+        return "~" + min + " мин " + sec + " сек";
+    }
+
+    private static void notifyProgress(boolean active, boolean completed, String title, float progress, String status) {
+        analysisRunning = active;
+        analysisCompleted = completed;
+        analysisTitle = title != null ? title : "";
+        analysisProgress = Math.max(0f, Math.min(1f, progress));
+        analysisStatusText = status != null ? status : "";
+        AndroidUtilities.runOnUIThread(() -> {
+            for (ProgressListener l : progressListeners) {
+                try {
+                    l.onProgressChanged(analysisRunning, analysisCompleted, analysisTitle, analysisProgress, analysisStatusText);
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
     public static void openChatAnalysis(
             BaseFragment fragment,
             int currentAccount,
@@ -76,34 +158,54 @@ public class NexogramChatAiHelper {
         statusTv.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(12));
         root.addView(statusTv);
 
-        final int[] limitHolder = new int[]{500};
+        final int[] limitHolder = new int[]{1000};
+        final boolean[] wifiOnlyHolder = new boolean[]{true};
         LinearLayout depthRow = new LinearLayout(ctx);
         depthRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int cnt : new int[]{100, 500, 1000}) {
+        final int[] depths = new int[]{100, 1000, 5000, -1};
+        final String[] depthLabels = new String[]{"100", "1000", "5000", "Весь чат"};
+
+        final android.widget.CheckBox wifiCheck = new android.widget.CheckBox(ctx);
+        wifiCheck.setText("Только по Wi-Fi (для загрузки истории)");
+        wifiCheck.setTextColor(Color.parseColor("#CBD5E1"));
+        wifiCheck.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        wifiCheck.setChecked(true);
+        wifiCheck.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#0A95FF")));
+        wifiCheck.setOnCheckedChangeListener((cb, checked) -> wifiOnlyHolder[0] = checked);
+
+        for (int idx = 0; idx < depths.length; idx++) {
+            final int cnt = depths[idx];
             Button b = new Button(ctx);
-            b.setText(String.valueOf(cnt));
+            b.setText(depthLabels[idx]);
             b.setTextColor(Color.WHITE);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
             b.setAllCaps(false);
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(AndroidUtilities.dp(10));
-            bg.setColor(cnt == 500 ? Color.parseColor("#0A95FF") : Color.parseColor("#1C2736"));
+            bg.setCornerRadius(AndroidUtilities.dp(12));
+            bg.setColor(cnt == 1000 ? Color.parseColor("#0A95FF") : Color.parseColor("#1C2736"));
             b.setBackground(bg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(38), 1f);
-            lp.setMargins(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
+            lp.setMargins(AndroidUtilities.dp(3), 0, AndroidUtilities.dp(3), 0);
             b.setLayoutParams(lp);
             b.setOnClickListener(v -> {
                 limitHolder[0] = cnt;
                 for (int i = 0; i < depthRow.getChildCount(); i++) {
                     View child = depthRow.getChildAt(i);
                     GradientDrawable d = new GradientDrawable();
-                    d.setCornerRadius(AndroidUtilities.dp(10));
+                    d.setCornerRadius(AndroidUtilities.dp(12));
                     d.setColor(child == v ? Color.parseColor("#0A95FF") : Color.parseColor("#1C2736"));
                     child.setBackground(d);
                 }
+                wifiCheck.setVisibility(cnt < 0 || cnt >= 5000 ? View.VISIBLE : View.GONE);
             });
             depthRow.addView(b);
         }
         root.addView(depthRow);
+        wifiCheck.setVisibility(View.GONE);
+        LinearLayout.LayoutParams wfLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wfLp.setMargins(0, AndroidUtilities.dp(8), 0, 0);
+        root.addView(wifiCheck, wfLp);
 
         Button runBtn = new Button(ctx);
         runBtn.setText("Запустить ИИ-анализ");
@@ -133,27 +235,184 @@ public class NexogramChatAiHelper {
         final JSONArray conversation = new JSONArray();
         final String[] sysPromptHolder = new String[]{""};
         final String[] fullReportHolder = new String[]{""};
+        final boolean[] cancelledHolder = new boolean[]{false};
+        final boolean[] runningHolder = new boolean[]{false};
+        final AlertDialog[] dialogHolder = new AlertDialog[1];
+        final Runnable[] footerUpdater = new Runnable[1];
 
         runBtn.setOnClickListener(v -> {
             if (TextUtils.isEmpty(cloud.getAuthToken()) || TextUtils.isEmpty(cloud.getAiApiKey())) {
                 Toast.makeText(ctx, "Укажите Sync Token и AI API-ключ в Настройках Nexogram", Toast.LENGTH_LONG).show();
                 return;
             }
-            resultsContainer.removeAllViews();
-            aiWave.setVisibility(View.VISIBLE);
-            aiWave.setActive(true);
-            statusTv.setText("Сбор статистики по загруженным сообщениям...");
-            runBtn.setEnabled(false);
-
-            List<MessageObject> msgs = new ArrayList<>();
-            if (loadedMessages != null) {
-                for (MessageObject mo : loadedMessages) {
-                    if (mo == null || mo.messageOwner == null || TextUtils.isEmpty(mo.messageOwner.message)) continue;
-                    msgs.add(mo);
-                    if (msgs.size() >= limitHolder[0]) break;
+            final int targetLimit = limitHolder[0] < 0 ? 15000 : limitHolder[0];
+            if ((limitHolder[0] < 0 || limitHolder[0] >= 5000) && wifiOnlyHolder[0]) {
+                boolean isWifi = org.telegram.messenger.ApplicationLoader.isConnectedToWiFi();
+                if (!isWifi) {
+                    Toast.makeText(ctx, "Включено «Только по Wi-Fi» — подключитесь к Wi-Fi или снимите галочку", Toast.LENGTH_LONG).show();
+                    return;
                 }
             }
-            Collections.reverse(msgs);
+
+            cancelledHolder[0] = false;
+            runningHolder[0] = true;
+            fullReportHolder[0] = "";
+            resultsContainer.removeAllViews();
+            aiWave.setVisibility(View.VISIBLE);
+            aiWave.setIndeterminate(true);
+            aiWave.setActive(true);
+            runBtn.setEnabled(false);
+            if (footerUpdater[0] != null) footerUpdater[0].run();
+
+            final List<MessageObject> initialMsgs = new ArrayList<>();
+            int minLoadedId = 0;
+            if (loadedMessages != null) {
+                for (MessageObject mo : loadedMessages) {
+                    if (mo == null || mo.messageOwner == null) continue;
+                    if (mo.getId() > 0 && (minLoadedId == 0 || mo.getId() < minLoadedId)) {
+                        minLoadedId = mo.getId();
+                    }
+                    if (!TextUtils.isEmpty(mo.messageOwner.message)) {
+                        initialMsgs.add(mo);
+                        if (initialMsgs.size() >= targetLimit) break;
+                    }
+                }
+            }
+
+            final String pTitle = peerTitle != null ? peerTitle : "Чат";
+            final Runnable processReady = () -> {
+                if (cancelledHolder[0]) return;
+                List<MessageObject> msgs = new ArrayList<>(initialMsgs);
+                if (msgs.size() > targetLimit) {
+                    msgs = new ArrayList<>(msgs.subList(0, targetLimit));
+                }
+                Collections.reverse(msgs);
+                runAnalysisBody(ctx, cloud, peerTitle, statusTv, runBtn, aiWave, resultsContainer, conversation, sysPromptHolder, fullReportHolder, cancelledHolder, runningHolder, dialogHolder, footerUpdater, msgs);
+            };
+
+            if (targetLimit <= 100 || initialMsgs.size() >= targetLimit || minLoadedId <= 1) {
+                statusTv.setText("Сбор статистики и отправка в ИИ...");
+                notifyProgress(true, false, pTitle, 0.90f, "Формирую отчёт ИИ...");
+                processReady.run();
+                return;
+            }
+
+            final long startMs = System.currentTimeMillis();
+            final int[] knownTotal = new int[]{targetLimit};
+            statusTv.setText("Загрузка истории чата (" + initialMsgs.size() + " сообщ.)...");
+            notifyProgress(true, false, pTitle, 0.03f, "Загружено " + initialMsgs.size());
+
+            final int[] offsetId = new int[]{minLoadedId};
+            final org.telegram.tgnet.ConnectionsManager cm = org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount);
+            final org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(currentAccount);
+            final org.telegram.tgnet.TLRPC.InputPeer inputPeer = mc.getInputPeer(dialogId);
+            if (inputPeer == null) {
+                notifyProgress(true, false, pTitle, 0.90f, "Формирую отчёт ИИ...");
+                processReady.run();
+                return;
+            }
+
+            final Runnable[] fetchStep = new Runnable[1];
+            fetchStep[0] = () -> {
+                if (cancelledHolder[0]) {
+                    return;
+                }
+                if (wifiOnlyHolder[0] && !org.telegram.messenger.ApplicationLoader.isConnectedToWiFi()) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (cancelledHolder[0]) return;
+                        notifyProgress(true, false, pTitle, 0.92f, "Отправка в ИИ...");
+                        statusTv.setText("Wi-Fi потерян, анализирую " + initialMsgs.size() + " загруженных сообщ.");
+                        processReady.run();
+                    });
+                    return;
+                }
+                org.telegram.tgnet.TLRPC.TL_messages_getHistory req = new org.telegram.tgnet.TLRPC.TL_messages_getHistory();
+                req.peer = inputPeer;
+                req.offset_id = offsetId[0];
+                req.limit = 100;
+                cm.sendRequest(req, (response, error) -> {
+                    if (cancelledHolder[0]) {
+                        return;
+                    }
+                    if (error != null || !(response instanceof org.telegram.tgnet.TLRPC.messages_Messages)) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (cancelledHolder[0]) return;
+                            notifyProgress(true, false, pTitle, 0.96f, "Отправка в ИИ...");
+                            processReady.run();
+                        });
+                        return;
+                    }
+                    org.telegram.tgnet.TLRPC.messages_Messages res = (org.telegram.tgnet.TLRPC.messages_Messages) response;
+                    if (res instanceof org.telegram.tgnet.TLRPC.TL_messages_messagesSlice && res.count > 0) {
+                        knownTotal[0] = Math.min(targetLimit, Math.max(initialMsgs.size(), res.count));
+                    }
+                    if (res.messages.isEmpty()) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (cancelledHolder[0]) return;
+                            notifyProgress(true, false, pTitle, 0.96f, "Отправка в ИИ...");
+                            processReady.run();
+                        });
+                        return;
+                    }
+                    int nextMin = offsetId[0];
+                    for (org.telegram.tgnet.TLRPC.Message m : res.messages) {
+                        if (m.id > 0 && m.id < nextMin) nextMin = m.id;
+                        if (!TextUtils.isEmpty(m.message)) {
+                            initialMsgs.add(new MessageObject(currentAccount, m, false, false));
+                        }
+                    }
+                    int effTotal = Math.max(initialMsgs.size(), knownTotal[0]);
+                    boolean reachedEnd = nextMin >= offsetId[0] || res.messages.size() < 20 || initialMsgs.size() >= targetLimit;
+                    offsetId[0] = nextMin;
+                    float prog = Math.min(0.95f, initialMsgs.size() / (float) Math.max(1, effTotal));
+                    int pct = Math.round(prog * 100f);
+                    String eta = formatEta(startMs, initialMsgs.size(), effTotal);
+                    String stLine = initialMsgs.size() + " / " + effTotal + " сообщ." + (eta.isEmpty() ? "" : " · " + eta);
+                    notifyProgress(true, false, pTitle, prog, stLine);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (cancelledHolder[0]) return;
+                        statusTv.setText("Загрузка: " + pct + "% (" + stLine + ")");
+                        if (reachedEnd) {
+                            notifyProgress(true, false, pTitle, 0.96f, "Формирую отчёт ИИ...");
+                            processReady.run();
+                        } else {
+                            AndroidUtilities.runOnUIThread(fetchStep[0], 180);
+                        }
+                    });
+                });
+            };
+            fetchStep[0].run();
+        });
+
+        showAnalysisDialog(ctx, scroll, root, fullReportHolder, cancelledHolder, runningHolder, dialogHolder, footerUpdater, () -> {
+            cancelledHolder[0] = true;
+            runningHolder[0] = false;
+            runBtn.setEnabled(true);
+            aiWave.setActive(false);
+            aiWave.setVisibility(View.GONE);
+            statusTv.setText("Анализ остановлен");
+            notifyProgress(false, false, "", 0f, "");
+            if (footerUpdater[0] != null) footerUpdater[0].run();
+        });
+    }
+
+    private static void runAnalysisBody(
+            Context ctx,
+            NexogramCloudClient cloud,
+            String peerTitle,
+            TextView statusTv,
+            Button runBtn,
+            NexogramM3Ui.WavyProgressView aiWave,
+            LinearLayout resultsContainer,
+            JSONArray conversation,
+            String[] sysPromptHolder,
+            String[] fullReportHolder,
+            boolean[] cancelledHolder,
+            boolean[] runningHolder,
+            AlertDialog[] dialogHolder,
+            Runnable[] footerUpdater,
+            List<MessageObject> msgs
+    ) {
 
             int myCount = 0;
             int otherCount = 0;
@@ -251,9 +510,12 @@ public class NexogramChatAiHelper {
                 resultsContainer.addView(phraseCard);
             }
 
-            // Card 3: Hours chart
+            // Card 3: Interactive Hours chart
             LinearLayout hourCard = makeCard(ctx, "#162130", "#26384F");
             hourCard.addView(makeLabel(ctx, "Активность по часам (00:00 — 23:00)", 14, true, "#FFFFFF"));
+            final TextView hourDetailTv = makeLabel(ctx, "Нажмите на столбец, чтобы увидеть детали часа", 12, false, "#8BA0BC");
+            final int[] selectedHour = new int[]{-1};
+            final int totalHourMsgs = Math.max(1, msgs.size());
             View hourView = new View(ctx) {
                 @Override
                 protected void onDraw(Canvas canvas) {
@@ -267,16 +529,40 @@ public class NexogramChatAiHelper {
                     for (int i = 0; i < 24; i++) {
                         float ratio = hours[i] / (float) maxH;
                         float bh = Math.max(4f, ratio * (h - 8));
-                        p.setColor(hours[i] == maxH ? Color.parseColor("#0A95FF") : Color.parseColor("#255685"));
+                        if (i == selectedHour[0]) {
+                            p.setColor(Color.parseColor("#38BDF8"));
+                        } else if (hours[i] == maxH) {
+                            p.setColor(Color.parseColor("#0A95FF"));
+                        } else {
+                            p.setColor(Color.parseColor("#255685"));
+                        }
                         canvas.drawRoundRect(new RectF(i * step + 2, h - bh, i * step + 2 + bw, h), 4, 4, p);
                     }
+                }
+
+                @Override
+                public boolean onTouchEvent(android.view.MotionEvent event) {
+                    if (event.getAction() == android.view.MotionEvent.ACTION_DOWN || event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                        float w = Math.max(1f, getWidth());
+                        int idx = Math.max(0, Math.min(23, (int) (event.getX() / (w / 24f))));
+                        if (selectedHour[0] != idx) {
+                            selectedHour[0] = idx;
+                            int cnt = hours[idx];
+                            int pct = Math.round(cnt * 100f / totalHourMsgs);
+                            hourDetailTv.setText(String.format(Locale.getDefault(), "%02d:00–%02d:59 · %d сообщ. (%d%%)", idx, idx, cnt, pct));
+                            invalidate();
+                        }
+                        return true;
+                    }
+                    return super.onTouchEvent(event);
                 }
             };
             LinearLayout.LayoutParams hvLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(74));
-            hvLp.setMargins(0, AndroidUtilities.dp(8), 0, 0);
+            hvLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(6));
             hourView.setLayoutParams(hvLp);
             hourCard.addView(hourView);
+            hourCard.addView(hourDetailTv);
             resultsContainer.addView(hourCard);
 
             statusTv.setText("Графики построены. ИИ формирует портрет...");
@@ -295,15 +581,23 @@ public class NexogramChatAiHelper {
                 conversation.put(userMsg);
             } catch (Exception ignored) {}
 
+            final int finalMyCount = myCount;
+            final int finalOtherCount = otherCount;
             new Thread(() -> {
                 JSONObject resp = cloud.analyzeChatAi(sysPromptHolder[0], conversation);
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (cancelledHolder[0]) {
+                        return;
+                    }
+                    runningHolder[0] = false;
                     runBtn.setEnabled(true);
                     aiWave.setActive(false);
                     aiWave.setVisibility(View.GONE);
                     if (!resp.optBoolean("ok", false)) {
                         String err = resp.optString("error", "Ошибка ИИ");
                         statusTv.setText("Ошибка: " + err);
+                        notifyProgress(false, false, peerTitle != null ? peerTitle : "Чат", 0f, "");
+                        if (footerUpdater[0] != null) footerUpdater[0].run();
                         return;
                     }
                     String reply = resp.optString("reply", "");
@@ -314,8 +608,20 @@ public class NexogramChatAiHelper {
                         conversation.put(aMsg);
                     } catch (Exception ignored) {}
 
+                    lastCompletedTitle = peerTitle != null ? peerTitle : "Чат";
+                    lastCompletedReport = reply;
+                    lastCompletedMsgCount = msgs.size();
+                    lastCompletedMyCount = finalMyCount;
+                    lastCompletedOtherCount = finalOtherCount;
+                    lastCompletedHours = hours.clone();
+                    notifyProgress(false, true, lastCompletedTitle, 1f, "Готово · нажмите, чтобы открыть");
+
                     statusTv.setText("Готово · Проанализировано " + msgs.size() + " сообщений");
                     fullReportHolder[0] = reply;
+                    if (footerUpdater[0] != null) footerUpdater[0].run();
+                    if (dialogHolder[0] == null || !dialogHolder[0].isShowing()) {
+                        Toast.makeText(ctx, "ИИ-анализ готов — нажмите на баннер в списке чатов", Toast.LENGTH_LONG).show();
+                    }
 
                     renderAiCards(ctx, resultsContainer, reply);
 
@@ -362,21 +668,111 @@ public class NexogramChatAiHelper {
                     });
                 });
             }).start();
-        });
+    }
 
-        new AlertDialog.Builder(ctx)
+    private static void showAnalysisDialog(Context ctx, ScrollView scroll, LinearLayout root, String[] fullReportHolder) {
+        showAnalysisDialog(ctx, scroll, root, fullReportHolder, null, null, null, null, null);
+    }
+
+    private static void showAnalysisDialog(
+            Context ctx,
+            ScrollView scroll,
+            LinearLayout root,
+            String[] fullReportHolder,
+            boolean[] cancelledHolder,
+            boolean[] runningHolder,
+            AlertDialog[] dialogHolder,
+            Runnable[] footerUpdater,
+            Runnable onStopAction
+    ) {
+        LinearLayout footerRow = new LinearLayout(ctx);
+        footerRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(4));
+        footerRow.setLayoutParams(fLp);
+
+        Button leftBtn = new Button(ctx);
+        leftBtn.setTextColor(Color.WHITE);
+        leftBtn.setAllCaps(false);
+        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
+        cpLp.setMargins(0, 0, AndroidUtilities.dp(6), 0);
+        footerRow.addView(leftBtn, cpLp);
+
+        Button rightBtn = new Button(ctx);
+        rightBtn.setTextColor(Color.WHITE);
+        rightBtn.setAllCaps(false);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
+        clLp.setMargins(AndroidUtilities.dp(6), 0, 0, 0);
+        footerRow.addView(rightBtn, clLp);
+        root.addView(footerRow);
+
+        AlertDialog dialog = new AlertDialog.Builder(ctx)
                 .setView(scroll)
-                .setPositiveButton("Закрыть", null)
-                .setNeutralButton("Копировать", (d, w) -> {
-                    if (!TextUtils.isEmpty(fullReportHolder[0])) {
-                        ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-                        if (cm != null) {
-                            cm.setPrimaryClip(ClipData.newPlainText("Nexogram AI", fullReportHolder[0]));
-                            Toast.makeText(ctx, "Скопировано", Toast.LENGTH_SHORT).show();
-                        }
+                .create();
+        if (dialogHolder != null) {
+            dialogHolder[0] = dialog;
+        }
+        if (dialog.getWindow() != null) {
+            GradientDrawable winBg = new GradientDrawable();
+            winBg.setColor(Color.parseColor("#0E1621"));
+            winBg.setCornerRadius(AndroidUtilities.dp(24));
+            dialog.getWindow().setBackgroundDrawable(winBg);
+        }
+
+        final Runnable updateFooter = () -> {
+            boolean isRunning = runningHolder != null && runningHolder[0];
+            boolean hasReport = fullReportHolder != null && !TextUtils.isEmpty(fullReportHolder[0]);
+            if (isRunning) {
+                leftBtn.setVisibility(View.VISIBLE);
+                leftBtn.setText("Стоп");
+                NexogramM3Ui.attachButtonMorph(leftBtn, Color.parseColor("#2B1A20"), 0, 0, 20, 10);
+                leftBtn.setOnClickListener(v -> {
+                    if (onStopAction != null) onStopAction.run();
+                });
+
+                rightBtn.setVisibility(View.VISIBLE);
+                rightBtn.setText("Свернуть");
+                NexogramM3Ui.attachButtonMorph(rightBtn, Color.parseColor("#0A95FF"), 0, 0, 20, 10);
+                rightBtn.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    Toast.makeText(ctx, "Анализ продолжается в фоне · прогресс в списке чатов", Toast.LENGTH_SHORT).show();
+                });
+            } else if (hasReport) {
+                leftBtn.setVisibility(View.VISIBLE);
+                leftBtn.setText("Копировать");
+                NexogramM3Ui.attachButtonMorph(leftBtn, Color.parseColor("#1C2736"), 0, 0, 20, 10);
+                leftBtn.setOnClickListener(v -> {
+                    ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("Nexogram AI", fullReportHolder[0]));
+                        Toast.makeText(ctx, "Скопировано", Toast.LENGTH_SHORT).show();
                     }
-                })
-                .show();
+                });
+
+                rightBtn.setVisibility(View.VISIBLE);
+                rightBtn.setText("Готово");
+                NexogramM3Ui.attachButtonMorph(rightBtn, Color.parseColor("#2563EB"), 0, 0, 20, 10);
+                rightBtn.setOnClickListener(v -> dialog.dismiss());
+            } else {
+                leftBtn.setVisibility(View.GONE);
+                rightBtn.setVisibility(View.VISIBLE);
+                rightBtn.setText("Закрыть");
+                NexogramM3Ui.attachButtonMorph(rightBtn, Color.parseColor("#1C2736"), 0, 0, 20, 10);
+                rightBtn.setOnClickListener(v -> dialog.dismiss());
+            }
+        };
+        if (footerUpdater != null) {
+            footerUpdater[0] = updateFooter;
+        }
+        updateFooter.run();
+
+        dialog.setOnCancelListener(d -> {
+            if (runningHolder != null && runningHolder[0]) {
+                Toast.makeText(ctx, "Анализ продолжается в фоне · прогресс в списке чатов", Toast.LENGTH_SHORT).show();
+            }
+        });
+        dialog.show();
     }
 
     private static void renderAiCards(Context ctx, LinearLayout container, String raw) {
@@ -389,17 +785,17 @@ public class NexogramChatAiHelper {
             String dTxt = raw.substring(dIdx + 10).trim();
 
             LinearLayout c1 = makeCard(ctx, "#112238", "#0A95FF");
-            c1.addView(makeLabel(ctx, "🧠 Твой тип личности", 14, true, "#60B8FF"));
+            c1.addView(makeLabel(ctx, "Твой тип личности", 14, true, "#60B8FF"));
             c1.addView(makeLabel(ctx, pTxt, 13, false, "#E2E8F0"));
             container.addView(c1);
 
             LinearLayout c2 = makeCard(ctx, "#0F2924", "#10B981");
-            c2.addView(makeLabel(ctx, "👤 Профиль собеседника", 14, true, "#34D399"));
+            c2.addView(makeLabel(ctx, "Профиль собеседника", 14, true, "#34D399"));
             c2.addView(makeLabel(ctx, sTxt, 13, false, "#E2E8F0"));
             container.addView(c2);
 
             LinearLayout c3 = makeCard(ctx, "#2B2212", "#F59E0B");
-            c3.addView(makeLabel(ctx, "⚡ Динамика и темы", 14, true, "#FBBF24"));
+            c3.addView(makeLabel(ctx, "Динамика и темы", 14, true, "#FBBF24"));
             c3.addView(makeLabel(ctx, dTxt, 13, false, "#E2E8F0"));
             container.addView(c3);
         } else {
@@ -453,7 +849,7 @@ public class NexogramChatAiHelper {
 
         new Thread(() -> {
             try {
-                JSONArray arr = new JSONArray();
+                StringBuilder sb = new StringBuilder();
                 if (loadedMessages != null) {
                     int lim = Math.min(80, loadedMessages.size());
                     for (int i = lim - 1; i >= 0; i--) {
@@ -461,20 +857,23 @@ public class NexogramChatAiHelper {
                         if (mo == null || mo.messageText == null) continue;
                         String txt = mo.messageText.toString().trim();
                         if (txt.isEmpty()) continue;
-                        JSONObject o = new JSONObject();
-                        o.put("sender", mo.isOutOwner() ? "Я" : "Собеседник");
-                        o.put("text", txt.length() > 300 ? txt.substring(0, 300) : txt);
-                        arr.put(o);
+                        String sender = mo.isOutOwner() ? "Я" : "Собеседник";
+                        sb.append(sender).append(": ").append(txt.length() > 300 ? txt.substring(0, 300) : txt).append("\n");
                     }
                 }
-                if (arr.length() == 0) {
+                if (sb.length() == 0) {
                     AndroidUtilities.runOnUIThread(() -> dlg.setMessage("Нет текстовых сообщений для сводки."));
                     return;
                 }
+                JSONArray reqMsgs = new JSONArray();
+                JSONObject uMsg = new JSONObject();
+                uMsg.put("role", "user");
+                uMsg.put("content", "Переписка:\n" + sb.toString());
+                reqMsgs.put(uMsg);
                 String sys = "Ты помощник в мессенджере. Кратко перескажи суть переписки на русском языке в виде 4–5 чётких пунктов (без воды, только факты, договорённости и вопросы).";
-                JSONObject res = cloud.analyzeChatAi(sys, arr);
+                JSONObject res = cloud.analyzeChatAi(sys, reqMsgs);
                 String out = res.optBoolean("ok", false)
-                        ? res.optString("text", "Пустой ответ от ИИ")
+                        ? res.optString("reply", "Пустой ответ от ИИ")
                         : ("Ошибка ИИ: " + res.optString("error", "неизвестно"));
                 AndroidUtilities.runOnUIThread(() -> {
                     try {
