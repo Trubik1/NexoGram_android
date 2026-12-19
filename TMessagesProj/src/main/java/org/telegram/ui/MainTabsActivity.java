@@ -1005,17 +1005,38 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public GlassTabView[] tabs;
 
     public void selectTab(int position, boolean animated) {
+        final boolean useDroplet = !MainTabsUiHelper.isMaterial3NavigationBar();
+        GlassTabView selectedView = null;
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
-            tab.setSelected(indexToPosition(a) == position, animated);
+            final boolean isSel = indexToPosition(a) == position;
+            tab.setSkipDrawSelector(useDroplet);
+            tab.setSelected(isSel, animated);
+            if (isSel) {
+                selectedView = tab;
+            }
+        }
+        if (useDroplet && tabsView != null && selectedView != null) {
+            tabsView.setDropletTarget(selectedView, animated);
         }
     }
 
     public void setGestureSelectedOverride(float animatedPosition, boolean allow) {
+        final boolean useDroplet = !MainTabsUiHelper.isMaterial3NavigationBar();
+        GlassTabView leftTab = null;
+        GlassTabView rightTab = null;
+        int leftPos = (int) Math.floor(animatedPosition);
+        int rightPos = (int) Math.ceil(animatedPosition);
         for (int index = 0; index < tabs.length; index++) {
             final int position = indexToPosition(index);
             final float visibility = Math.max(0, 1f - Math.abs(position - animatedPosition));
+            tabs[index].setSkipDrawSelector(useDroplet);
             tabs[index].setGestureSelectedOverride(visibility, allow);
+            if (position == leftPos) leftTab = tabs[index];
+            if (position == rightPos) rightTab = tabs[index];
+        }
+        if (useDroplet && tabsView != null && allow && leftTab != null && rightTab != null) {
+            tabsView.setDropletGesture(leftTab, rightTab, animatedPosition - leftPos);
         }
         tabsView.invalidate();
     }
