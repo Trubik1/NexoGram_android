@@ -9471,19 +9471,47 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (welcomeMessages) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_WELCOME_MESSAGES, topicId);
             } else {
-                if (channelId == 0) {
-                    for (int a = 0; a < messages.size(); a++) {
-                        Integer id = messages.get(a);
+                boolean saveDeleted = com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages();
+                com.radolyn.ayugram.nexogram.NexogramArchiveDb archiveDb = com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance();
+                ArrayList<Integer> permIds = new ArrayList<>();
+                for (int a = 0; a < messages.size(); a++) {
+                    Integer id = messages.get(a);
+                    if (saveDeleted && !archiveDb.isMessageDeleted(dialogId, id)) {
                         MessageObject obj = dialogMessagesByIds.get(id);
                         if (obj != null) {
-                            obj.deleted = true;
+                            archiveDb.saveDeleted(
+                                    obj.getDialogId(),
+                                    obj.getId(),
+                                    obj.getSenderId(),
+                                    obj.messageText != null ? obj.messageText.toString() : "",
+                                    "",
+                                    obj.messageOwner != null ? obj.messageOwner.date : 0
+                            );
+                        } else {
+                            archiveDb.saveDeleted(dialogId, id, 0L, "", "", 0);
                         }
+                    } else {
+                        permIds.add(id);
                     }
-                } else {
-                    markDialogMessageAsDeleted(dialogId, messages);
                 }
-                getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, forAll, 0, topicId);
-                getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, messages, null);
+                if (!saveDeleted) {
+                    permIds = messages;
+                }
+                if (!permIds.isEmpty()) {
+                    if (channelId == 0) {
+                        for (int a = 0; a < permIds.size(); a++) {
+                            Integer id = permIds.get(a);
+                            MessageObject obj = dialogMessagesByIds.get(id);
+                            if (obj != null) {
+                                obj.deleted = true;
+                            }
+                        }
+                    } else {
+                        markDialogMessageAsDeleted(dialogId, permIds);
+                    }
+                    getMessagesStorage().markMessagesAsDeleted(dialogId, permIds, true, forAll, 0, topicId);
+                    getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, permIds, null);
+                }
             }
             getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, messages, channelId, scheduled, false, movedToScheduled, movedToScheduledMessageId);
         } else {
@@ -17842,12 +17870,29 @@ public class MessagesController extends BaseController implements NotificationCe
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             AndroidUtilities.runOnUIThread(() -> {
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, ids, channelId, false);
+                ArrayList<Integer> permDeleteIds = new ArrayList<>();
+                boolean saveDeleted = com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages();
+                com.radolyn.ayugram.nexogram.NexogramArchiveDb archiveDb = com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance();
                 if (channelId == 0) {
                     for (int b = 0, size2 = ids.size(); b < size2; b++) {
                         Integer id = ids.get(b);
                         MessageObject obj = dialogMessagesByIds.get(id);
                         if (obj != null) {
-                            obj.deleted = true;
+                            if (saveDeleted && !archiveDb.isMessageDeleted(obj.getDialogId(), obj.getId())) {
+                                archiveDb.saveDeleted(
+                                        obj.getDialogId(),
+                                        obj.getId(),
+                                        obj.getSenderId(),
+                                        obj.messageText != null ? obj.messageText.toString() : "",
+                                        "",
+                                        obj.messageOwner != null ? obj.messageOwner.date : 0
+                                );
+                            } else {
+                                obj.deleted = true;
+                                permDeleteIds.add(id);
+                            }
+                        } else {
+                            permDeleteIds.add(id);
                         }
                     }
                 } else {
@@ -17857,25 +17902,34 @@ public class MessagesController extends BaseController implements NotificationCe
                             MessageObject obj = objs.get(i);
                             for (int b = 0, size2 = ids.size(); b < size2; b++) {
                                 if (obj.getId() == ids.get(b)) {
-                                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveDeleted(
-                                            obj.getDialogId(),
-                                            obj.getId(),
-                                            obj.getSenderId(),
-                                            obj.messageText != null ? obj.messageText.toString() : "",
-                                            "",
-                                            obj.messageOwner != null ? obj.messageOwner.date : 0
-                                    );
-                                    obj.deleted = true;
+                                    if (saveDeleted && !archiveDb.isMessageDeleted(obj.getDialogId(), obj.getId())) {
+                                        archiveDb.saveDeleted(
+                                                obj.getDialogId(),
+                                                obj.getId(),
+                                                obj.getSenderId(),
+                                                obj.messageText != null ? obj.messageText.toString() : "",
+                                                "",
+                                                obj.messageOwner != null ? obj.messageOwner.date : 0
+                                        );
+                                    } else {
+                                        obj.deleted = true;
+                                        permDeleteIds.add(ids.get(b));
+                                    }
                                     break;
                                 }
                             }
                         }
                     }
                 }
+                if (!saveDeleted) {
+                    permDeleteIds = ids;
+                }
             });
             getMessagesStorage().deletePushMessages(dialogId, ids);
-            ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(dialogId, ids, false, true, 0, 0);
-            getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, ids, dialogIds);
+            if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages()) {
+                ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(dialogId, ids, false, true, 0, 0);
+                getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, ids, dialogIds);
+            }
         });
     }
 
