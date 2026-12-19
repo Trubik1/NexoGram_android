@@ -403,7 +403,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (viewPager.getCurrentPosition() != position) {
                 selectTab(position, true);
                 viewPager.setPosition(position);
-                onViewPagerScrollEnd();
+                tabsView.post(() -> {
+                    blur3_invalidateBlur();
+                    final BaseFragment currentFragment = getCurrentVisibleFragment();
+                    if (currentFragment instanceof TabFragmentDelegate) {
+                        ((TabFragmentDelegate) currentFragment).updateMainTabsVisibility();
+                    }
+                });
             }
 
             if (dialogsActivity == null || dialogsActivity.hasRightFragment()) {
@@ -473,6 +479,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabsView.addTabToIgnoreClick(tabs[INDEX_CHATS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
+        tabsView.addTabToIgnoreClick(tabs[INDEX_SETTINGS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_FEED]);
@@ -500,7 +507,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
                 selectTab(position, true);
                 viewPager.setPosition(position);
-                onViewPagerScrollEnd();
+                tabsView.post(() -> {
+                    blur3_invalidateBlur();
+                    final BaseFragment currentFragment = getCurrentVisibleFragment();
+                    if (currentFragment instanceof TabFragmentDelegate) {
+                        ((TabFragmentDelegate) currentFragment).updateMainTabsVisibility();
+                    }
+                });
             });
         }
 
