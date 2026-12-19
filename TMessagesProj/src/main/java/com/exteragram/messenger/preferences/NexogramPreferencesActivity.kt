@@ -49,9 +49,9 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         AUTO_TRANSCRIBE,
         SHOW_GIFT_CAPTIONS,
         BLACK_HOLE_DELETE,
+        DELETE_SHATTER_COUNT,
         BUBBLE_INPUT,
         SQUIRCLE_BUBBLES,
-        ROUNDED_CHAT_LIST,
         MUSIC_ISLAND,
         LOCAL_PREMIUM,
         YANDEX_MUSIC_TOKEN,
@@ -108,10 +108,12 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
 
         items.add(UItem.asHeader("Интерфейс и эффекты"))
         items.add(UItem.asCheck(ItemId.SHOW_GIFT_CAPTIONS.id, "Подписи под подарками").setChecked(NexogramConfig.isShowGiftCaptions()))
-        items.add(UItem.asCheck(ItemId.BLACK_HOLE_DELETE.id, "Анимация удаления «Чёрная дыра»").setChecked(NexogramConfig.isBlackHoleDeleteEnabled()))
+        items.add(UItem.asButton(ItemId.BLACK_HOLE_DELETE.id, "Анимация удаления сообщений", getDeleteAnimationLabel(NexogramConfig.getDeleteAnimationStyle())))
+        if (NexogramConfig.getDeleteAnimationStyle() == NexogramConfig.DELETE_ANIM_SHATTER) {
+            items.add(UItem.asButton(ItemId.DELETE_SHATTER_COUNT.id, "Количество осколков", "${NexogramConfig.getDeleteShatterCount()} шт."))
+        }
         items.add(UItem.asCheck(ItemId.BUBBLE_INPUT.id, "Поле ввода пузырём").setChecked(NexogramConfig.isBubbleInputEnabled()))
         items.add(UItem.asCheck(ItemId.SQUIRCLE_BUBBLES.id, "Squircle-пузыри сообщений").setChecked(NexogramConfig.isSquircleBubblesEnabled()))
-        items.add(UItem.asCheck(ItemId.ROUNDED_CHAT_LIST.id, "Скруглённый список чатов").setChecked(NexogramConfig.isRoundedChatListEnabled()))
         items.add(UItem.asCheck(ItemId.MUSIC_ISLAND.id, "Музыкальный островок сверху").setChecked(NexogramConfig.isMusicIslandEnabled()))
         items.add(UItem.asCheck(ItemId.LOCAL_PREMIUM.id, "Локальный Telegram Premium (staticGram)").setChecked(NexogramConfig.isLocalPremiumEnabled()))
         val hasYmToken = NexogramConfig.getYandexMusicToken().isNotEmpty()
@@ -191,6 +193,10 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.ALWAYS_ONLINE -> {
                 val next = !NexogramConfig.isAlwaysOnlineActiveNow()
+                if (next && NexogramConfig.isGhostModeEnabled()) {
+                    Toast.makeText(parentActivity, "Сначала выключите режим призрака", Toast.LENGTH_SHORT).show()
+                    return
+                }
                 NexogramConfig.setAlwaysOnline24x7(next)
                 listView.adapter?.update(true)
             }
@@ -208,17 +214,49 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.FAKE_NOTIFY -> showFakeNotifyDialog()
             ItemId.AI_PROVIDER -> {
-                val providers = arrayOf("gemini", "openai", "groq")
+                val providers = arrayOf("gemini", "openai", "groq", "openrouter", "deepseek")
                 AlertDialog.Builder(parentActivity)
                     .setTitle("Провайдер ИИ")
                     .setItems(providers) { _, which ->
-                        NexogramConfig.setAiProvider(providers[which])
+                        val chosen = providers[which]
+                        NexogramConfig.setAiProvider(chosen)
+                        context?.let { NexogramCloudClient.getInstance(it).setAiProvider(chosen) }
                         listView.adapter?.update(true)
                     }
                     .show()
             }
             ItemId.AI_KEY -> showInputDialog("API-ключ ИИ", NexogramConfig.getAiApiKey(), true) { v ->
-                NexogramConfig.setAiApiKey(v)
+                val trimmed = v.trim()
+                NexogramConfig.setAiApiKey(trimmed)
+                val ctx = context
+                if (ctx != null) {
+                    val cloud = NexogramCloudClient.getInstance(ctx)
+                    cloud.setAiApiKey(trimmed)
+                    cloud.setAiProvider(NexogramConfig.getAiProvider())
+                    if (trimmed.isNotEmpty()) {
+                        Toast.makeText(ctx, "Проверяю API-ключ...", Toast.LENGTH_SHORT).show()
+                        Thread {
+                            try {
+                                val msgs = org.json.JSONArray()
+                                val m = org.json.JSONObject()
+                                m.put("role", "user")
+                                m.put("content", "Ответь одним словом: ОК")
+                                msgs.put(m)
+                                val res = cloud.analyzeChatAi("Проверка ключа.", msgs)
+                                val ok = res.optBoolean("ok", false)
+                                val err = res.optString("error", "Неизвестная ошибка")
+                                AndroidUtilities.runOnUIThread {
+                                    val msg = if (ok) "API-ключ валиден и подключён!" else "Ключ невалиден: $err"
+                                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                                }
+                            } catch (t: Throwable) {
+                                AndroidUtilities.runOnUIThread {
+                                    Toast.makeText(ctx, "Ошибка проверки: ${t.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
                 listView.adapter?.update(true)
             }
             ItemId.LOCAL_VOICE_MODEL -> handleLocalVoiceModelClick()
@@ -231,8 +269,10 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 listView.adapter?.update(true)
             }
             ItemId.BLACK_HOLE_DELETE -> {
-                NexogramConfig.setBlackHoleDeleteEnabled(!NexogramConfig.isBlackHoleDeleteEnabled())
-                listView.adapter?.update(true)
+                showDeleteAnimationPicker()
+            }
+            ItemId.DELETE_SHATTER_COUNT -> {
+                showShatterCountDialog()
             }
             ItemId.BUBBLE_INPUT -> {
                 NexogramConfig.setBubbleInputEnabled(!NexogramConfig.isBubbleInputEnabled())
@@ -243,11 +283,6 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 NexogramConfig.setSquircleBubblesEnabled(next)
                 org.telegram.messenger.SharedConfig.bubbleRadius = if (next) 18 else 12
                 listView.adapter?.update(true)
-            }
-            ItemId.ROUNDED_CHAT_LIST -> {
-                NexogramConfig.setRoundedChatListEnabled(!NexogramConfig.isRoundedChatListEnabled())
-                listView.adapter?.update(true)
-                notificationCenter.postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
             }
             ItemId.MUSIC_ISLAND -> {
                 NexogramConfig.setMusicIslandEnabled(!NexogramConfig.isMusicIslandEnabled())
@@ -690,5 +725,77 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 }
             }
         })
+    }
+
+    private fun getDeleteAnimationLabel(style: Int): String = when (style) {
+        NexogramConfig.DELETE_ANIM_OFF -> "Отключено"
+        NexogramConfig.DELETE_ANIM_THANOS -> "1. Распад в пыль (Thanos)"
+        NexogramConfig.DELETE_ANIM_SHATTER -> "2. Кристальные осколки"
+        NexogramConfig.DELETE_ANIM_PEEL -> "3. Отклеивание стикера"
+        NexogramConfig.DELETE_ANIM_BLOCKS -> "4. Пиксельные блоки"
+        NexogramConfig.DELETE_ANIM_SAND -> "5. Гравитационный песок"
+        else -> "2. Кристальные осколки"
+    }
+
+    private fun showDeleteAnimationPicker() {
+        val ctx = context ?: return
+        val options = arrayOf(
+            "Отключено",
+            "1. Распад в пыль (Thanos)",
+            "2. Кристальные осколки (Shatter)",
+            "3. Отклеивание стикера (Sticker Peel)",
+            "4. Пиксельные блоки (Pixel Blocks)",
+            "5. Гравитационный песок (Gravity Sand)"
+        )
+        val dlg = AlertDialog.Builder(ctx)
+            .setTitle("Анимация удаления сообщений")
+            .setItems(options) { _, which ->
+                NexogramConfig.setDeleteAnimationStyle(which)
+                listView.adapter?.update(true)
+            }
+            .setNegativeButton("Закрыть", null)
+            .create()
+        dlg.show()
+    }
+
+    private fun showShatterCountDialog() {
+        val ctx = context ?: return
+        val pad = AndroidUtilities.dp(20f)
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, AndroidUtilities.dp(12f), pad, AndroidUtilities.dp(4f))
+        }
+        var current = NexogramConfig.getDeleteShatterCount()
+        val valueTv = android.widget.TextView(ctx).apply {
+            text = "Осколков: $current"
+            textSize = 15f
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            setPadding(0, 0, 0, AndroidUtilities.dp(10f))
+        }
+        val seekBar = android.widget.SeekBar(ctx).apply {
+            max = (120 - 12) / 2
+            progress = ((current - 12) / 2).coerceIn(0, max)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    current = 12 + p * 2
+                    valueTv.text = "Осколков: $current"
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        }
+        container.addView(valueTv)
+        container.addView(seekBar)
+
+        val dlg = AlertDialog.Builder(ctx)
+            .setTitle("Количество осколков")
+            .setView(container)
+            .setPositiveButton("Сохранить") { _, _ ->
+                NexogramConfig.setDeleteShatterCount(current)
+                listView.adapter?.update(true)
+            }
+            .setNegativeButton("Отмена", null)
+            .create()
+        dlg.show()
     }
 }
