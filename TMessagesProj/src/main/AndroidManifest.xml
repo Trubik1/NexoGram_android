@@ -464,6 +464,18 @@
             android:foregroundServiceType="dataSync"
         />
         <service
+            android:name="com.radolyn.ayugram.nexogram.NexogramOnlineService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+        />
+        <service
+            android:name="com.radolyn.ayugram.nexogram.NexogramAnalysisService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+        />
+        <service
             android:name="com.exteragram.messenger.export.ExportService"
             android:enabled="true"
             android:exported="false"
