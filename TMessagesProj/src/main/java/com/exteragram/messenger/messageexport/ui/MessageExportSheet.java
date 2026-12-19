@@ -111,6 +111,8 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
 
     private Bitmap blurredChatBitmap;
     private TextView blurToggleBtn;
+    private TextView timeToggleBtn;
+    private boolean hideTimeInScreenshot = false;
     private MessageExportListView listView;
     private int listWidth;
     private int cardHeight;
@@ -168,7 +170,7 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         subtitleView.setSingleLine();
         subtitleView.setGravity(Gravity.CENTER);
         titles.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
-        header.addView(titles, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 64, 0, 122, 0));
+        header.addView(titles, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 58, 0, 176, 0));
 
         dayNightDrawable = new RLottieDrawable(R.raw.sun_outline, dp(24), dp(24), false, null);
         dayNightDrawable.setAllowDecodeSingleFrame(true);
@@ -190,10 +192,26 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         blurToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         blurToggleBtn.setTypeface(AndroidUtilities.bold());
         blurToggleBtn.setGravity(Gravity.CENTER);
-        blurToggleBtn.setPadding(dp(11), dp(6), dp(11), dp(6));
+        blurToggleBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
         blurToggleBtn.setOnClickListener(v -> toggleBlurBackground(!appearance.isBlurredBackground()));
-        header.addView(blurToggleBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 58, 0));
+        header.addView(blurToggleBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 56, 0));
         updateBlurButtonStyle();
+
+        timeToggleBtn = new TextView(context);
+        timeToggleBtn.setText("Время");
+        timeToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        timeToggleBtn.setTypeface(AndroidUtilities.bold());
+        timeToggleBtn.setGravity(Gravity.CENTER);
+        timeToggleBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        timeToggleBtn.setOnClickListener(v -> {
+            hideTimeInScreenshot = !hideTimeInScreenshot;
+            updateTimeButtonStyle();
+            if (listView != null) {
+                listView.setHideTime(hideTimeInScreenshot);
+            }
+        });
+        header.addView(timeToggleBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 118, 0));
+        updateTimeButtonStyle();
 
         root.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 60, 0, 6, 0, 6));
 
@@ -301,9 +319,24 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
                 blurToggleBtn, on ? accent : idleBg, 0, 0, 16, 8);
     }
 
+    private void updateTimeButtonStyle() {
+        if (timeToggleBtn == null) return;
+        boolean hidden = hideTimeInScreenshot;
+        int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        int onAccent = getThemedColor(Theme.key_featuredStickers_buttonText);
+        int idleBg = Theme.multAlpha(getThemedColor(Theme.key_dialogTextBlack), 0.08f);
+        int idleText = getThemedColor(Theme.key_dialogTextBlack);
+        timeToggleBtn.setTextColor(hidden ? onAccent : idleText);
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(
+                timeToggleBtn, hidden ? accent : idleBg, 0, 0, 16, 8);
+    }
+
     private void toggleBlurBackground(boolean enable) {
         if (!enable) {
             appearance.setBlurredBackground(null);
+            if (appearance.getBackground() != null) {
+                appearance.getBackground().setOnUpdate(backgroundView::invalidate);
+            }
             updateBlurButtonStyle();
             backgroundView.invalidate();
             return;
@@ -352,6 +385,7 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         listView.setActionClickListener(this::showActionOptions);
         listView.setWatermarkClickListener(this::showWatermarkOptions);
         listView.setWatermark(watermark);
+        listView.setHideTime(hideTimeInScreenshot);
         SwipeToHideHelper.attach(listView, selectionHelper, new SwipeToHideHelper.Listener() {
             @Override
             public boolean canHide(ArrayList<MessageObject> messages) {
