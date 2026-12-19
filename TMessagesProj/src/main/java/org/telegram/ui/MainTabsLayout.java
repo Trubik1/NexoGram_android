@@ -506,21 +506,21 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         final float newCenter = (tLeft + tRight) * 0.5f;
         final boolean movingRight = newCenter >= curCenter;
         final float dist = Math.abs(newCenter - curCenter);
-        // Snappy uniform directional bounce across ALL tab pairs (including adjacent Contacts <-> Settings)
+        // Uniform crisp liquid bounce across ALL tab pairs (Contacts <-> Settings == Chats <-> Profile)
         dropletLeftSpring.getSpring()
-                .setStiffness(movingRight ? 270f : 560f)
-                .setDampingRatio(movingRight ? 0.64f : 0.54f);
+                .setStiffness(movingRight ? 460f : 760f)
+                .setDampingRatio(movingRight ? 0.68f : 0.58f);
         dropletRightSpring.getSpring()
-                .setStiffness(movingRight ? 560f : 270f)
-                .setDampingRatio(movingRight ? 0.54f : 0.64f);
+                .setStiffness(movingRight ? 760f : 460f)
+                .setDampingRatio(movingRight ? 0.58f : 0.68f);
 
-        final float kick = Math.max(dp(220), Math.min(dp(650), dist * 4.5f));
+        final float kick = Math.max(dp(420), Math.min(dp(820), dist * 5.2f));
         if (movingRight) {
             dropletRightSpring.setStartVelocity(kick);
-            dropletLeftSpring.setStartVelocity(kick * 0.2f);
+            dropletLeftSpring.setStartVelocity(kick * 0.25f);
         } else {
             dropletLeftSpring.setStartVelocity(-kick);
-            dropletRightSpring.setStartVelocity(-kick * 0.2f);
+            dropletRightSpring.setStartVelocity(-kick * 0.25f);
         }
 
         dropletLeftSpring.animateToFinalPosition(tLeft);
