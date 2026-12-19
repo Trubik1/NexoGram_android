@@ -193,11 +193,11 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.ALWAYS_ONLINE -> {
                 val next = !NexogramConfig.isAlwaysOnlineActiveNow()
-                if (next && NexogramConfig.isGhostModeEnabled()) {
-                    Toast.makeText(parentActivity, "Сначала выключите режим призрака", Toast.LENGTH_SHORT).show()
-                    return
-                }
+                val wasGhost = NexogramConfig.isGhostModeEnabled()
                 NexogramConfig.setAlwaysOnline24x7(next)
+                if (next && wasGhost) {
+                    Toast.makeText(parentActivity, "Режим призрака выключен для онлайна", Toast.LENGTH_SHORT).show()
+                }
                 listView.adapter?.update(true)
             }
             ItemId.TIMED_ONLINE -> showTimedOnlineDialog()
