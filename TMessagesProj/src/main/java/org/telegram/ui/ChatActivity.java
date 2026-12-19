@@ -655,6 +655,10 @@ public class ChatActivity extends BaseFragment implements
     private TextView chatWithAdminTextView;
     private FragmentContextView fragmentContextView;
     private FrameLayout fragmentContextViewWrapper;
+    private android.widget.LinearLayout nexogramAiChatStrip;
+    private android.widget.TextView nexogramAiChatStripText;
+    private com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView nexogramAiChatStripWave;
+    private com.radolyn.ayugram.nexogram.NexogramChatAiHelper.ProgressListener nexogramAiChatStripListener;
     private FragmentContextView fragmentLocationContextView;
     private FrameLayout fragmentLocationContextViewWrapper;
     private TextView emptyView;
@@ -3695,6 +3699,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        if (nexogramAiChatStripListener != null) {
+            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.removeProgressListener(nexogramAiChatStripListener);
+            nexogramAiChatStripListener = null;
+        }
         if (swipeActionsHelper != null) {
             swipeActionsHelper.detach();
         }
@@ -7974,6 +7982,69 @@ public class ChatActivity extends BaseFragment implements
             if (chatMode != 0) {
                 fragmentContextView.setSupportsCalls(false);
             }
+        }
+
+        if (topPanelLayout != null) {
+            nexogramAiChatStrip = new android.widget.LinearLayout(context);
+            nexogramAiChatStrip.setOrientation(android.widget.LinearLayout.VERTICAL);
+            nexogramAiChatStrip.setPadding(dp(12), dp(5), dp(12), dp(5));
+            int aiAccent = getThemedColor(Theme.key_featuredStickers_addButton);
+            android.graphics.drawable.GradientDrawable stripBg = new android.graphics.drawable.GradientDrawable();
+            stripBg.setColor(Theme.multAlpha(aiAccent, 0.14f));
+            stripBg.setCornerRadius(dp(12));
+            nexogramAiChatStrip.setBackground(stripBg);
+
+            nexogramAiChatStripText = new android.widget.TextView(context);
+            nexogramAiChatStripText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            nexogramAiChatStripText.setTypeface(AndroidUtilities.bold());
+            nexogramAiChatStripText.setSingleLine(true);
+            nexogramAiChatStripText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            nexogramAiChatStripText.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            nexogramAiChatStrip.addView(nexogramAiChatStripText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            nexogramAiChatStripWave = new com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView(
+                    context, aiAccent, Theme.multAlpha(aiAccent, 0.25f));
+            nexogramAiChatStripWave.setIndeterminate(false);
+            nexogramAiChatStrip.addView(nexogramAiChatStripWave, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 12, 0, 2, 0, 0));
+
+            topPanelLayout.addView(nexogramAiChatStrip, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 8, 2, 8, 2));
+            topPanelLayout.setPriority(nexogramAiChatStrip, 13);
+            topPanelLayout.setViewVisible(nexogramAiChatStrip, false, false);
+
+            nexogramAiChatStripListener = (active, completed, title, progress, statusText) -> {
+                if (nexogramAiChatStrip == null || topPanelLayout == null) return;
+                if (!active && !completed) {
+                    topPanelLayout.setViewVisible(nexogramAiChatStrip, false, true);
+                    nexogramAiChatStrip.setOnClickListener(null);
+                    if (nexogramAiChatStripWave != null) nexogramAiChatStripWave.setActive(false);
+                } else if (completed) {
+                    nexogramAiChatStripText.setText("ИИ-анализ (" + title + ") готов — нажмите, чтобы открыть");
+                    if (nexogramAiChatStripWave != null) {
+                        nexogramAiChatStripWave.setActive(false);
+                        nexogramAiChatStripWave.setProgress(1f);
+                    }
+                    nexogramAiChatStrip.setOnClickListener(v -> {
+                        if (getParentActivity() != null) {
+                            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.openLastCompletedReport(getParentActivity());
+                        }
+                    });
+                    topPanelLayout.setViewVisible(nexogramAiChatStrip, true, true);
+                } else {
+                    int pct = Math.round(progress * 100f);
+                    nexogramAiChatStripText.setText("ИИ-анализ (" + title + "): " + pct + "% · " + statusText);
+                    if (nexogramAiChatStripWave != null) {
+                        nexogramAiChatStripWave.setActive(true);
+                        nexogramAiChatStripWave.setProgress(progress);
+                    }
+                    nexogramAiChatStrip.setOnClickListener(v -> {
+                        if (getParentActivity() != null) {
+                            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.showLiveProgressDialog(getParentActivity());
+                        }
+                    });
+                    topPanelLayout.setViewVisible(nexogramAiChatStrip, true, true);
+                }
+            };
+            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.addProgressListener(nexogramAiChatStripListener);
         }
 
         messagesSearchListContainer = new ChatActivitySearchContainer(context);
