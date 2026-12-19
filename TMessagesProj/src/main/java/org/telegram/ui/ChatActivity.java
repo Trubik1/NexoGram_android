@@ -4210,18 +4210,6 @@ public class ChatActivity extends BaseFragment implements
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                     android.widget.Toast.makeText(getParentActivity(), next ? "Чат убран в Секретный Сейф" : "Чат возвращён из Сейфа", android.widget.Toast.LENGTH_SHORT).show();
                     if (next) finishFragment();
-                } else if (id == 999) {
-                    com.radolyn.ayugram.nexogram.NexogramSoundCloudHelper.open(getParentActivity(), trackText -> {
-                        getSendMessagesHelper().sendMessage(
-                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false)
-                        );
-                    });
-                } else if (id == 1000) {
-                    com.radolyn.ayugram.nexogram.NexogramYandexMusicHelper.open(getParentActivity(), trackText -> {
-                        getSendMessagesHelper().sendMessage(
-                                SendMessagesHelper.SendMessageParams.of(trackText, dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false)
-                        );
-                    });
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -4270,7 +4258,7 @@ public class ChatActivity extends BaseFragment implements
                 } else if (id == share) {
                     share();
                 } else if (id == export_image) {
-                    MessageExport.open(ChatActivity.this, selectedMessagesIds);
+                    MessageExport.open(ChatActivity.this, selectedMessagesIds, true);
                 } else if (id == open_direct) {
                     if (currentChat == null) return;
                     presentFragment(ChatActivity.of(-currentChat.linked_monoforum_id));
@@ -4934,8 +4922,6 @@ public class ChatActivity extends BaseFragment implements
             headerItem.lazilyAddSubItem(nexogram_auto_reply, R.drawable.msg_autodelete, "Автоответчик 24/7 (Триггер)");
             boolean inVault = com.radolyn.ayugram.nexogram.NexogramConfig.isChatInVault(dialog_id);
             headerItem.lazilyAddSubItem(nexogram_toggle_vault, R.drawable.msg_secret, inVault ? "Достать из Сейфа" : "Убрать в Сейф");
-            headerItem.lazilyAddSubItem(999, R.drawable.msg_search, "Музыка SoundCloud");
-            headerItem.lazilyAddSubItem(1000, R.drawable.msg_search, "Яндекс Музыка");
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
@@ -29040,6 +29026,31 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
+                boolean keepAsDeleted = !obj.scheduled
+                        && com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages()
+                        && !com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().isMessageDeleted(obj.getDialogId(), obj.getId());
+                if (keepAsDeleted) {
+                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveDeleted(
+                            obj.getDialogId(), obj.getId(), obj.getSenderId(),
+                            obj.messageText != null ? obj.messageText.toString() : "", "",
+                            obj.messageOwner != null ? obj.messageOwner.date : 0
+                    );
+                    int keepIndex = chatAdapter != null && chatAdapter.isFiltered && filteredMessagesDict != null
+                            ? chatAdapter.filteredMessages.indexOf(filteredMessagesDict.get(mid))
+                            : messages.indexOf(obj);
+                    if (keepIndex != -1 && chatAdapter != null) {
+                        int adapterPos = chatAdapter.messagesStartRow + keepIndex;
+                        if (fragmentBeginToShow && com.radolyn.ayugram.nexogram.NexogramConfig.isBlackHoleDeleteEnabled() && chatListView != null) {
+                            RecyclerView.ViewHolder bhHolder = chatListView.findViewHolderForAdapterPosition(adapterPos);
+                            if (bhHolder != null && bhHolder.itemView != null) {
+                                com.radolyn.ayugram.nexogram.NexogramBlackHoleOverlay.triggerForView(getParentActivity(), bhHolder.itemView);
+                            }
+                        }
+                        chatAdapter.notifyItemChanged(adapterPos);
+                    }
+                    continue;
+                }
+                com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().clearDeletedMark(obj.getDialogId(), obj.getId());
                 obj.deleted = true;
                 if (obj.scheduled && sent) {
                     obj.scheduledSent = true;
