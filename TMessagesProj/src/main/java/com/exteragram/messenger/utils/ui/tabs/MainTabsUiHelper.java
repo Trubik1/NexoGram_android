@@ -270,9 +270,9 @@ public final class MainTabsUiHelper {
                     .setStrokeWidth(0, 0);
         } else {
             builder
-                    .setStrokeColorTop(0x11000000, 0x06FFFFFF)
-                    .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
-                    .setStrokeWidth(dpf2(0.4f), dpf2(0.4f));
+                    .setStrokeColorTop(0x22000000, 0x30FFFFFF)
+                    .setStrokeColorBottom(0x14000000, 0x16FFFFFF)
+                    .setStrokeWidth(dpf2(0.55f), dpf2(0.55f));
         }
     }
 
