@@ -1797,6 +1797,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public int signWidth;
     boolean drawTime = true;
     boolean forceNotDrawTime;
+    public boolean exportHideTime;
+    private static android.graphics.drawable.Drawable nexogramDeletedTrashDrawable;
     private Paint drillHolePaint;
     Path drillHolePath;
 
@@ -13688,7 +13690,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             radialProgress.setProgressRect((int) buttonX, (int) buttonY, (int) buttonX + dp(44), (int) buttonY + dp(44));
         }
         updateSeekBarWaveformWidth(canvas);
-        forceNotDrawTime = currentMessagesGroup != null || delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
+        forceNotDrawTime = exportHideTime || currentMessagesGroup != null || delegate != null && delegate.getChatMode() == ChatActivity.MODE_WELCOME_MESSAGES;
         photoImage.setPressed((isHighlightedAnimated || isHighlighted) && currentPosition != null ? 2 : 0);
         photoImage.setVisible(!PhotoViewer.isShowingImage(currentMessageObject) && !SecretMediaViewer.getInstance().isShowingImage(currentMessageObject) && !StoryViewer.isShowingImage(currentMessageObject), false);
         blurredPhotoImage.setVisible(fitPhotoImage || !PhotoViewer.isShowingImage(currentMessageObject) && !SecretMediaViewer.getInstance().isShowingImage(currentMessageObject) && !StoryViewer.isShowingImage(currentMessageObject), false);
@@ -19100,6 +19102,39 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             drawTime(canvas, 1f, false);
         }
 
+        if (currentMessageObject != null && com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().isMessageDeleted(currentMessageObject.getDialogId(), currentMessageObject.getId())) {
+            int bLeft = getBackgroundDrawableLeft();
+            int bTop = getBackgroundDrawableTop();
+            int bRight = getBackgroundDrawableRight();
+            int bBottom = getBackgroundDrawableBottom();
+            if (bRight > bLeft && bBottom > bTop) {
+                if (selectionOverlayPaint == null) {
+                    selectionOverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                }
+                int oldCol = selectionOverlayPaint.getColor();
+                selectionOverlayPaint.setColor(0x45000000);
+                AndroidUtilities.rectTmp.set(bLeft, bTop, bRight, bBottom);
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(16), dp(16), selectionOverlayPaint);
+                selectionOverlayPaint.setColor(oldCol);
+            }
+            if (nexogramDeletedTrashDrawable == null && getContext() != null) {
+                android.graphics.drawable.Drawable d = androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.msg_delete);
+                if (d != null) {
+                    nexogramDeletedTrashDrawable = d.mutate();
+                    nexogramDeletedTrashDrawable.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFEF5350, android.graphics.PorterDuff.Mode.SRC_IN));
+                }
+            }
+            if (nexogramDeletedTrashDrawable != null && bRight > bLeft && bBottom > bTop) {
+                int sz = dp(14);
+                int tx = currentMessageObject.isOutOwner()
+                        ? Math.max(dp(4), bLeft - sz - dp(6))
+                        : Math.min(getMeasuredWidth() - sz - dp(4), bRight + dp(6));
+                int ty = bBottom - sz - dp(4);
+                nexogramDeletedTrashDrawable.setBounds(tx, ty, tx + sz, ty + sz);
+                nexogramDeletedTrashDrawable.draw(canvas);
+            }
+        }
+
         if ((controlsAlpha != 1.0f || timeAlpha != 1.0f) && currentMessageObject.type != MessageObject.TYPE_ROUND_VIDEO) {
             long newTime = System.currentTimeMillis();
             long dt = Math.abs(lastControlsAlphaChangeTime - newTime);
@@ -23036,7 +23071,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public boolean needDrawTime() {
-        return !forceNotDrawTime && (currentMessageObject == null || currentMessageObject.type != MessageObject.TYPE_JOINED_CHANNEL);
+        return !exportHideTime && !forceNotDrawTime && (currentMessageObject == null || currentMessageObject.type != MessageObject.TYPE_JOINED_CHANNEL);
     }
 
     private final StickerTime.Row stickerTimeRow = new StickerTime.Row();
