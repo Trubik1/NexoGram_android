@@ -9635,6 +9635,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private String liveWhisperLastText = "";
     private volatile boolean liveWhisperRunning = false;
     private volatile boolean liveWhisperBusy = false;
+    private volatile com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.LiveSession liveTinyAsrSession;
     private final Runnable liveWhisperTick = new Runnable() {
         @Override
         public void run() {
@@ -9643,8 +9644,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             java.io.File src = MediaController.getInstance().getRecordingAudioFile();
-            if (src != null && src.exists() && src.length() > 2048 && !liveWhisperBusy) {
+            if (src != null && src.exists() && src.length() > 1024 && !liveWhisperBusy) {
                 liveWhisperBusy = true;
+                final com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.LiveSession sess = liveTinyAsrSession;
                 new Thread(() -> {
                     try {
                         java.io.File tmp = new java.io.File(getContext().getCacheDir(), "nexogram_live_rec.ogg");
@@ -9654,22 +9656,28 @@ public class ChatActivityEnterView extends FrameLayout implements
                             int n;
                             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                         }
-                        String txt = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.transcribeAudioFile(tmp);
+                        String txt;
+                        if (sess != null) {
+                            txt = sess.pushAudioFileDelta(tmp);
+                        } else {
+                            txt = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.transcribeAudioFile(tmp);
+                        }
                         AndroidUtilities.runOnUIThread(() -> {
                             liveWhisperBusy = false;
                             if (!liveWhisperRunning || liveWhisperText == null) return;
                             if (txt != null && !txt.trim().isEmpty()) {
                                 liveWhisperLastText = txt.trim();
-                                liveWhisperText.setText("Расшифровка: " + liveWhisperLastText);
+                                liveWhisperText.setText(liveWhisperLastText);
                                 if (liveWhisperUseBtn != null) liveWhisperUseBtn.setVisibility(View.VISIBLE);
                             }
                         });
                     } catch (Throwable ignored) {
                         liveWhisperBusy = false;
                     }
-                }, "NexogramLiveWhisper").start();
+                }, "NexogramLiveASR").start();
             }
-            AndroidUtilities.runOnUIThread(this, 2400);
+            long delayMs = liveTinyAsrSession != null ? 900L : 2400L;
+            AndroidUtilities.runOnUIThread(this, delayMs);
         }
     };
 
@@ -9721,19 +9729,37 @@ public class ChatActivityEnterView extends FrameLayout implements
             sizeNotifierLayout.addView(liveWhisperPill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 12, 0, 12, 68));
         }
         liveWhisperLastText = "";
-        liveWhisperText.setText("Whisper слушает в реальном времени...");
+        boolean usingTinyAsr = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isTinyAsrReady();
+        liveWhisperText.setText(usingTinyAsr ? "TinyASR слушает в реальном времени..." : "Whisper слушает в реальном времени...");
         liveWhisperUseBtn.setVisibility(View.GONE);
         liveWhisperPill.setVisibility(View.VISIBLE);
         if (!liveWhisperRunning) {
             liveWhisperRunning = true;
+            if (usingTinyAsr) {
+                final com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.LiveSession sess =
+                        new com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.LiveSession();
+                liveTinyAsrSession = sess;
+                new Thread(() -> {
+                    if (!sess.start()) {
+                        liveTinyAsrSession = null;
+                    }
+                }, "NexogramTinyAsrStart").start();
+            } else {
+                liveTinyAsrSession = null;
+            }
             AndroidUtilities.cancelRunOnUIThread(liveWhisperTick);
-            AndroidUtilities.runOnUIThread(liveWhisperTick, 2000);
+            AndroidUtilities.runOnUIThread(liveWhisperTick, usingTinyAsr ? 900L : 2000L);
         }
     }
 
     private void stopLiveWhisperLoop() {
         liveWhisperRunning = false;
         AndroidUtilities.cancelRunOnUIThread(liveWhisperTick);
+        final com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.LiveSession sess = liveTinyAsrSession;
+        liveTinyAsrSession = null;
+        if (sess != null) {
+            new Thread(sess::release, "NexogramTinyAsrFree").start();
+        }
         if (liveWhisperPill != null) {
             liveWhisperPill.setVisibility(View.GONE);
         }
