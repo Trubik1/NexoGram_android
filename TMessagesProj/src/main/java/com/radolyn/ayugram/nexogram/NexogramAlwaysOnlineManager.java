@@ -12,7 +12,7 @@ import org.telegram.tgnet.tl.TL_account;
  */
 public final class NexogramAlwaysOnlineManager {
 
-    private static final long KEEPALIVE_INTERVAL_MS = 15_000L;
+    private static final long KEEPALIVE_INTERVAL_MS = 12_000L;
     private static boolean running = false;
     private static volatile long lastCloudPullMs = 0L;
 
@@ -23,6 +23,7 @@ public final class NexogramAlwaysOnlineManager {
             if (NexogramConfig.isGhostModeEnabled() || !NexogramConfig.isAlwaysOnlineActiveNow()) {
                 running = false;
                 sendStatus(true);
+                NexogramConfig.notifyStatusUpdated();
                 return;
             }
             sendStatus(false);
