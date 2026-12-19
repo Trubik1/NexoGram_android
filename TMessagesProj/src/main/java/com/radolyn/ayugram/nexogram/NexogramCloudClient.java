@@ -119,6 +119,18 @@ public class NexogramCloudClient {
                 .header("Authorization", "Bearer " + getAuthToken());
     }
 
+    public boolean isCloudTgConnected() {
+        if (!isConfigured()) return false;
+        try (Response r = http.newCall(authed("/api/v1/status").get().build()).execute()) {
+            if (!r.isSuccessful() || r.body() == null) return false;
+            JSONObject obj = new JSONObject(r.body().string());
+            return obj.optBoolean("tg_connected", false);
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
     public boolean getAlwaysOnline() {
         long[] st = getAlwaysOnlineState();
         return st != null && st[0] == 1L;
