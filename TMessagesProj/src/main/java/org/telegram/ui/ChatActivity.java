@@ -4924,7 +4924,7 @@ public class ChatActivity extends BaseFragment implements
             if (currentUser != null && currentUser.self && chatMode == MODE_DEFAULT) {
                 headerItem.lazilyAddSubItem(export_history, R.drawable.msg_download, LocaleController.getString(R.string.ExportChatHistory));
             }
-            headerItem.lazilyAddSubItem(nexogram_ai_analysis, R.drawable.msg_stats, "ИИ-анализ чата");
+            headerItem.lazilyAddSubItem(nexogram_ai_analysis, R.drawable.msg_stats, "Анализ чата");
             headerItem.lazilyAddSubItem(nexogram_ai_summary, R.drawable.msg_info, "ИИ-сводка (Что пропустил?)");
             headerItem.lazilyAddSubItem(nexogram_deleted_history, R.drawable.msg_delete, "Удалёнки и правки");
             headerItem.lazilyAddSubItem(nexogram_auto_reply, R.drawable.msg_autodelete, "Автоответчик 24/7 (Триггер)");
@@ -8018,7 +8018,7 @@ public class ChatActivity extends BaseFragment implements
                     nexogramAiChatStrip.setOnClickListener(null);
                     if (nexogramAiChatStripWave != null) nexogramAiChatStripWave.setActive(false);
                 } else if (completed) {
-                    nexogramAiChatStripText.setText("ИИ-анализ (" + title + ") готов — нажмите, чтобы открыть");
+                    nexogramAiChatStripText.setText("Анализ чата (" + title + ") готов — нажмите, чтобы открыть");
                     if (nexogramAiChatStripWave != null) {
                         nexogramAiChatStripWave.setActive(false);
                         nexogramAiChatStripWave.setProgress(1f);
@@ -8031,7 +8031,7 @@ public class ChatActivity extends BaseFragment implements
                     topPanelLayout.setViewVisible(nexogramAiChatStrip, true, true);
                 } else {
                     int pct = Math.round(progress * 100f);
-                    nexogramAiChatStripText.setText("ИИ-анализ (" + title + "): " + pct + "% · " + statusText);
+                    nexogramAiChatStripText.setText("Анализ чата (" + title + "): " + pct + "% · " + statusText);
                     if (nexogramAiChatStripWave != null) {
                         nexogramAiChatStripWave.setActive(true);
                         nexogramAiChatStripWave.setProgress(progress);
