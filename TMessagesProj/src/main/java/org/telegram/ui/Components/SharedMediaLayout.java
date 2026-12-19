@@ -6115,6 +6115,30 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         }
                         sharedMediaData[type].setTotalCount(loadIndex, localCount);
                     }
+                    if (senderFilterId != 0L && !arr.isEmpty()) {
+                        int minArrId = Integer.MAX_VALUE;
+                        for (int a = 0; a < arr.size(); a++) {
+                            int mid = arr.get(a).getId();
+                            if (mid > 0 && mid < minArrId) {
+                                minArrId = mid;
+                            }
+                        }
+                        if (minArrId != Integer.MAX_VALUE && (sharedMediaData[type].max_id[loadIndex] == 0 || minArrId < sharedMediaData[type].max_id[loadIndex])) {
+                            sharedMediaData[type].max_id[loadIndex] = minArrId;
+                        }
+                    }
+                }
+                if (!fromStart && senderFilterId != 0L && !sharedMediaData[type].endReached[loadIndex] && !arr.isEmpty() && sharedMediaData[type].messages.size() < 45) {
+                    int reqMediaType = type;
+                    if (type == 0) {
+                        if (sharedMediaData[0].filterType == FILTER_PHOTOS_ONLY) {
+                            reqMediaType = MediaDataController.MEDIA_PHOTOS_ONLY;
+                        } else if (sharedMediaData[0].filterType == FILTER_VIDEOS_ONLY) {
+                            reqMediaType = MediaDataController.MEDIA_VIDEOS_ONLY;
+                        }
+                    }
+                    sharedMediaData[type].loading = true;
+                    profileActivity.getMediaDataController().loadMedia(uid, 100, sharedMediaData[type].max_id[loadIndex], 0, reqMediaType, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[type].requestIndex, null, null, uid < 0 ? senderFilterId : 0L);
                 }
                 if (!fromStart && loadIndex == 0 && sharedMediaData[type].endReached[loadIndex] && mergeDialogId != 0) {
                     sharedMediaData[type].loading = true;
@@ -13338,7 +13362,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             int stype = curTab == TAB_POLL ? MediaDataController.MEDIA_POLL : curTab;
             sharedMediaData[stype].loading = true;
-            profileActivity.getMediaDataController().loadMedia(dialog_id, 50, 0, 0, mediaType, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, dialog_id < 0 ? senderFilterId : 0L);
+            profileActivity.getMediaDataController().loadMedia(dialog_id, 100, 0, 0, mediaType, topicId, 1, profileActivity.getClassGuid(), sharedMediaData[stype].requestIndex, null, null, dialog_id < 0 ? senderFilterId : 0L);
         }
         String msg;
         if (senderFilterId == 0L) {
