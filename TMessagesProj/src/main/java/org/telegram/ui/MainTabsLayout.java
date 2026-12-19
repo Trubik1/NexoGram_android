@@ -505,13 +505,23 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         final float curCenter = (curLeft + curRight) * 0.5f;
         final float newCenter = (tLeft + tRight) * 0.5f;
         final boolean movingRight = newCenter >= curCenter;
-        // Directional liquid stretch: leading edge darts ahead faster, trailing edge lags like a mercury droplet
+        final float dist = Math.abs(newCenter - curCenter);
+        // Snappy uniform directional bounce across ALL tab pairs (including adjacent Contacts <-> Settings)
         dropletLeftSpring.getSpring()
-                .setStiffness(movingRight ? 260f : 520f)
-                .setDampingRatio(movingRight ? 0.68f : 0.60f);
+                .setStiffness(movingRight ? 270f : 560f)
+                .setDampingRatio(movingRight ? 0.64f : 0.54f);
         dropletRightSpring.getSpring()
-                .setStiffness(movingRight ? 520f : 260f)
-                .setDampingRatio(movingRight ? 0.60f : 0.68f);
+                .setStiffness(movingRight ? 560f : 270f)
+                .setDampingRatio(movingRight ? 0.54f : 0.64f);
+
+        final float kick = Math.max(dp(220), Math.min(dp(650), dist * 4.5f));
+        if (movingRight) {
+            dropletRightSpring.setStartVelocity(kick);
+            dropletLeftSpring.setStartVelocity(kick * 0.2f);
+        } else {
+            dropletLeftSpring.setStartVelocity(-kick);
+            dropletRightSpring.setStartVelocity(-kick * 0.2f);
+        }
 
         dropletLeftSpring.animateToFinalPosition(tLeft);
         dropletRightSpring.animateToFinalPosition(tRight);
