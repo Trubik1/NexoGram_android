@@ -1116,7 +1116,39 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
         private final StarsBackgroundView priceBackground;
         private final TextView priceView;
         private final TextView starsPriceView;
-        private final TextView giftCaptionView;
+        private final org.telegram.ui.Components.AnimatedEmojiSpan.TextViewEmojis giftCaptionView;
+
+        private CharSequence formatGiftCaption(TLRPC.TL_textWithEntities msg, android.graphics.Paint.FontMetricsInt fm) {
+            if (msg == null || TextUtils.isEmpty(msg.text)) return "";
+            CharSequence cs = new android.text.SpannableStringBuilder(msg.text);
+            if (msg.entities != null && !msg.entities.isEmpty()) {
+                try {
+                    android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder(msg.text);
+                    org.telegram.messenger.MessageObject.addEntitiesToText(ssb, msg.entities, false, false, false, false);
+                    cs = ssb;
+                } catch (Throwable ignored) {}
+            }
+            try {
+                cs = org.telegram.messenger.Emoji.replaceEmoji(cs, fm, false);
+            } catch (Throwable ignored) {}
+            if (msg.entities != null && !msg.entities.isEmpty() && cs instanceof android.text.Spannable) {
+                try {
+                    android.text.Spannable sp = (android.text.Spannable) cs;
+                    for (int i = 0; i < msg.entities.size(); i++) {
+                        TLRPC.MessageEntity e = msg.entities.get(i);
+                        if (e instanceof TLRPC.TL_messageEntityCustomEmoji) {
+                            long docId = ((TLRPC.TL_messageEntityCustomEmoji) e).document_id;
+                            int start = Math.max(0, Math.min(sp.length(), e.offset));
+                            int end = Math.max(start, Math.min(sp.length(), e.offset + e.length));
+                            if (end > start) {
+                                sp.setSpan(new org.telegram.ui.Components.AnimatedEmojiSpan(docId, fm), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            return cs;
+        }
 
         private Runnable cancel;
 
@@ -1198,7 +1230,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             starsPriceView.setVisibility(View.GONE);
             card.addView(starsPriceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 161, 0, 8));
 
-            giftCaptionView = new TextView(context);
+            giftCaptionView = new org.telegram.ui.Components.AnimatedEmojiSpan.TextViewEmojis(context);
             giftCaptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f);
             giftCaptionView.setGravity(Gravity.CENTER);
             giftCaptionView.setMaxLines(2);
@@ -1722,8 +1754,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             if (com.radolyn.ayugram.nexogram.NexogramConfig.isShowGiftCaptions()
                     && userGift.message != null
                     && !TextUtils.isEmpty(userGift.message.text)) {
-                giftCaptionView.setText(userGift.message.text);
-                giftCaptionView.setVisibility(View.VISIBLE);
+                giftCaptionView.setText(formatGiftCaption(userGift.message, giftCaptionView.getPaint().getFontMetricsInt()));
+                if (giftCaptionView.getVisibility() != View.VISIBLE) {
+                    giftCaptionView.setAlpha(0f);
+                    giftCaptionView.setScaleX(0.92f);
+                    giftCaptionView.setScaleY(0.92f);
+                    giftCaptionView.setVisibility(View.VISIBLE);
+                    giftCaptionView.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                }
             } else {
                 giftCaptionView.setVisibility(View.GONE);
             }
@@ -1856,8 +1894,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             if (com.radolyn.ayugram.nexogram.NexogramConfig.isShowGiftCaptions()
                     && userGift.message != null
                     && !TextUtils.isEmpty(userGift.message.text)) {
-                giftCaptionView.setText(userGift.message.text);
-                giftCaptionView.setVisibility(View.VISIBLE);
+                giftCaptionView.setText(formatGiftCaption(userGift.message, giftCaptionView.getPaint().getFontMetricsInt()));
+                if (giftCaptionView.getVisibility() != View.VISIBLE) {
+                    giftCaptionView.setAlpha(0f);
+                    giftCaptionView.setScaleX(0.92f);
+                    giftCaptionView.setScaleY(0.92f);
+                    giftCaptionView.setVisibility(View.VISIBLE);
+                    giftCaptionView.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                }
             } else {
                 giftCaptionView.setVisibility(View.GONE);
             }
