@@ -402,7 +402,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             int position = indexToPosition(INDEX_CHATS);
             if (viewPager.getCurrentPosition() != position) {
                 selectTab(position, true);
-                viewPager.scrollToPosition(position);
+                viewPager.setPosition(position);
+                onViewPagerScrollEnd();
             }
 
             if (dialogsActivity == null || dialogsActivity.hasRightFragment()) {
@@ -498,7 +499,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
 
                 selectTab(position, true);
-                viewPager.scrollToPosition(position);
+                viewPager.setPosition(position);
+                onViewPagerScrollEnd();
             });
         }
 
@@ -845,17 +847,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         blur3_invalidateBlur();
 
-        if (viewPager != null) {
-            final int currentPosition = viewPager.getCurrentPosition();
-            if (currentPosition != getPositionCallsOrSettings() && dropCallsFragmentAfterPageScroll) {
-                dropFragmentAtPosition(getPositionCallsOrSettings());
-                dropCallsFragmentAfterPageScroll = false;
-            }
-            if (currentPosition != getPositionProfile()) {
-                dropFragmentAtPosition(getPositionProfile());
-            }
-        }
-
+        // Keep all 4 main tab fragments cached in memory for instant zero-lag switching.
         final BaseFragment currentFragment = getCurrentVisibleFragment();
         if (currentFragment instanceof TabFragmentDelegate) {
             ((TabFragmentDelegate) currentFragment).updateMainTabsVisibility();
