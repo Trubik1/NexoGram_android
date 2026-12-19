@@ -389,3 +389,13 @@ add_library(nexowhisper SHARED whisper_jni.cpp)
 target_include_directories(nexowhisper PRIVATE whisper.cpp/include whisper.cpp/ggml/include)
 target_link_libraries(nexowhisper whisper log)
 target_link_options(nexowhisper PRIVATE "-Wl,-z,common-page-size=16384")
+
+if (ANDROID_ABI STREQUAL "arm64-v8a" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tinyasr/lib/${ANDROID_ABI}/libtinyasr.a")
+    add_library(tinyasr_prebuilt STATIC IMPORTED)
+    set_target_properties(tinyasr_prebuilt PROPERTIES
+            IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/tinyasr/lib/${ANDROID_ABI}/libtinyasr.a")
+    add_library(nexotinyasr SHARED tinyasr_jni.cpp)
+    target_include_directories(nexotinyasr PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tinyasr/include")
+    target_link_libraries(nexotinyasr tinyasr_prebuilt log dl m)
+    target_link_options(nexotinyasr PRIVATE "-Wl,-z,common-page-size=16384")
+endif()
