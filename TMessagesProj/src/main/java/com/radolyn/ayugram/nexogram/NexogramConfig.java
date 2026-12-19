@@ -13,6 +13,8 @@ public final class NexogramConfig {
 
     private static final String PREFS_NAME = "nexogram_config";
     private static volatile boolean allowNextReadPacket = false;
+    private static volatile long lastLocalOnlineChangeMs = 0L;
+    private static volatile boolean cloudPushPending = false;
 
     public static void setAllowNextReadPacket(boolean allow) {
         allowNextReadPacket = allow;
@@ -163,25 +165,44 @@ public final class NexogramConfig {
     }
 
     public static void setAlwaysOnline24x7(boolean v) {
-        prefs().edit()
+        lastLocalOnlineChangeMs = System.currentTimeMillis();
+        cloudPushPending = true;
+        SharedPreferences.Editor ed = prefs().edit()
             .putBoolean("always_online_24x7", v)
-            .putLong("always_online_until_ms", 0L)
-            .apply();
+            .putLong("always_online_until_ms", 0L);
+        if (v) {
+            ed.putBoolean("ghost_mode", false);
+        }
+        ed.apply();
+        notifyStatusUpdated();
         NexogramAlwaysOnlineManager.sync(false);
         syncCloudAlwaysOnlineAsync(v, 0L);
     }
 
     public static void setAlwaysOnlineTimed(long durationMs) {
         long until = durationMs > 0 ? System.currentTimeMillis() + durationMs : 0L;
+        lastLocalOnlineChangeMs = System.currentTimeMillis();
+        cloudPushPending = true;
         prefs().edit()
             .putBoolean("always_online_24x7", true)
             .putLong("always_online_until_ms", until)
+            .putBoolean("ghost_mode", false)
             .apply();
+        notifyStatusUpdated();
         NexogramAlwaysOnlineManager.sync(false);
         syncCloudAlwaysOnlineAsync(true, until);
     }
 
     public static void applyCloudAlwaysOnline(boolean enabled, long untilMs) {
+        if (cloudPushPending) {
+            return;
+        }
+        if (System.currentTimeMillis() - lastLocalOnlineChangeMs < 60_000L) {
+            return;
+        }
+        if (enabled && isGhostModeEnabled()) {
+            return;
+        }
         boolean curEn = prefs().getBoolean("always_online_24x7", false);
         long curUntil = prefs().getLong("always_online_until_ms", 0L);
         if (curEn == enabled && curUntil == untilMs) {
@@ -191,14 +212,46 @@ public final class NexogramConfig {
             .putBoolean("always_online_24x7", enabled)
             .putLong("always_online_until_ms", enabled ? Math.max(0L, untilMs) : 0L)
             .apply();
+        notifyStatusUpdated();
         NexogramAlwaysOnlineManager.sync(false);
     }
 
+    public static void notifyStatusUpdated() {
+        try {
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                int acc = org.telegram.messenger.UserConfig.selectedAccount;
+                org.telegram.messenger.NotificationCenter.getInstance(acc)
+                        .postNotificationName(org.telegram.messenger.NotificationCenter.updateInterfaces,
+                                org.telegram.messenger.MessagesController.UPDATE_MASK_STATUS);
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void syncCloudAlwaysOnlineAsync(boolean enabled, long untilMs) {
+        final long changeStamp = lastLocalOnlineChangeMs;
         new Thread(() -> {
-            try {
-                NexogramCloudClient.getInstance(ApplicationLoader.applicationContext).setAlwaysOnline(enabled, untilMs);
-            } catch (Throwable ignored) {
+            long[] delays = new long[]{0L, 2500L, 6000L, 12000L};
+            for (long d : delays) {
+                if (lastLocalOnlineChangeMs != changeStamp) {
+                    return;
+                }
+                if (d > 0L) {
+                    try { Thread.sleep(d); } catch (InterruptedException ignored) { return; }
+                }
+                try {
+                    boolean ok = NexogramCloudClient.getInstance(ApplicationLoader.applicationContext).setAlwaysOnline(enabled, untilMs);
+                    if (ok) {
+                        if (lastLocalOnlineChangeMs == changeStamp) {
+                            cloudPushPending = false;
+                        }
+                        return;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (lastLocalOnlineChangeMs == changeStamp) {
+                cloudPushPending = false;
             }
         }, "NexogramCloudOnlineSync").start();
     }
