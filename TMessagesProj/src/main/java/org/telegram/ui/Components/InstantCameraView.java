@@ -341,7 +341,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         cameraContainer.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, textureViewSize, textureViewSize, com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(textureViewSize));
+                outline.setOval(0, 0, textureViewSize, textureViewSize);
             }
         });
         cameraContainer.setOnTouchListener((v, event) -> {
@@ -490,7 +490,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 if (needDrawFlickerStub) {
                     flickerDrawable.setParentWidth(textureViewSize);
                     AndroidUtilities.rectTmp.set(0, 0, textureViewSize, textureViewSize);
-                    float rad = com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadiusF(AndroidUtilities.rectTmp.width());
+                    float rad = AndroidUtilities.rectTmp.width() / 2f;
                     canvas.drawRoundRect(AndroidUtilities.rectTmp, rad, rad, blackoutPaint);
                     AndroidUtilities.rectTmp.inset(dp(1), dp(1));
                     flickerDrawable.draw(canvas, AndroidUtilities.rectTmp, rad, null);
@@ -614,7 +614,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 cameraContainer.getLayoutParams().width = cameraContainer.getLayoutParams().height = textureViewSize;
                 ((LayoutParams) muteImageView.getLayoutParams()).topMargin = textureViewSize / 2 - dp(24);
                 zoomSlider.setTextureViewSize(textureViewSize);
-                textureOverlayView.setRoundRadius(com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(textureViewSize));
+                textureOverlayView.setRoundRadius(textureViewSize / 2);
                 cameraContainer.invalidateOutline();
             }
             updateTextureViewSize = false;
@@ -740,8 +740,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             if (!flipAnimationInProgress) {
                 canvas.scale(cameraContainer.getScaleX(), cameraContainer.getScaleY(), rect.centerX(), rect.centerY());
             }
-            float progRad = com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadiusF(rect.width());
-            com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.drawProgress(canvas, rect, progRad, progress, paint);
+            canvas.drawArc(rect, -90, 360 * progress, false, paint);
             canvas.restore();
         }
     }
