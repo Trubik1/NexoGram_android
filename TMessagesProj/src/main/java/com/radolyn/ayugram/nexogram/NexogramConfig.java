@@ -487,4 +487,12 @@ public final class NexogramConfig {
     public static void setAntiTtlEnabled(boolean v) {
         prefs().edit().putBoolean("anti_ttl_save", v).apply();
     }
+
+    public static boolean isSquareRoundVideos() {
+        return prefs().getBoolean("square_round_videos", true);
+    }
+
+    public static void setSquareRoundVideos(boolean v) {
+        prefs().edit().putBoolean("square_round_videos", v).apply();
+    }
 }
