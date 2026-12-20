@@ -175,13 +175,22 @@ public class PipRoundVideoView implements NotificationCenter.NotificationCenterD
             @Override
             protected void onDraw(Canvas canvas) {
                 if (Theme.chat_roundVideoShadow != null/* && aspectRatioFrameLayout.isDrawingReady()*/) {
-                    Theme.chat_roundVideoShadow.setAlpha((int) (getAlpha() * 255));
-                    Theme.chat_roundVideoShadow.setBounds(AndroidUtilities.dp(1), AndroidUtilities.dp(2), AndroidUtilities.dp(125), AndroidUtilities.dp(125));
-                    Theme.chat_roundVideoShadow.draw(canvas);
+                    boolean sqRound = com.radolyn.ayugram.nexogram.NexogramConfig.isSquareRoundVideos();
+                    if (!sqRound) {
+                        Theme.chat_roundVideoShadow.setAlpha((int) (getAlpha() * 255));
+                        Theme.chat_roundVideoShadow.setBounds(AndroidUtilities.dp(1), AndroidUtilities.dp(2), AndroidUtilities.dp(125), AndroidUtilities.dp(125));
+                        Theme.chat_roundVideoShadow.draw(canvas);
+                    }
 
                     Theme.chat_docBackPaint.setColor(Theme.getColor(Theme.key_chat_inBubble));
                     Theme.chat_docBackPaint.setAlpha((int) (getAlpha() * 255));
-                    canvas.drawCircle(AndroidUtilities.dp(3 + 60), AndroidUtilities.dp(3 + 60), AndroidUtilities.dp(59.5f), Theme.chat_docBackPaint);
+                    if (sqRound) {
+                        float rr = com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadiusF(AndroidUtilities.dp(120));
+                        AndroidUtilities.rectTmp.set(AndroidUtilities.dp(3), AndroidUtilities.dp(3), AndroidUtilities.dp(123), AndroidUtilities.dp(123));
+                        canvas.drawRoundRect(AndroidUtilities.rectTmp, rr, rr, Theme.chat_docBackPaint);
+                    } else {
+                        canvas.drawCircle(AndroidUtilities.dp(3 + 60), AndroidUtilities.dp(3 + 60), AndroidUtilities.dp(59.5f), Theme.chat_docBackPaint);
+                    }
                 }
             }
         };
@@ -198,7 +207,8 @@ public class PipRoundVideoView implements NotificationCenter.NotificationCenterD
                     MessageObject currentMessageObject = MediaController.getInstance().getPlayingMessageObject();
                     if (currentMessageObject != null) {
                         rect.set(AndroidUtilities.dpf2(1.5f), AndroidUtilities.dpf2(1.5f), getMeasuredWidth() - AndroidUtilities.dpf2(1.5f), getMeasuredHeight() - AndroidUtilities.dpf2(1.5f));
-                        canvas.drawArc(rect, -90, 360 * currentMessageObject.audioProgress, false, Theme.chat_radialProgressPaint);
+                        float pipRad = com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadiusF(rect.width());
+                        com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.drawProgress(canvas, rect, pipRad, currentMessageObject.audioProgress, Theme.chat_radialProgressPaint);
                     }
                 }
                 return result;
@@ -207,7 +217,8 @@ public class PipRoundVideoView implements NotificationCenter.NotificationCenterD
         aspectRatioFrameLayout.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setOval(0, 0, AndroidUtilities.dp(120), AndroidUtilities.dp(120));
+                int s = AndroidUtilities.dp(120);
+                outline.setRoundRect(0, 0, s, s, com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(s));
             }
         });
         aspectRatioFrameLayout.setClipToOutline(true);
