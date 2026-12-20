@@ -13328,7 +13328,8 @@ public class ChatActivity extends BaseFragment implements
                         }
                         outline.setRoundRect(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight(), maxRad);
                     } else {
-                        outline.setOval(0, 0, AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode()), AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode()));
+                        int sz = AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode());
+                        outline.setRoundRect(0, 0, sz, sz, com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(sz));
                     }
                 }
             });
