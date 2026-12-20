@@ -42,6 +42,9 @@ public final class NexogramConfig {
 
     public static void setGhostModeEnabled(boolean v) {
         prefs().edit().putBoolean("ghost_mode", v).apply();
+        notifyStatusUpdated();
+        NexogramAlwaysOnlineManager.sync(false);
+        pushTelegramStatusNow();
     }
 
     public static boolean isSendReadPackets() {
@@ -84,6 +87,18 @@ public final class NexogramConfig {
 
     public static void setSendOnlinePackets(boolean v) {
         prefs().edit().putBoolean("send_online_packets", v).apply();
+        notifyStatusUpdated();
+        pushTelegramStatusNow();
+    }
+
+    public static void pushTelegramStatusNow() {
+        try {
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                int acc = org.telegram.messenger.UserConfig.selectedAccount;
+                org.telegram.messenger.MessagesController.getInstance(acc).nexogramPushStatusNow();
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     public static boolean isStoryGhostMode() {
@@ -486,13 +501,5 @@ public final class NexogramConfig {
 
     public static void setAntiTtlEnabled(boolean v) {
         prefs().edit().putBoolean("anti_ttl_save", v).apply();
-    }
-
-    public static boolean isSquareRoundVideos() {
-        return prefs().getBoolean("square_round_videos", true);
-    }
-
-    public static void setSquareRoundVideos(boolean v) {
-        prefs().edit().putBoolean("square_round_videos", v).apply();
     }
 }
