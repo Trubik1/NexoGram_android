@@ -12302,7 +12302,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        isOnline[0] = false;
+                        newString2 = LocaleController.formatUserStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                        if (onlineTextView != null && !mediaHeaderVisible) {
+                            int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
+                            onlineTextView.setTag(key);
+                            if (!isPulledDown) {
+                                onlineTextView.setTextColor(applyPeerColor(getThemedColor(key), true, isOnline[0]));
+                            }
+                        }
                     }
                 }
             } else if (user.id == UserObject.VERIFY) {
@@ -12518,7 +12526,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.stars_rating != null && userInfo.stars_rating.stars < 0) {
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
-                        newString2 = LocaleController.getString(R.string.Online);
+                        isOnline[0] = false;
+                        newString2 = LocaleController.formatUserStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                        if (onlineTextView != null && !mediaHeaderVisible) {
+                            int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
+                            onlineTextView.setTag(key);
+                            if (!isPulledDown) {
+                                onlineTextView.setTextColor(applyPeerColor(getThemedColor(key), true, isOnline[0]));
+                            }
+                        }
                     }
                 }
                 photoDescriptionText = LocaleController.getString(R.string.FallbackTooltip);
