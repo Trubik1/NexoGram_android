@@ -1294,63 +1294,97 @@ public class NexogramChatAiHelper {
         final String shareText = formatReportForShare(report);
         SimpleDateFormat sdf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
 
+        final boolean dark = org.telegram.ui.ActionBar.Theme.isCurrentThemeDark();
+        final String cBg = dark ? "#10141A" : "#F3F5F8";
+        final String cCard = dark ? "#181E27" : "#FFFFFF";
+        final String cStroke = dark ? "#26303E" : "#E1E6EE";
+        final String cPri = dark ? "#E8EDF4" : "#18202B";
+        final String cSec = dark ? "#95A2B5" : "#5B6779";
+        final String cAccent = dark ? "#7CB7FF" : "#1A73E8";
+        final String cAccentText = dark ? "#0C1826" : "#FFFFFF";
+        final String cMute = dark ? "#3B4A5E" : "#C7D4E6";
+        final String cTrack = dark ? "#242D3A" : "#E7ECF3";
+        final String cBtnTonal = dark ? "#232C39" : "#E8EDF4";
+
         ScrollView scroll = new ScrollView(ctx);
-        scroll.setBackgroundColor(Color.parseColor("#0E1621"));
+        scroll.setBackgroundColor(Color.parseColor(cBg));
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        int p16 = AndroidUtilities.dp(16);
-        root.setPadding(p16, p16, p16, p16);
+        int p18 = AndroidUtilities.dp(18);
+        root.setPadding(p18, p18, p18, p18);
         scroll.addView(root);
 
-        root.addView(makeLabel(ctx, "Анализ чата: " + peer, 18, true, "#FFFFFF"));
-        String meta = (report.savedAtMs > 0L ? ("Сохранено " + sdf.format(new Date(report.savedAtMs)) + " · ") : "")
-                + report.totalMsgs + " сообщ."
+        root.addView(makeLabel(ctx, peer, 22, true, cPri));
+        String meta = NexogramChatStatsMath.formatCountSpaced(report.totalMsgs) + " сообщ."
+                + (report.savedAtMs > 0L ? (" · " + sdf.format(new Date(report.savedAtMs))) : "")
                 + (report.updateCount > 0 ? (" · обновлён " + report.updateCount + "×") : "");
-        root.addView(makeLabel(ctx, meta, 12, false, "#8BA0BC"));
+        TextView metaTv = makeLabel(ctx, meta, 13, false, cSec);
+        metaTv.setPadding(0, 0, 0, AndroidUtilities.dp(12));
+        root.addView(metaTv);
 
-        // 1. Who writes more
+        // 1. Who writes more (Hero KPI + clean two-tone tonal bar)
         int total = Math.max(1, report.totalMsgs);
         int myPct = Math.round(report.myCount * 100f / total);
         int otherPct = 100 - myPct;
         int myAvg = report.myCount > 0 ? (int) (report.myChars / report.myCount) : 0;
         int otherAvg = report.otherCount > 0 ? (int) (report.otherChars / report.otherCount) : 0;
-        LinearLayout balanceCard = makeCard(ctx, "#162130", "#26384F");
-        balanceCard.addView(makeLabel(ctx, "Кто больше пишет", 14, true, "#FFFFFF"));
+        LinearLayout balanceCard = makeCard(ctx, cCard, cStroke);
+        balanceCard.addView(makeLabel(ctx, "Баланс сообщений", 15, true, cPri));
         String winner = report.myCount > report.otherCount
-                ? ("Лидируете вы (+" + (report.myCount - report.otherCount) + " сообщ.)")
-                : (report.otherCount > report.myCount ? ("Лидирует " + peer + " (+" + (report.otherCount - report.myCount) + " сообщ.)") : "Поровну");
-        balanceCard.addView(makeLabel(ctx, winner, 12.5f, true, "#60B8FF"));
-        balanceCard.addView(makeLabel(ctx,
-                "Вы: " + report.myCount + " (" + myPct + "%, ср. " + myAvg + " симв.)\n"
-                        + peer + ": " + report.otherCount + " (" + otherPct + "%, ср. " + otherAvg + " симв.)",
-                12, false, "#CBD5E1"));
+                ? ("Вы пишете чаще (+" + NexogramChatStatsMath.formatCountSpaced(report.myCount - report.otherCount) + ")")
+                : (report.otherCount > report.myCount
+                        ? (peer + " пишет чаще (+" + NexogramChatStatsMath.formatCountSpaced(report.otherCount - report.myCount) + ")")
+                        : "Поровну");
+        balanceCard.addView(makeLabel(ctx, winner, 13.5f, true, cAccent));
+
+        LinearLayout splitRow = new LinearLayout(ctx);
+        splitRow.setOrientation(LinearLayout.HORIZONTAL);
+        splitRow.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
+        LinearLayout myCol = new LinearLayout(ctx);
+        myCol.setOrientation(LinearLayout.VERTICAL);
+        myCol.addView(makeLabel(ctx, myPct + "%", 24, true, cPri));
+        myCol.addView(makeLabel(ctx, "Вы · " + NexogramChatStatsMath.formatCountSpaced(report.myCount) + " (ср. " + myAvg + " симв.)", 12.5f, false, cSec));
+        splitRow.addView(myCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout otCol = new LinearLayout(ctx);
+        otCol.setOrientation(LinearLayout.VERTICAL);
+        otCol.setGravity(Gravity.END);
+        TextView otPctTv = makeLabel(ctx, otherPct + "%", 24, true, cSec);
+        otPctTv.setGravity(Gravity.END);
+        otCol.addView(otPctTv);
+        TextView otSubTv = makeLabel(ctx, NexogramChatStatsMath.formatCountSpaced(report.otherCount) + " · ср. " + otherAvg + " симв.", 12.5f, false, cSec);
+        otSubTv.setGravity(Gravity.END);
+        otCol.addView(otSubTv);
+        splitRow.addView(otCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        balanceCard.addView(splitRow);
+
         View balanceBar = new View(ctx) {
             @Override
             protected void onDraw(Canvas canvas) {
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                 float w = getWidth();
                 float h = getHeight();
-                p.setColor(Color.parseColor("#A855F7"));
+                p.setColor(Color.parseColor(cMute));
                 canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2f, h / 2f, p);
-                p.setColor(Color.parseColor("#0A95FF"));
+                p.setColor(Color.parseColor(cAccent));
                 canvas.drawRoundRect(new RectF(0, 0, w * (myPct / 100f), h), h / 2f, h / 2f, p);
             }
         };
         LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(10));
-        bbLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(2));
+        bbLp.setMargins(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(2));
         balanceCard.addView(balanceBar, bbLp);
         root.addView(balanceCard);
 
         // 2. Reply times
         if (report.myReplySamples > 0 || report.otherReplySamples > 0) {
-            LinearLayout replyCard = makeCard(ctx, "#162130", "#26384F");
-            replyCard.addView(makeLabel(ctx, "Время ответа", 14, true, "#FFFFFF"));
+            LinearLayout replyCard = makeCard(ctx, cCard, cStroke);
+            replyCard.addView(makeLabel(ctx, "Время ответа", 15, true, cPri));
             if (report.myReplySamples > 0 && report.otherReplySamples > 0) {
                 String faster = report.myReplyMedSec < report.otherReplyMedSec
                         ? "Быстрее отвечаете вы"
                         : (report.otherReplyMedSec < report.myReplyMedSec ? ("Быстрее отвечает " + peer) : "Примерно одинаково");
-                replyCard.addView(makeLabel(ctx, faster, 12.5f, true, "#34D399"));
+                replyCard.addView(makeLabel(ctx, faster, 13.5f, true, cAccent));
             }
             StringBuilder rb = new StringBuilder();
             if (report.myReplySamples > 0) {
@@ -1362,34 +1396,43 @@ public class NexogramChatAiHelper {
                 rb.append(peer).append(": ср. ").append(formatDuration(report.otherReplyAvgSec))
                         .append(" · медиана ").append(formatDuration(report.otherReplyMedSec));
             }
-            replyCard.addView(makeLabel(ctx, rb.toString(), 12, false, "#CBD5E1"));
+            replyCard.addView(makeLabel(ctx, rb.toString(), 13.5f, false, cSec));
             root.addView(replyCard);
         }
 
         // 3. Days, Streaks & Longest Pause
-        LinearLayout streakCard = makeCard(ctx, "#162130", "#26384F");
-        streakCard.addView(makeLabel(ctx, "Дни, серии и паузы", 14, true, "#FFFFFF"));
+        LinearLayout streakCard = makeCard(ctx, cCard, cStroke);
+        streakCard.addView(makeLabel(ctx, "Дни, серии и паузы", 15, true, cPri));
         StringBuilder sb = new StringBuilder();
-        sb.append("Всего дней общения: ").append(report.totalActiveDays);
-        if (report.bestDayCount > 0) sb.append("\nРекордный день: ").append(report.bestDayLabel).append(" (").append(report.bestDayCount).append(" сообщ.)");
-        if (report.maxStreakDays > 0) sb.append("\nМакс. стрик подряд: ").append(report.maxStreakDays).append(" дн.");
-        if (report.maxPauseSec > 0) sb.append("\nСамая долгая пауза: ").append(formatDuration(report.maxPauseSec)).append(" (").append(report.maxPauseRange).append(")");
-        streakCard.addView(makeLabel(ctx, sb.toString(), 12, false, "#CBD5E1"));
+        sb.append("Активных дней: ").append(NexogramChatStatsMath.formatCountSpaced(report.totalActiveDays));
+        if (report.bestDayCount > 0) {
+            sb.append("\nРекордный день: ").append(report.bestDayLabel)
+                    .append(" (").append(NexogramChatStatsMath.formatCountSpaced(report.bestDayCount)).append(" сообщ.)");
+        }
+        if (report.maxStreakDays > 0) sb.append("\nМакс. серия подряд: ").append(report.maxStreakDays).append(" дн.");
+        if (report.maxPauseSec > 0) {
+            sb.append("\nСамая долгая пауза: ").append(formatDuration(report.maxPauseSec))
+                    .append(" (").append(report.maxPauseRange).append(")");
+        }
+        streakCard.addView(makeLabel(ctx, sb.toString(), 13.5f, false, cSec));
         root.addView(streakCard);
 
-        // 4. Content types
+        // 4. Content types (cohesive M3 single-accent + muted secondary)
         String[] mediaLabels = new String[]{"Текст", "Фото", "Видео", "ГС", "Кружки", "Стикеры", "GIF", "Ссылки"};
         boolean anyMedia = false;
         for (int i = 0; i < 8; i++) if (report.myMedia[i] + report.otherMedia[i] > 0) { anyMedia = true; break; }
         if (anyMedia) {
-            LinearLayout mediaCard = makeCard(ctx, "#162130", "#26384F");
-            mediaCard.addView(makeLabel(ctx, "Типы контента (Вы / " + peer + ")", 14, true, "#FFFFFF"));
+            LinearLayout mediaCard = makeCard(ctx, cCard, cStroke);
+            mediaCard.addView(makeLabel(ctx, "Типы контента (Вы / " + peer + ")", 15, true, cPri));
             int maxM = 1;
             for (int i = 0; i < 8; i++) maxM = Math.max(maxM, report.myMedia[i] + report.otherMedia[i]);
             for (int i = 0; i < 8; i++) {
                 int sum = report.myMedia[i] + report.otherMedia[i];
                 if (sum <= 0) continue;
-                mediaCard.addView(makeLabel(ctx, mediaLabels[i] + ": " + report.myMedia[i] + " / " + report.otherMedia[i] + " (" + sum + ")", 12, false, "#E2E8F0"));
+                String line = mediaLabels[i] + "  " + NexogramChatStatsMath.formatCountSpaced(report.myMedia[i])
+                        + " / " + NexogramChatStatsMath.formatCountSpaced(report.otherMedia[i])
+                        + " (" + NexogramChatStatsMath.formatPercent(sum, total) + ")";
+                mediaCard.addView(makeLabel(ctx, line, 13, false, cPri));
                 final float myR = report.myMedia[i] / (float) maxM;
                 final float otR = report.otherMedia[i] / (float) maxM;
                 View bar = new View(ctx) {
@@ -1398,33 +1441,38 @@ public class NexogramChatAiHelper {
                         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                         float w = getWidth();
                         float h = getHeight();
-                        p.setColor(Color.parseColor("#243447"));
-                        canvas.drawRoundRect(new RectF(0, 0, w, h), 6, 6, p);
-                        p.setColor(Color.parseColor("#A855F7"));
-                        canvas.drawRoundRect(new RectF(0, 0, w * (myR + otR), h), 6, 6, p);
-                        p.setColor(Color.parseColor("#0A95FF"));
-                        canvas.drawRoundRect(new RectF(0, 0, w * myR, h), 6, 6, p);
+                        p.setColor(Color.parseColor(cTrack));
+                        canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2f, h / 2f, p);
+                        p.setColor(Color.parseColor(cMute));
+                        canvas.drawRoundRect(new RectF(0, 0, w * (myR + otR), h), h / 2f, h / 2f, p);
+                        p.setColor(Color.parseColor(cAccent));
+                        canvas.drawRoundRect(new RectF(0, 0, w * myR, h), h / 2f, h / 2f, p);
                     }
                 };
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(6));
-                lp.setMargins(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(5));
+                        LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(7));
+                lp.setMargins(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(8));
                 mediaCard.addView(bar, lp);
             }
             root.addView(mediaCard);
         }
 
-        // 5. Hours chart + Night percentage
+        // 5. Hours chart (cohesive M3 single-accent)
         final int[] hours = report.hours != null && report.hours.length == 24 ? report.hours : new int[24];
         final int peakH = findPeakIndex(hours);
-        int nightPct = Math.round(report.nightMsgs * 100f / total);
-        LinearLayout hourCard = makeCard(ctx, "#162130", "#26384F");
-        hourCard.addView(makeLabel(ctx, "Время актива по часам (00–23)", 14, true, "#FFFFFF"));
-        hourCard.addView(makeLabel(ctx, "Ночные сообщения (00:00–06:00): " + report.nightMsgs + " (" + nightPct + "%)", 11.5f, false, "#94A3B8"));
+        LinearLayout hourCard = makeCard(ctx, cCard, cStroke);
+        hourCard.addView(makeLabel(ctx, "Активность по часам (00–23)", 15, true, cPri));
+        hourCard.addView(makeLabel(ctx,
+                "Ночью (00–06): " + NexogramChatStatsMath.formatCountSpaced(report.nightMsgs)
+                        + " (" + NexogramChatStatsMath.formatPercent(report.nightMsgs, total) + ")",
+                12.5f, false, cSec));
         final TextView hourDetailTv = makeLabel(ctx,
-                hours[peakH] > 0 ? String.format(Locale.getDefault(), "Пик: %02d:00–%02d:59 (%d сообщ.) · нажмите на столбец", peakH, peakH, hours[peakH])
-                        : "Нажмите на столбец, чтобы увидеть детали часа",
-                12, false, "#60B8FF");
+                hours[peakH] > 0
+                        ? String.format(Locale.getDefault(), "%02d:00–%02d:59 · %s сообщ. (%s)",
+                                peakH, peakH, NexogramChatStatsMath.formatCountSpaced(hours[peakH]),
+                                NexogramChatStatsMath.formatPercent(hours[peakH], total))
+                        : "Нажмите на столбец",
+                13.5f, true, cAccent);
         final int[] selH = new int[]{peakH};
         View hourView = new View(ctx) {
             @Override
@@ -1437,10 +1485,9 @@ public class NexogramChatAiHelper {
                 float step = w / 24f;
                 float bw = Math.max(4f, step - 4f);
                 for (int i = 0; i < 24; i++) {
-                    float bh = Math.max(4f, (hours[i] / (float) maxH) * (h - 8));
-                    p.setColor(i == selH[0] ? Color.parseColor("#38BDF8")
-                            : (i < 6 ? Color.parseColor("#6366F1") : (hours[i] == maxH ? Color.parseColor("#0A95FF") : Color.parseColor("#255685"))));
-                    canvas.drawRoundRect(new RectF(i * step + 2, h - bh, i * step + 2 + bw, h), 4, 4, p);
+                    float bh = Math.max(5f, (hours[i] / (float) maxH) * (h - 8));
+                    p.setColor(Color.parseColor(i == selH[0] ? cAccent : cTrack));
+                    canvas.drawRoundRect(new RectF(i * step + 2, h - bh, i * step + 2 + bw, h), 6, 6, p);
                 }
             }
 
@@ -1450,8 +1497,9 @@ public class NexogramChatAiHelper {
                     int idx = Math.max(0, Math.min(23, (int) (event.getX() / (Math.max(1f, getWidth()) / 24f))));
                     if (selH[0] != idx) {
                         selH[0] = idx;
-                        int pct = Math.round(hours[idx] * 100f / total);
-                        hourDetailTv.setText(String.format(Locale.getDefault(), "%02d:00–%02d:59 · %d сообщ. (%d%%)", idx, idx, hours[idx], pct));
+                        hourDetailTv.setText(String.format(Locale.getDefault(), "%02d:00–%02d:59 · %s сообщ. (%s)",
+                                idx, idx, NexogramChatStatsMath.formatCountSpaced(hours[idx]),
+                                NexogramChatStatsMath.formatPercent(hours[idx], total)));
                         invalidate();
                     }
                     return true;
@@ -1460,101 +1508,168 @@ public class NexogramChatAiHelper {
             }
         };
         LinearLayout.LayoutParams hvLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(72));
-        hvLp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(6));
+                LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(82));
+        hvLp.setMargins(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(8));
         hourCard.addView(hourView, hvLp);
         hourCard.addView(hourDetailTv);
         root.addView(hourCard);
 
-        // 6. Weekdays chart
+        // 6. Interactive Weekdays chart (tappable, shows % right on bars + delta vs average)
         final int[] wds = report.weekdays != null && report.weekdays.length == 7 ? report.weekdays : new int[7];
-        final String[] wdNames = new String[]{"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
+        final float[] wdPcts = NexogramChatStatsMath.buildPercentages(wds);
         final int peakWd = findPeakIndex(wds);
-        LinearLayout wdCard = makeCard(ctx, "#162130", "#26384F");
-        wdCard.addView(makeLabel(ctx, "Активность по дням недели", 14, true, "#FFFFFF"));
-        wdCard.addView(makeLabel(ctx, "Самый активный день: " + wdNames[peakWd] + " (" + wds[peakWd] + " сообщ.)", 12, false, "#34D399"));
+        final int[] selWd = new int[]{peakWd};
+        LinearLayout wdCard = makeCard(ctx, cCard, cStroke);
+        wdCard.addView(makeLabel(ctx, "Активность по дням недели", 15, true, cPri));
+        final TextView wdDetailTv = makeLabel(ctx, NexogramChatStatsMath.formatWeekdaySummary(wds, peakWd), 13.5f, true, cAccent);
+        wdCard.addView(wdDetailTv);
+
         int maxWd = 1;
         for (int v : wds) if (v > maxWd) maxWd = v;
-        LinearLayout wdRow = new LinearLayout(ctx);
+        final LinearLayout wdRow = new LinearLayout(ctx);
         wdRow.setOrientation(LinearLayout.HORIZONTAL);
         wdRow.setGravity(Gravity.BOTTOM);
         LinearLayout.LayoutParams wrLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(68));
-        wrLp.topMargin = AndroidUtilities.dp(8);
+                LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(104));
+        wrLp.topMargin = AndroidUtilities.dp(10);
+        final View[] wdBars = new View[7];
+        final TextView[] wdPctTvs = new TextView[7];
+        final TextView[] wdLblTvs = new TextView[7];
         for (int i = 0; i < 7; i++) {
+            final int dayIdx = i;
             LinearLayout col = new LinearLayout(ctx);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+
+            TextView pctTv = makeLabel(ctx, Math.round(wdPcts[i]) + "%", 11, i == peakWd, i == peakWd ? cAccent : cSec);
+            pctTv.setGravity(Gravity.CENTER);
+            pctTv.setPadding(0, 0, 0, AndroidUtilities.dp(3));
+            wdPctTvs[i] = pctTv;
+            col.addView(pctTv);
+
             View b = new View(ctx);
             GradientDrawable bd = new GradientDrawable();
-            bd.setCornerRadius(AndroidUtilities.dp(6));
-            bd.setColor(i == peakWd ? Color.parseColor("#34D399") : Color.parseColor("#255685"));
+            bd.setCornerRadius(AndroidUtilities.dp(8));
+            bd.setColor(Color.parseColor(i == peakWd ? cAccent : cTrack));
             b.setBackground(bd);
-            int bh = Math.max(AndroidUtilities.dp(6), Math.round((wds[i] / (float) maxWd) * AndroidUtilities.dp(42)));
-            col.addView(b, new LinearLayout.LayoutParams(AndroidUtilities.dp(22), bh));
-            TextView lbl = makeLabel(ctx, wdNames[i], 10.5f, i == peakWd, i == peakWd ? "#FFFFFF" : "#94A3B8");
+            int bh = Math.max(AndroidUtilities.dp(8), Math.round((wds[i] / (float) maxWd) * AndroidUtilities.dp(54)));
+            wdBars[i] = b;
+            col.addView(b, new LinearLayout.LayoutParams(AndroidUtilities.dp(28), bh));
+
+            TextView lbl = makeLabel(ctx, NexogramChatStatsMath.formatWeekdayShort(i), 12.5f, i == peakWd, i == peakWd ? cPri : cSec);
             lbl.setGravity(Gravity.CENTER);
-            lbl.setPadding(0, AndroidUtilities.dp(4), 0, 0);
+            lbl.setPadding(0, AndroidUtilities.dp(5), 0, 0);
+            wdLblTvs[i] = lbl;
             col.addView(lbl);
+
+            col.setOnClickListener(v -> {
+                selWd[0] = dayIdx;
+                wdDetailTv.setText(NexogramChatStatsMath.formatWeekdaySummary(wds, dayIdx));
+                for (int k = 0; k < 7; k++) {
+                    boolean active = k == dayIdx;
+                    GradientDrawable d = new GradientDrawable();
+                    d.setCornerRadius(AndroidUtilities.dp(8));
+                    d.setColor(Color.parseColor(active ? cAccent : cTrack));
+                    wdBars[k].setBackground(d);
+                    wdPctTvs[k].setTextColor(Color.parseColor(active ? cAccent : cSec));
+                    wdPctTvs[k].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                    wdLblTvs[k].setTextColor(Color.parseColor(active ? cPri : cSec));
+                    wdLblTvs[k].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                }
+            });
             wdRow.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         }
         wdCard.addView(wdRow, wrLp);
+        wdCard.addView(makeLabel(ctx, "Нажмите на любой день, чтобы сравнить", 11.5f, false, cSec));
         root.addView(wdCard);
 
-        // 7. Monthly trend
+        // 7. Interactive Monthly trend (readable Russian month names + % share + MoM delta)
         if (report.monthlyTrend != null && report.monthlyTrend.size() >= 2) {
-            LinearLayout mCard = makeCard(ctx, "#162130", "#26384F");
-            mCard.addView(makeLabel(ctx, "Динамика по месяцам", 14, true, "#FFFFFF"));
+            final int mCount = report.monthlyTrend.size();
+            final String[] mLabels = new String[mCount];
+            final int[] mCounts = new int[mCount];
             int maxMo = 1;
-            for (CountItem ci : report.monthlyTrend) if (ci.count > maxMo) maxMo = ci.count;
-            CountItem firstMo = report.monthlyTrend.get(0);
-            CountItem lastMo = report.monthlyTrend.get(report.monthlyTrend.size() - 1);
-            String trend = lastMo.count > firstMo.count * 1.15 ? "Общение растёт"
-                    : (lastMo.count < firstMo.count * 0.85 ? "Общение затихает" : "Стабильный темп");
-            mCard.addView(makeLabel(ctx, trend + " (" + firstMo.label + ": " + firstMo.count + " → " + lastMo.label + ": " + lastMo.count + ")", 12, false, "#FBBF24"));
+            for (int i = 0; i < mCount; i++) {
+                CountItem ci = report.monthlyTrend.get(i);
+                mLabels[i] = ci.label;
+                mCounts[i] = ci.count;
+                if (ci.count > maxMo) maxMo = ci.count;
+            }
+            final int[] selMo = new int[]{mCount - 1};
+            LinearLayout mCard = makeCard(ctx, cCard, cStroke);
+            mCard.addView(makeLabel(ctx, "Динамика по месяцам", 15, true, cPri));
+            final TextView moDetailTv = makeLabel(ctx, NexogramChatStatsMath.formatMonthSummary(mLabels, mCounts, mCount - 1), 13.5f, true, cAccent);
+            mCard.addView(moDetailTv);
+
             LinearLayout moRow = new LinearLayout(ctx);
             moRow.setOrientation(LinearLayout.HORIZONTAL);
             moRow.setGravity(Gravity.BOTTOM);
             LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(56));
-            mrLp.topMargin = AndroidUtilities.dp(8);
-            for (CountItem ci : report.monthlyTrend) {
+                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(92));
+            mrLp.topMargin = AndroidUtilities.dp(10);
+            final View[] moBars = new View[mCount];
+            final TextView[] moLblTvs = new TextView[mCount];
+            int barWidthDp = mCount <= 4 ? 38 : (mCount <= 6 ? 28 : 18);
+            for (int i = 0; i < mCount; i++) {
+                final int idx = i;
                 LinearLayout col = new LinearLayout(ctx);
                 col.setOrientation(LinearLayout.VERTICAL);
                 col.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+
                 View b = new View(ctx);
                 GradientDrawable bd = new GradientDrawable();
-                bd.setCornerRadius(AndroidUtilities.dp(4));
-                bd.setColor(ci.count == maxMo ? Color.parseColor("#F59E0B") : Color.parseColor("#4B3F22"));
+                bd.setCornerRadius(AndroidUtilities.dp(7));
+                bd.setColor(Color.parseColor(i == selMo[0] ? cAccent : cTrack));
                 b.setBackground(bd);
-                int bh = Math.max(AndroidUtilities.dp(4), Math.round((ci.count / (float) maxMo) * AndroidUtilities.dp(34)));
-                col.addView(b, new LinearLayout.LayoutParams(AndroidUtilities.dp(12), bh));
-                String shortM = ci.label.length() >= 7 ? ci.label.substring(5, 7) : ci.label;
-                TextView lbl = makeLabel(ctx, shortM, 9.5f, false, "#94A3B8");
-                lbl.setPadding(0, AndroidUtilities.dp(3), 0, 0);
+                int bh = Math.max(AndroidUtilities.dp(8), Math.round((mCounts[i] / (float) maxMo) * AndroidUtilities.dp(54)));
+                moBars[i] = b;
+                col.addView(b, new LinearLayout.LayoutParams(AndroidUtilities.dp(barWidthDp), bh));
+
+                String shortM = mCount <= 6
+                        ? NexogramChatStatsMath.formatRussianMonthShort(mLabels[i])
+                        : NexogramChatStatsMath.formatRussianMonthShort(mLabels[i]).split(" ")[0];
+                TextView lbl = makeLabel(ctx, shortM, mCount <= 6 ? 11.5f : 10f, i == selMo[0], i == selMo[0] ? cPri : cSec);
+                lbl.setGravity(Gravity.CENTER);
+                lbl.setPadding(0, AndroidUtilities.dp(5), 0, 0);
+                moLblTvs[i] = lbl;
                 col.addView(lbl);
+
+                col.setOnClickListener(v -> {
+                    selMo[0] = idx;
+                    moDetailTv.setText(NexogramChatStatsMath.formatMonthSummary(mLabels, mCounts, idx));
+                    for (int k = 0; k < mCount; k++) {
+                        boolean active = k == idx;
+                        GradientDrawable d = new GradientDrawable();
+                        d.setCornerRadius(AndroidUtilities.dp(7));
+                        d.setColor(Color.parseColor(active ? cAccent : cTrack));
+                        moBars[k].setBackground(d);
+                        moLblTvs[k].setTextColor(Color.parseColor(active ? cPri : cSec));
+                        moLblTvs[k].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                    }
+                });
                 moRow.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
             }
             mCard.addView(moRow, mrLp);
+            mCard.addView(makeLabel(ctx, "Нажмите на месяц, чтобы увидеть долю и динамику", 11.5f, false, cSec));
             root.addView(mCard);
         }
 
-        // 8. Top phrases (You & Other)
-        renderCountCard(ctx, root, "Ваши самые частые сообщения", report.myTopPhrases, "#38BDF8", true);
-        renderCountCard(ctx, root, "Самые частые сообщения (" + peer + ")", report.otherTopPhrases, "#A855F7", true);
+        // 8. Top phrases (You & Other) — cohesive M3 palette
+        renderCountCard(ctx, root, "Ваши частые сообщения", report.myTopPhrases, cCard, cStroke, cPri, cSec, cTrack, cAccent, true);
+        renderCountCard(ctx, root, "Частые сообщения (" + peer + ")", report.otherTopPhrases, cCard, cStroke, cPri, cSec, cTrack, cMute, true);
 
         // 9. Top words
-        renderCountCard(ctx, root, "Топ слов в чате", report.topWords, "#F59E0B", false);
+        renderCountCard(ctx, root, "Топ слов в чате", report.topWords, cCard, cStroke, cPri, cSec, cTrack, cAccent, false);
 
         // 10. Longest message
         if (report.longestLen > 0 && !TextUtils.isEmpty(report.longestText)) {
-            LinearLayout longCard = makeCard(ctx, "#162130", "#26384F");
-            longCard.addView(makeLabel(ctx, "Самое длинное сообщение", 14, true, "#FFFFFF"));
-            longCard.addView(makeLabel(ctx, report.longestAuthor + " · " + report.longestLen + " симв. · " + report.longestDate, 12, true, "#60B8FF"));
+            LinearLayout longCard = makeCard(ctx, cCard, cStroke);
+            longCard.addView(makeLabel(ctx, "Самое длинное сообщение", 15, true, cPri));
+            longCard.addView(makeLabel(ctx, report.longestAuthor + " · " + NexogramChatStatsMath.formatCountSpaced(report.longestLen) + " симв. · " + report.longestDate, 12.5f, true, cAccent));
             String preview = report.longestText.length() > 180 ? report.longestText.substring(0, 180) + "..." : report.longestText;
-            longCard.addView(makeLabel(ctx, preview, 12, false, "#CBD5E1"));
+            longCard.addView(makeLabel(ctx, preview, 13.5f, false, cSec));
             longCard.setOnClickListener(v -> new AlertDialog.Builder(ctx)
-                    .setTitle(report.longestAuthor + " (" + report.longestLen + " симв.)")
+                    .setTitle(report.longestAuthor + " (" + NexogramChatStatsMath.formatCountSpaced(report.longestLen) + " симв.)")
                     .setMessage(report.longestText)
                     .setPositiveButton("Закрыть", null)
                     .show());
@@ -1568,73 +1683,99 @@ public class NexogramChatAiHelper {
         row1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r1Lp.setMargins(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(6));
-        Button shareBtn = new Button(ctx);
-        shareBtn.setText("Поделиться");
-        shareBtn.setTextColor(Color.WHITE);
-        shareBtn.setAllCaps(false);
-        NexogramM3Ui.attachButtonMorph(shareBtn, Color.parseColor("#1C2736"), Color.parseColor("#2B415C"), 1, 20, 10);
-        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
-        shLp.setMargins(0, 0, AndroidUtilities.dp(5), 0);
-        row1.addView(shareBtn, shLp);
+        r1Lp.setMargins(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(8));
 
-        Button appendBtn = new Button(ctx);
-        appendBtn.setText("Обновить (новые)");
-        appendBtn.setTextColor(Color.WHITE);
-        appendBtn.setAllCaps(false);
-        NexogramM3Ui.attachButtonMorph(appendBtn, Color.parseColor("#0A95FF"), 0, 0, 20, 10);
-        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
-        apLp.setMargins(AndroidUtilities.dp(5), 0, 0, 0);
-        row1.addView(appendBtn, apLp);
+        Button sharePngBtn = new Button(ctx);
+        sharePngBtn.setText("Картинка PNG");
+        sharePngBtn.setTextColor(Color.parseColor(cAccentText));
+        sharePngBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        sharePngBtn.setAllCaps(false);
+        NexogramM3Ui.attachButtonMorph(sharePngBtn, Color.parseColor(cAccent), 0, 0, 22, 12);
+        LinearLayout.LayoutParams pngLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(46), 1f);
+        pngLp.setMargins(0, 0, AndroidUtilities.dp(5), 0);
+        row1.addView(sharePngBtn, pngLp);
+
+        Button shareTextBtn = new Button(ctx);
+        shareTextBtn.setText("Текст");
+        shareTextBtn.setTextColor(Color.parseColor(cPri));
+        shareTextBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        shareTextBtn.setAllCaps(false);
+        NexogramM3Ui.attachButtonMorph(shareTextBtn, Color.parseColor(cBtnTonal), Color.parseColor(cStroke), 1, 22, 12);
+        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(46), 1f);
+        shLp.setMargins(AndroidUtilities.dp(5), 0, 0, 0);
+        row1.addView(shareTextBtn, shLp);
         root.addView(row1, r1Lp);
 
         LinearLayout row2 = new LinearLayout(ctx);
         row2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r2Lp.setMargins(0, 0, 0, AndroidUtilities.dp(6));
+        r2Lp.setMargins(0, 0, 0, AndroidUtilities.dp(8));
+
+        Button appendBtn = new Button(ctx);
+        appendBtn.setText("Обновить");
+        appendBtn.setTextColor(Color.parseColor(cPri));
+        appendBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        appendBtn.setAllCaps(false);
+        NexogramM3Ui.attachButtonMorph(appendBtn, Color.parseColor(cBtnTonal), Color.parseColor(cStroke), 1, 22, 12);
+        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(44), 1f);
+        apLp.setMargins(0, 0, AndroidUtilities.dp(5), 0);
+        row2.addView(appendBtn, apLp);
+
         Button copyBtn = new Button(ctx);
         copyBtn.setText("Копировать");
-        copyBtn.setTextColor(Color.WHITE);
+        copyBtn.setTextColor(Color.parseColor(cPri));
+        copyBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
         copyBtn.setAllCaps(false);
-        NexogramM3Ui.attachButtonMorph(copyBtn, Color.parseColor("#1C2736"), 0, 0, 20, 10);
-        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
-        cpLp.setMargins(0, 0, AndroidUtilities.dp(5), 0);
+        NexogramM3Ui.attachButtonMorph(copyBtn, Color.parseColor(cBtnTonal), Color.parseColor(cStroke), 1, 22, 12);
+        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(44), 1f);
+        cpLp.setMargins(AndroidUtilities.dp(5), 0, 0, 0);
         row2.addView(copyBtn, cpLp);
+        root.addView(row2, r2Lp);
 
+        LinearLayout row3 = new LinearLayout(ctx);
+        row3.setOrientation(LinearLayout.HORIZONTAL);
         Button closeBtn = new Button(ctx);
         closeBtn.setText("Готово");
-        closeBtn.setTextColor(Color.WHITE);
+        closeBtn.setTextColor(Color.parseColor(cPri));
+        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
         closeBtn.setAllCaps(false);
-        NexogramM3Ui.attachButtonMorph(closeBtn, Color.parseColor("#2563EB"), 0, 0, 20, 10);
-        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(42), 1f);
-        clLp.setMargins(AndroidUtilities.dp(5), 0, 0, 0);
-        row2.addView(closeBtn, clLp);
-        root.addView(row2, r2Lp);
+        NexogramM3Ui.attachButtonMorph(closeBtn, Color.parseColor(cCard), Color.parseColor(cStroke), 1, 22, 12);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(44), 1f);
+        if (onNewAnalysis != null) clLp.setMargins(0, 0, AndroidUtilities.dp(5), 0);
+        row3.addView(closeBtn, clLp);
 
         if (onNewAnalysis != null) {
             Button newBtn = new Button(ctx);
-            newBtn.setText("Новый анализ (заново)");
-            newBtn.setTextColor(Color.WHITE);
+            newBtn.setText("Заново");
+            newBtn.setTextColor(Color.parseColor(cSec));
+            newBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
             newBtn.setAllCaps(false);
-            NexogramM3Ui.attachButtonMorph(newBtn, Color.parseColor("#162334"), Color.parseColor("#2B415C"), 1, 20, 10);
-            root.addView(newBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(40)));
+            NexogramM3Ui.attachButtonMorph(newBtn, Color.parseColor(cCard), Color.parseColor(cStroke), 1, 22, 12);
+            LinearLayout.LayoutParams nwLp = new LinearLayout.LayoutParams(0, AndroidUtilities.dp(44), 1f);
+            nwLp.setMargins(AndroidUtilities.dp(5), 0, 0, 0);
+            row3.addView(newBtn, nwLp);
             newBtn.setOnClickListener(v -> {
                 if (dlgHolder[0] != null) dlgHolder[0].dismiss();
                 onNewAnalysis.run();
             });
         }
+        root.addView(row3);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx).setView(scroll).create();
         dlgHolder[0] = dialog;
         if (dialog.getWindow() != null) {
             GradientDrawable winBg = new GradientDrawable();
-            winBg.setColor(Color.parseColor("#0E1621"));
-            winBg.setCornerRadius(AndroidUtilities.dp(24));
+            winBg.setColor(Color.parseColor(cBg));
+            winBg.setCornerRadius(AndroidUtilities.dp(26));
             dialog.getWindow().setBackgroundDrawable(winBg);
         }
 
-        shareBtn.setOnClickListener(v -> {
+        sharePngBtn.setOnClickListener(v -> {
+            Toast.makeText(ctx, "Готовлю карточку PNG...", Toast.LENGTH_SHORT).show();
+            NexogramChatShareCard.shareAsPng(ctx, report, dark);
+        });
+        shareTextBtn.setOnClickListener(v -> {
             try {
                 Intent send = new Intent(Intent.ACTION_SEND);
                 send.setType("text/plain");
@@ -1771,29 +1912,44 @@ public class NexogramChatAiHelper {
         step[0].run();
     }
 
-    private static void renderCountCard(Context ctx, LinearLayout container, String title, List<CountItem> items, String barHex, boolean quote) {
+    private static void renderCountCard(
+            Context ctx,
+            LinearLayout container,
+            String title,
+            List<CountItem> items,
+            String cardHex,
+            String strokeHex,
+            String priHex,
+            String secHex,
+            String trackHex,
+            String barHex,
+            boolean quote
+    ) {
         if (items == null || items.isEmpty()) return;
-        LinearLayout card = makeCard(ctx, "#162130", "#26384F");
-        card.addView(makeLabel(ctx, title, 14, true, "#FFFFFF"));
+        LinearLayout card = makeCard(ctx, cardHex, strokeHex);
+        card.addView(makeLabel(ctx, title, 15, true, priHex));
         int maxCnt = Math.max(1, items.get(0).count);
         for (int i = 0; i < Math.min(8, items.size()); i++) {
             CountItem it = items.get(i);
-            String txt = quote ? ("«" + it.label + "» — " + it.count + "×") : (it.label + " — " + it.count + "×");
-            card.addView(makeLabel(ctx, txt, 12, false, "#E2E8F0"));
+            String txt = quote
+                    ? ("«" + it.label + "»  ·  " + NexogramChatStatsMath.formatCountSpaced(it.count) + "×")
+                    : (it.label + "  ·  " + NexogramChatStatsMath.formatCountSpaced(it.count) + "×");
+            card.addView(makeLabel(ctx, txt, 13.5f, false, i == 0 ? priHex : secHex));
             final float ratio = it.count / (float) maxCnt;
             View bar = new View(ctx) {
                 @Override
                 protected void onDraw(Canvas canvas) {
                     Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    p.setColor(Color.parseColor("#243447"));
-                    canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), 6, 6, p);
+                    float h = getHeight();
+                    p.setColor(Color.parseColor(trackHex));
+                    canvas.drawRoundRect(new RectF(0, 0, getWidth(), h), h / 2f, h / 2f, p);
                     p.setColor(Color.parseColor(barHex));
-                    canvas.drawRoundRect(new RectF(0, 0, getWidth() * ratio, getHeight()), 6, 6, p);
+                    canvas.drawRoundRect(new RectF(0, 0, getWidth() * ratio, h), h / 2f, h / 2f, p);
                 }
             };
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(6));
-            lp.setMargins(0, AndroidUtilities.dp(2), 0, AndroidUtilities.dp(5));
+                    LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(7));
+            lp.setMargins(0, AndroidUtilities.dp(3), 0, AndroidUtilities.dp(8));
             card.addView(bar, lp);
         }
         container.addView(card);
@@ -1802,12 +1958,16 @@ public class NexogramChatAiHelper {
     private static LinearLayout makeCard(Context ctx, String bgHex, String strokeHex) {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
-        int pad = AndroidUtilities.dp(14);
+        int pad = AndroidUtilities.dp(16);
         card.setPadding(pad, pad, pad, pad);
-        NexogramM3Ui.applyLiquidGlassCard(card, Color.parseColor(bgHex), Color.parseColor(strokeHex), 20);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor(bgHex));
+        bg.setStroke(AndroidUtilities.dp(1), Color.parseColor(strokeHex));
+        bg.setCornerRadius(AndroidUtilities.dp(22));
+        card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, 0, 0, AndroidUtilities.dp(10));
+        lp.setMargins(0, 0, 0, AndroidUtilities.dp(12));
         card.setLayoutParams(lp);
         return card;
     }
