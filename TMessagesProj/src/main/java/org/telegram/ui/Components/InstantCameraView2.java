@@ -207,7 +207,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         textureOverlayView.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View target, Outline outline) {
-                outline.setOval(0, 0, target.getWidth(), target.getHeight());
+                int w = target.getWidth();
+                int h = target.getHeight();
+                outline.setRoundRect(0, 0, w, h, com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(Math.min(w, h)));
             }
         });
         textureOverlayView.setClipToOutline(true);
@@ -1494,7 +1496,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         view.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View target, Outline outline) {
-                outline.setOval(0, 0, target.getWidth(), target.getHeight());
+                int w = target.getWidth();
+                int h = target.getHeight();
+                outline.setRoundRect(0, 0, w, h, com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(Math.min(w, h)));
             }
         });
         view.setClipToOutline(true);
