@@ -53,7 +53,6 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         BUBBLE_INPUT,
         SQUIRCLE_BUBBLES,
         MUSIC_ISLAND,
-        SQUARE_ROUND_VIDEOS,
         LOCAL_PREMIUM,
         YANDEX_MUSIC_TOKEN,
         ANTI_TTL,
@@ -116,7 +115,6 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asCheck(ItemId.BUBBLE_INPUT.id, "Поле ввода пузырём").setChecked(NexogramConfig.isBubbleInputEnabled()))
         items.add(UItem.asCheck(ItemId.SQUIRCLE_BUBBLES.id, "Squircle-пузыри сообщений").setChecked(NexogramConfig.isSquircleBubblesEnabled()))
         items.add(UItem.asCheck(ItemId.MUSIC_ISLAND.id, "Музыкальный островок сверху").setChecked(NexogramConfig.isMusicIslandEnabled()))
-        items.add(UItem.asCheck(ItemId.SQUARE_ROUND_VIDEOS.id, "Показывать углы кружков (квадратные)").setChecked(NexogramConfig.isSquareRoundVideos()))
         items.add(UItem.asCheck(ItemId.LOCAL_PREMIUM.id, "Локальный Telegram Premium (staticGram)").setChecked(NexogramConfig.isLocalPremiumEnabled()))
         val hasYmToken = NexogramConfig.getYandexMusicToken().isNotEmpty()
         items.add(UItem.asButton(ItemId.YANDEX_MUSIC_TOKEN.id, "Яндекс Музыка (OAuth-токен)", if (hasYmToken) "Подключено" else "Не задан"))
@@ -288,10 +286,6 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.MUSIC_ISLAND -> {
                 NexogramConfig.setMusicIslandEnabled(!NexogramConfig.isMusicIslandEnabled())
-                listView.adapter?.update(true)
-            }
-            ItemId.SQUARE_ROUND_VIDEOS -> {
-                NexogramConfig.setSquareRoundVideos(!NexogramConfig.isSquareRoundVideos())
                 listView.adapter?.update(true)
             }
             ItemId.LOCAL_PREMIUM -> {
