@@ -9690,29 +9690,59 @@ public class ChatActivityEnterView extends FrameLayout implements
             liveWhisperPill = new android.widget.LinearLayout(ctx);
             liveWhisperPill.setOrientation(android.widget.LinearLayout.HORIZONTAL);
             liveWhisperPill.setGravity(Gravity.CENTER_VERTICAL);
-            int pH = AndroidUtilities.dp(14);
-            int pV = AndroidUtilities.dp(8);
+            int pH = AndroidUtilities.dp(12);
+            int pV = AndroidUtilities.dp(10);
             liveWhisperPill.setPadding(pH, pV, pH, pV);
+            liveWhisperPill.setElevation(AndroidUtilities.dp(4));
+
+            int panelBg = getThemedColor(Theme.key_chat_messagePanelBackground);
+            int panelText = getThemedColor(Theme.key_chat_messagePanelText);
+            int panelHint = getThemedColor(Theme.key_chat_messagePanelHint);
+            int panelIcon = getThemedColor(Theme.key_chat_messagePanelIcons);
+            int accentColor = getThemedColor(Theme.key_chat_messagePanelSend);
+            int dividerColor = getThemedColor(Theme.key_divider);
+
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(AndroidUtilities.dp(18));
-            bg.setColor(0xE6141C27);
-            bg.setStroke(AndroidUtilities.dp(1), 0x33FFFFFF);
+            bg.setCornerRadius(AndroidUtilities.dp(20));
+            bg.setColor(panelBg);
+            bg.setStroke(Math.max(1, AndroidUtilities.dp(0.5f)), dividerColor);
             liveWhisperPill.setBackground(bg);
 
+            // Native Telegram animated transcribe icon (same drawable as TranscribeButton)
+            android.widget.ImageView iconView = new android.widget.ImageView(ctx);
+            iconView.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            RLottieDrawable transcribeIcon = new RLottieDrawable(R.raw.transcribe_in, AndroidUtilities.dp(24), AndroidUtilities.dp(24));
+            transcribeIcon.setAutoRepeat(1);
+            transcribeIcon.setColorFilter(new PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN));
+            transcribeIcon.start();
+            iconView.setImageDrawable(transcribeIcon);
+            android.widget.LinearLayout.LayoutParams iconLp = new android.widget.LinearLayout.LayoutParams(
+                    AndroidUtilities.dp(32), AndroidUtilities.dp(32));
+            iconLp.rightMargin = AndroidUtilities.dp(8);
+            liveWhisperPill.addView(iconView, iconLp);
+
             liveWhisperText = new android.widget.TextView(ctx);
-            liveWhisperText.setTextColor(0xFFFFFFFF);
-            liveWhisperText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            liveWhisperText.setMaxLines(3);
+            liveWhisperText.setTextColor(panelText);
+            liveWhisperText.setHintTextColor(panelHint);
+            liveWhisperText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+            liveWhisperText.setLineSpacing(AndroidUtilities.dp(2), 1f);
+            liveWhisperText.setMaxLines(4);
             liveWhisperText.setEllipsize(TextUtils.TruncateAt.START);
             liveWhisperPill.addView(liveWhisperText, new android.widget.LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
 
+            // Native Telegram themed action button
             liveWhisperUseBtn = new android.widget.TextView(ctx);
             liveWhisperUseBtn.setText("В текст");
-            liveWhisperUseBtn.setTextColor(0xFFFFFFFF);
-            liveWhisperUseBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            liveWhisperUseBtn.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
+            liveWhisperUseBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             liveWhisperUseBtn.setTypeface(AndroidUtilities.bold());
-            liveWhisperUseBtn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
-            com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(liveWhisperUseBtn, 0xFF0A95FF, 0, 0, 14, 7);
+            liveWhisperUseBtn.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
+            android.graphics.drawable.GradientDrawable btnBg = new android.graphics.drawable.GradientDrawable();
+            btnBg.setCornerRadius(AndroidUtilities.dp(16));
+            btnBg.setColor(accentColor);
+            liveWhisperUseBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                    AndroidUtilities.dp(16), accentColor,
+                    androidx.core.graphics.ColorUtils.blendARGB(accentColor, 0xFF000000, 0.16f)));
             liveWhisperUseBtn.setOnClickListener(v -> {
                 String txt = liveWhisperLastText;
                 if (TextUtils.isEmpty(txt)) return;
@@ -9726,13 +9756,16 @@ public class ChatActivityEnterView extends FrameLayout implements
             android.widget.LinearLayout.LayoutParams btnLp = new android.widget.LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
             btnLp.leftMargin = AndroidUtilities.dp(10);
             liveWhisperPill.addView(liveWhisperUseBtn, btnLp);
-            sizeNotifierLayout.addView(liveWhisperPill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 12, 0, 12, 68));
+            sizeNotifierLayout.addView(liveWhisperPill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 10, 0, 10, 66));
         }
         liveWhisperLastText = "";
         boolean usingTinyAsr = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isTinyAsrReady();
-        liveWhisperText.setText(usingTinyAsr ? "TinyASR слушает в реальном времени..." : "Whisper слушает в реальном времени...");
+        liveWhisperText.setText(usingTinyAsr ? "Слушаю речь..." : "Идёт расшифровка...");
         liveWhisperUseBtn.setVisibility(View.GONE);
+        liveWhisperPill.setAlpha(0f);
+        liveWhisperPill.setTranslationY(AndroidUtilities.dp(8));
         liveWhisperPill.setVisibility(View.VISIBLE);
+        liveWhisperPill.animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
         if (!liveWhisperRunning) {
             liveWhisperRunning = true;
             if (usingTinyAsr) {
