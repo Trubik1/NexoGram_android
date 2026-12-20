@@ -10675,6 +10675,57 @@ public class MessagesController extends BaseController implements NotificationCe
         });
     }
 
+    public void nexogramPushStatusNow() {
+        if (!getUserConfig().isClientActivated()) {
+            return;
+        }
+        final boolean targetOffline = com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.computeTargetOfflineFlag(
+                com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(),
+                com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePacketsRaw(),
+                com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()
+        );
+        if (statusRequest != 0) {
+            getConnectionsManager().cancelRequest(statusRequest, true);
+            statusRequest = 0;
+        }
+        statusSettingState = targetOffline ? 2 : 1;
+        lastStatusUpdateTime = 0;
+        TL_account.updateStatus req = new TL_account.updateStatus();
+        req.offline = targetOffline;
+        statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
+            statusRequest = 0;
+            statusSettingState = 0;
+            if (error == null) {
+                lastStatusUpdateTime = System.currentTimeMillis();
+                offlineSent = com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.nextOfflineSentAfterSuccess(targetOffline);
+                if (!targetOffline) {
+                    int nowSec = getConnectionsManager().getCurrentTime();
+                    com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(nowSec);
+                    TLRPC.User self = getUserConfig().getCurrentUser();
+                    if (self != null) {
+                        TLRPC.TL_userStatusOnline online = new TLRPC.TL_userStatusOnline();
+                        online.expires = nowSec + 300;
+                        self.status = online;
+                        AndroidUtilities.runOnUIThread(() ->
+                                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_STATUS)
+                        );
+                    }
+                } else {
+                    int nowSec = getConnectionsManager().getCurrentTime();
+                    TLRPC.User self = getUserConfig().getCurrentUser();
+                    if (self != null) {
+                        TLRPC.TL_userStatusOffline off = new TLRPC.TL_userStatusOffline();
+                        off.expires = Math.max(1, nowSec);
+                        self.status = off;
+                        AndroidUtilities.runOnUIThread(() ->
+                                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_STATUS)
+                        );
+                    }
+                }
+            }
+        }, ConnectionsManager.RequestFlagFailOnServerErrors);
+    }
+
     public void updateTimerProc() {
         long currentTime = System.currentTimeMillis();
 
@@ -10692,16 +10743,22 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
 
                         TL_account.updateStatus req = new TL_account.updateStatus();
-                        req.offline = !com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets();
+                        final boolean targetOffline = com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.computeTargetOfflineFlag(
+                                com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(),
+                                com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePacketsRaw(),
+                                com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()
+                        );
+                        req.offline = targetOffline;
                         statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
                             if (error == null) {
                                 lastStatusUpdateTime = System.currentTimeMillis();
-                                offlineSent = false;
+                                offlineSent = com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.nextOfflineSentAfterSuccess(targetOffline);
                                 statusSettingState = 0;
                             } else {
                                 if (lastStatusUpdateTime != 0) {
                                     lastStatusUpdateTime += 5000;
                                 }
+                                statusSettingState = 0;
                             }
                             statusRequest = 0;
                         });
