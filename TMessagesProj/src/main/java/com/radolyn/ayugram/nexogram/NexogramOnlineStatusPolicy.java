@@ -1,0 +1,54 @@
+package com.radolyn.ayugram.nexogram;
+
+/**
+ * Pure policy rules for own profile status, Ghost Mode, and online status packet sync.
+ * Covered by pure JVM unit tests in NexogramOnlineAndStatsTest.
+ */
+public final class NexogramOnlineStatusPolicy {
+
+    private NexogramOnlineStatusPolicy() {
+    }
+
+    /**
+     * Decides whether the user's OWN profile should display "Online" vs real last-seen time.
+     */
+    public static boolean shouldShowSelfOnline(
+            boolean ghostModeEnabled,
+            boolean sendOnlinePackets,
+            boolean alwaysOnlineActiveNow,
+            int statusExpiresSec,
+            int currentTimeSec
+    ) {
+        if (ghostModeEnabled || !sendOnlinePackets) {
+            return false;
+        }
+        if (alwaysOnlineActiveNow) {
+            return true;
+        }
+        return statusExpiresSec > currentTimeSec;
+    }
+
+    /**
+     * Computes the `offline` field to send in TL_account.updateStatus.
+     */
+    public static boolean computeTargetOfflineFlag(
+            boolean ghostModeEnabled,
+            boolean sendOnlinePackets,
+            boolean alwaysOnlineActiveNow
+    ) {
+        if (ghostModeEnabled) {
+            return true;
+        }
+        if (alwaysOnlineActiveNow) {
+            return false;
+        }
+        return !sendOnlinePackets;
+    }
+
+    /**
+     * Tracks whether the last successfully sent updateStatus request marked the user offline.
+     */
+    public static boolean nextOfflineSentAfterSuccess(boolean requestOffline) {
+        return requestOffline;
+    }
+}
