@@ -8765,7 +8765,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 photoImage.setAllowDecodeSingleFrame(true);
                                 boolean autoDownload = false;
                                 if (MessageObject.isRoundVideoDocument(document)) {
-                                    photoImage.setRoundRadius(AndroidUtilities.roundMessageSize / 2);
+                                    photoImage.setRoundRadius(com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(AndroidUtilities.roundMessageSize));
                                     canChangeRadius = false;
                                     autoDownload = DownloadController.getInstance(currentAccount).canDownloadMedia(currentMessageObject);
                                 } else if (MessageObject.isGifDocument(document, messageObject.hasValidGroupId())) {
@@ -8807,7 +8807,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             }
                             clearBlurredImage(blurredPhotoImage);
                             if (photoImage.getBitmap() != null && !photoImage.getBitmap().isRecycled() && (currentMessageObject.hasMediaSpoilers() && !currentMessageObject.isMediaSpoilersRevealed || fitPhotoImage)) {
-                                blurredPhotoImage.setImageBitmap(Utilities.stackBlurBitmapMax(photoImage.getBitmap(), currentMessageObject.isRoundVideo()));
+                                blurredPhotoImage.setImageBitmap(Utilities.stackBlurBitmapMax(photoImage.getBitmap(), currentMessageObject.isRoundVideo() && !com.radolyn.ayugram.nexogram.NexogramConfig.isSquareRoundVideos()));
                                 blurredPhotoImage.setColorFilter(getFancyBlurFilter());
                             }
                             drawPhotoImage = true;
@@ -9677,7 +9677,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                     clearBlurredImage(blurredPhotoImage);
                     if (photoImage.getBitmap() != null && !photoImage.getBitmap().isRecycled() && (currentMessageObject.hasMediaSpoilers() && !currentMessageObject.isMediaSpoilersRevealed || fitPhotoImage)) {
-                        blurredPhotoImage.setImageBitmap(Utilities.stackBlurBitmapMax(photoImage.getBitmap(), currentMessageObject.isRoundVideo()));
+                        blurredPhotoImage.setImageBitmap(Utilities.stackBlurBitmapMax(photoImage.getBitmap(), currentMessageObject.isRoundVideo() && !com.radolyn.ayugram.nexogram.NexogramConfig.isSquareRoundVideos()));
                         blurredPhotoImage.setColorFilter(getFancyBlurFilter());
                     }
                 } else {
@@ -9894,7 +9894,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         if (drawBackground) {
                             h = 0;
                         }
-                        photoImage.setRoundRadius(w / 2);
+                        photoImage.setRoundRadius(com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadius(w));
                         canChangeRadius = false;
                     } else if (messageObject.needDrawBluredPreview() && !messageObject.hasExtendedMediaPreview()) {
                         if (AndroidUtilities.isTablet()) {
@@ -10388,7 +10388,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 clearBlurredImage(blurredPhotoImage);
                 if (photoImage.getBitmap() != null && !photoImage.getBitmap().isRecycled() && (currentMessageObject.hasMediaSpoilers() && !currentMessageObject.isMediaSpoilersRevealed || fitPhotoImage)) {
-                    blurredPhotoImage.setImageBitmap(Utilities.stackBlurBitmapMax(photoImage.getBitmap(), currentMessageObject.isRoundVideo()));
+                    blurredPhotoImage.setImageBitmap(Utilities.stackBlurBitmapMax(photoImage.getBitmap(), currentMessageObject.isRoundVideo() && !com.radolyn.ayugram.nexogram.NexogramConfig.isSquareRoundVideos()));
                     blurredPhotoImage.setColorFilter(getFancyBlurFilter());
                 }
                 setMessageObjectInternal(messageObject);
@@ -13628,15 +13628,28 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         int paintAlpha = Theme.chat_radialProgressPaint.getAlpha();
         float paintWidth = Theme.chat_radialProgressPaint.getStrokeWidth();
         float audioProgress = roundProgressAlpha == 1f ? currentMessageObject.audioProgress : lastDrawingAudioProgress;
+        boolean squareRound = com.radolyn.ayugram.nexogram.NexogramConfig.isSquareRoundVideos();
+        float roundCornerRad = com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadiusF(rect.width());
         if (pauseProgress > 0) {
             float radius = rect.width() / 2f;
             Theme.chat_radialProgressPaint.setStrokeWidth(paintWidth + paintWidth * 0.5f * roundToPauseProgress);
             Theme.chat_radialProgressPaint.setAlpha((int) (paintAlpha * roundToPauseProgress * 0.3f));
-            canvas.drawCircle(rect.centerX(), rect.centerY(), radius, Theme.chat_radialProgressPaint);
+            if (squareRound) {
+                canvas.drawRoundRect(rect, roundCornerRad, roundCornerRad, Theme.chat_radialProgressPaint);
+            } else {
+                canvas.drawCircle(rect.centerX(), rect.centerY(), radius, Theme.chat_radialProgressPaint);
+            }
             Theme.chat_radialProgressPaint.setAlpha(paintAlpha);
 
-            seekbarRoundX = (float) (rect.centerX() + Math.sin(Math.toRadians(-360 * audioProgress + 180)) * radius);
-            seekbarRoundY = (float) (rect.centerY() + Math.cos(Math.toRadians(-360 * audioProgress + 180)) * radius);
+            if (squareRound) {
+                float[] pt = new float[2];
+                com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getProgressPoint(rect, roundCornerRad, audioProgress, pt);
+                seekbarRoundX = pt[0];
+                seekbarRoundY = pt[1];
+            } else {
+                seekbarRoundX = (float) (rect.centerX() + Math.sin(Math.toRadians(-360 * audioProgress + 180)) * radius);
+                seekbarRoundY = (float) (rect.centerY() + Math.cos(Math.toRadians(-360 * audioProgress + 180)) * radius);
+            }
             Theme.chat_radialProgressPausedSeekbarPaint.setColor(Color.WHITE);
             Theme.chat_radialProgressPausedSeekbarPaint.setAlpha((int) (255 * Math.min(1f, pauseProgress) * (!hasLinkPreview ? 1f - getVideoTranscriptionProgress() : 1)));
             canvas.drawCircle(seekbarRoundX, seekbarRoundY, dp(3) + dp(5) * pauseProgress + dp(3) * roundToPauseProgress2, Theme.chat_radialProgressPausedSeekbarPaint);
@@ -13654,11 +13667,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 oldAplha = Theme.chat_radialProgressPaint.getAlpha();
             }
             Theme.chat_radialProgressPaint.setAlpha((int) (paintAlpha * (1f - roundSeekbarOutAlpha)));
-            canvas.drawArc(rect, -90, 360 * audioProgress, false, Theme.chat_radialProgressPaint);
+            com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.drawProgress(canvas, rect, roundCornerRad, audioProgress, Theme.chat_radialProgressPaint);
             Theme.chat_radialProgressPaint.setAlpha((int) (paintAlpha * roundSeekbarOutAlpha));
-            canvas.drawArc(rect, -90, 360 * roundSeekbarOutProgress, false, Theme.chat_radialProgressPaint);
+            com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.drawProgress(canvas, rect, roundCornerRad, roundSeekbarOutProgress, Theme.chat_radialProgressPaint);
         } else {
-            canvas.drawArc(rect, -90, 360 * audioProgress, false, Theme.chat_radialProgressPaint);
+            com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.drawProgress(canvas, rect, roundCornerRad, audioProgress, Theme.chat_radialProgressPaint);
         }
         if (oldAplha != -1) {
             Theme.chat_radialProgressPaint.setAlpha(oldAplha);
@@ -13836,17 +13849,26 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 drawTime = true;
             } else {
                 if (currentMessageObject.type == MessageObject.TYPE_ROUND_VIDEO && Theme.chat_roundVideoShadow != null) {
-                    float x = photoImage.getImageX() - dp(3);
-                    float y = photoImage.getImageY() - dp(2);
-                    int wasAlpha = 255; // Theme.chat_roundVideoShadow.getAlpha();
-                    Theme.chat_roundVideoShadow.setAlpha((int) (255 * (1f - getVideoTranscriptionProgress())));
-                    Theme.chat_roundVideoShadow.setBounds((int) x, (int) y, (int) (x + photoImage.getImageWidth() + dp(6)), (int) (y + photoImage.getImageHeight() + dp(6)));
-                    Theme.chat_roundVideoShadow.draw(canvas);
-                    Theme.chat_roundVideoShadow.setAlpha(wasAlpha);
+                    boolean sqRound = com.radolyn.ayugram.nexogram.NexogramConfig.isSquareRoundVideos();
+                    if (!sqRound) {
+                        float x = photoImage.getImageX() - dp(3);
+                        float y = photoImage.getImageY() - dp(2);
+                        int wasAlpha = 255; // Theme.chat_roundVideoShadow.getAlpha();
+                        Theme.chat_roundVideoShadow.setAlpha((int) (255 * (1f - getVideoTranscriptionProgress())));
+                        Theme.chat_roundVideoShadow.setBounds((int) x, (int) y, (int) (x + photoImage.getImageWidth() + dp(6)), (int) (y + photoImage.getImageHeight() + dp(6)));
+                        Theme.chat_roundVideoShadow.draw(canvas);
+                        Theme.chat_roundVideoShadow.setAlpha(wasAlpha);
+                    }
 
                     if (!photoImage.hasBitmapImage() || photoImage.getCurrentAlpha() != 1) {
                         Theme.chat_docBackPaint.setColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outBubble : Theme.key_chat_inBubble));
-                        canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2, Theme.chat_docBackPaint);
+                        if (sqRound) {
+                            float rr = com.radolyn.ayugram.nexogram.NexogramRoundVideoHelper.getCornerRadiusF(photoImage.getImageWidth());
+                            AndroidUtilities.rectTmp.set(photoImage.getImageX(), photoImage.getImageY(), photoImage.getImageX2(), photoImage.getImageY2());
+                            canvas.drawRoundRect(AndroidUtilities.rectTmp, rr, rr, Theme.chat_docBackPaint);
+                        } else {
+                            canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2, Theme.chat_docBackPaint);
+                        }
                     }
                 }
                 drawMediaCheckBox = mediaCheckBox != null && (checkBoxVisible || mediaCheckBox.getProgress() != 0 || checkBoxAnimationInProgress) && currentMessagesGroup != null;
