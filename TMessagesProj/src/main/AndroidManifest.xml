@@ -694,6 +694,10 @@
             android:name="com.radolyn.ayugram.nexogram.NexogramFakeNotifyReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name="com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>
