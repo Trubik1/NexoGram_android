@@ -1,0 +1,77 @@
+package com.radolyn.ayugram.nexogram;
+
+import org.junit.Test;
+
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+/**
+ * TDD unit tests for the Year-in-Review ("Итоги") swipeable chat summary slides
+ * (Yandex Music / Spotify Wrapped style).
+ */
+public class NexogramWrappedSlidesTest {
+
+    @Test
+    public void buildSlides_producesOrderedStorySlidesWithCorrectTitles() {
+        List<NexogramWrappedSlideBuilder.SlideMeta> slides = NexogramWrappedSlideBuilder.buildOrder(
+                true,  // hasReplyTimes
+                true,  // hasMedia
+                true,  // hasMonthly
+                true,  // hasMyPhrases
+                true,  // hasOtherPhrases
+                true,  // hasTopWords
+                true   // hasLongest
+        );
+        assertEquals(9, slides.size());
+        assertEquals(NexogramWrappedSlideBuilder.KIND_INTRO, slides.get(0).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_BALANCE, slides.get(1).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_REPLIES, slides.get(2).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_STREAK, slides.get(3).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_HOURS, slides.get(4).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_WEEKDAYS, slides.get(5).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_MONTHS, slides.get(6).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_TOP, slides.get(7).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_OUTRO, slides.get(8).kind);
+    }
+
+    @Test
+    public void buildSlides_skipsEmptyOptionalSlides() {
+        List<NexogramWrappedSlideBuilder.SlideMeta> slides = NexogramWrappedSlideBuilder.buildOrder(
+                false, false, false, false, false, false, false
+        );
+        // Always keeps: Intro, Balance, Streak, Hours, Weekdays, Outro
+        assertEquals(6, slides.size());
+        assertEquals(NexogramWrappedSlideBuilder.KIND_INTRO, slides.get(0).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_OUTRO, slides.get(slides.size() - 1).kind);
+    }
+
+    @Test
+    public void tapZone_movesPrevCenterOrNext() {
+        // Left 30% -> previous (-1)
+        assertEquals(-1, NexogramWrappedSlideBuilder.resolveTapAction(0.10f));
+        assertEquals(-1, NexogramWrappedSlideBuilder.resolveTapAction(0.29f));
+        // Middle/right -> next (+1)
+        assertEquals(1, NexogramWrappedSlideBuilder.resolveTapAction(0.35f));
+        assertEquals(1, NexogramWrappedSlideBuilder.resolveTapAction(0.95f));
+    }
+
+    @Test
+    public void clampIndex_staysWithinBounds() {
+        assertEquals(0, NexogramWrappedSlideBuilder.clampIndex(-2, 6));
+        assertEquals(0, NexogramWrappedSlideBuilder.clampIndex(0, 6));
+        assertEquals(5, NexogramWrappedSlideBuilder.clampIndex(5, 6));
+        assertEquals(5, NexogramWrappedSlideBuilder.clampIndex(9, 6));
+        assertEquals(0, NexogramWrappedSlideBuilder.clampIndex(0, 0));
+    }
+
+    @Test
+    public void personalityBadge_describesChatStyle() {
+        // High night share -> Night owls
+        assertTrue(NexogramWrappedSlideBuilder.describePace(300, 1000, 60).contains("Ночн"));
+        // High streak -> Unstoppable
+        assertTrue(NexogramWrappedSlideBuilder.describePace(50, 1000, 45).contains("Серия"));
+        // Default -> Active chat
+        assertFalse(NexogramWrappedSlideBuilder.describePace(20, 500, 3).isEmpty());
+    }
+}
