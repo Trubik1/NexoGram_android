@@ -1,0 +1,104 @@
+package com.radolyn.ayugram.nexogram;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Pure validation, entity serialization (including custom/premium emoji),
+ * and dry-run safety policy for scheduled Star Gifts.
+ * Zero Android dependencies; covered by NexogramVoiceAndGiftTest.
+ */
+public final class NexogramScheduledGiftLogic {
+
+    public static final class EmojiEntityRecord {
+        public final int offset;
+        public final int length;
+        public final long documentId;
+
+        public EmojiEntityRecord(int offset, int length, long documentId) {
+            this.offset = offset;
+            this.length = length;
+            this.documentId = documentId;
+        }
+    }
+
+    private NexogramScheduledGiftLogic() {
+    }
+
+    /**
+     * Validates a scheduled gift request. Returns null when valid, or Russian error message.
+     */
+    public static String validate(long giftId, long dialogId, long triggerAtMs, long nowMs) {
+        if (giftId <= 0L) {
+            return "Не выбран подарок";
+        }
+        if (dialogId == 0L) {
+            return "Не выбран получатель";
+        }
+        if (triggerAtMs <= nowMs + 5_000L) {
+            return "Выберите время в будущем";
+        }
+        return null;
+    }
+
+    /**
+     * Strictly guarantees dry-run mode NEVER invokes payments.sendStarsForm.
+     */
+    public static boolean shouldChargeStars(boolean dryRun) {
+        return !dryRun;
+    }
+
+    public static String serializeEntities(List<EmojiEntityRecord> list) {
+        if (list == null || list.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (EmojiEntityRecord r : list) {
+            if (r == null || r.length <= 0 || r.documentId == 0L) continue;
+            if (sb.length() > 0) sb.append(';');
+            sb.append(r.offset).append(':').append(r.length).append(':').append(r.documentId);
+        }
+        return sb.toString();
+    }
+
+    public static List<EmojiEntityRecord> deserializeEntities(String raw) {
+        List<EmojiEntityRecord> out = new ArrayList<>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return out;
+        }
+        String[] parts = raw.split(";");
+        for (String part : parts) {
+            String[] fields = part.trim().split(":");
+            if (fields.length != 3) continue;
+            try {
+                int off = Integer.parseInt(fields[0].trim());
+                int len = Integer.parseInt(fields[1].trim());
+                long docId = Long.parseLong(fields[2].trim());
+                if (off >= 0 && len > 0 && docId != 0L) {
+                    out.add(new EmojiEntityRecord(off, len, docId));
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static String formatDryRunSummary(
+            long starsAmount,
+            boolean anonymous,
+            boolean upgrade,
+            int customEmojiCount,
+            String messageText
+    ) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Проверка Telegram пройдена (звёзды НЕ списаны)\n\n");
+        sb.append("Цена: ").append(starsAmount).append(" зв.\n");
+        sb.append("Анонимно: ").append(anonymous ? "да" : "нет").append('\n');
+        sb.append("С улучшением: ").append(upgrade ? "да" : "нет").append('\n');
+        sb.append("Премиум-эмодзи: ").append(customEmojiCount).append('\n');
+        if (messageText != null && !messageText.trim().isEmpty()) {
+            sb.append("Текст: ").append(messageText.trim());
+        }
+        return sb.toString().trim();
+    }
+}
