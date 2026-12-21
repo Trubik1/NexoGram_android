@@ -685,6 +685,10 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
 
     private fun handleLocalVoiceModelClick() {
         val ctx = parentActivity ?: return
+        com.radolyn.ayugram.nexogram.NexogramDictationSettingsSheet.show(ctx, resourceProvider) {
+            listView.adapter?.update(true)
+        }
+        if (true) return
         if (NexogramLocalVoiceModel.isTinyAsrReady()) {
             AlertDialog.Builder(ctx)
                 .setTitle("Telegram TinyASR (RU/EN/UK)")
