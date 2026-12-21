@@ -1292,6 +1292,11 @@ public class NexogramChatAiHelper {
         if (ctx == null || report == null) return;
         final String peer = TextUtils.isEmpty(report.title) ? "Собеседник" : report.title;
         final String shareText = formatReportForShare(report);
+        Runnable appendAction = dialogId != 0L
+                ? () -> appendNewMessages(ctx, report, currentAccount, dialogId, peer, fragment, loadedMessages)
+                : null;
+        NexogramChatWrappedDialog.show(ctx, report, shareText, appendAction, onNewAnalysis);
+        if (true) return;
         SimpleDateFormat sdf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
 
         final boolean dark = org.telegram.ui.ActionBar.Theme.isCurrentThemeDark();
