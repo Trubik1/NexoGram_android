@@ -1,0 +1,111 @@
+package com.radolyn.ayugram.nexogram;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+/**
+ * TDD unit tests written BEFORE implementing:
+ * 1) TG 13.3 Live Dictation text formatting & language helpers
+ * 2) Scheduled Star Gift payload (with custom/premium emoji entities), validation & dry-run safety
+ */
+public class NexogramVoiceAndGiftTest {
+
+    // --- 1. Dictation (TG 13.3) ---
+
+    @Test
+    public void paragraphSplitting_splitsOnlyWhenLongerThan300CharsAndEnabled() {
+        String shortText = "Привет, как дела? Всё отлично.";
+        assertEquals(shortText, NexogramDictationTextLogic.formatParagraphs(shortText, true));
+        assertEquals(shortText, NexogramDictationTextLogic.formatParagraphs(shortText, false));
+
+        String longText =
+                "Сегодня мы долго обсуждали обновление клиента и проверили все основные экраны на телефоне. " +
+                "Всё работает быстро, но нужно поправить оформление панели диктовки чтобы она не перекрывала кнопки. " +
+                "После этого мы добавим удобный таймер прямо внутрь стандартного окна отправки подарков в чате. " +
+                "Там важно сохранить поддержку текста, премиум эмодзи и анонимного режима без лишних меню. " +
+                "А перед реальной отправкой мы обязательно проверим форму через тестовый запрос без списания звёзд.";
+        assertTrue(longText.length() > 300);
+
+        String unchanged = NexogramDictationTextLogic.formatParagraphs(longText, false);
+        assertFalse(unchanged.contains("\n\n"));
+
+        String split = NexogramDictationTextLogic.formatParagraphs(longText, true);
+        assertTrue("Expected paragraph break in: " + split, split.contains("\n\n"));
+    }
+
+    @Test
+    public void deltaHighlightSplit_marksOnlyNewTrailingPhrase() {
+        int[] range = NexogramDictationTextLogic.computeNewTailRange("Привет, как дела", "Привет, как дела сегодня");
+        assertEquals(16, range[0]);
+        assertEquals(24, range[1]);
+
+        int[] empty = NexogramDictationTextLogic.computeNewTailRange("Привет", "Привет");
+        assertEquals(6, empty[0]);
+        assertEquals(6, empty[1]);
+
+        int[] fullNew = NexogramDictationTextLogic.computeNewTailRange("", "Привет");
+        assertEquals(0, fullNew[0]);
+        assertEquals(6, fullNew[1]);
+    }
+
+    @Test
+    public void languageLabels_returnExpectedRussianNames() {
+        assertEquals("Автоопределение", NexogramDictationTextLogic.getLanguageLabel("auto"));
+        assertEquals("Русский", NexogramDictationTextLogic.getLanguageLabel("ru"));
+        assertEquals("Английский", NexogramDictationTextLogic.getLanguageLabel("en"));
+        assertEquals("Украинский", NexogramDictationTextLogic.getLanguageLabel("uk"));
+        assertEquals("Белорусский", NexogramDictationTextLogic.getLanguageLabel("be"));
+    }
+
+    // --- 2. Scheduled Star Gifts (timer + anonymous + premium emoji + dry-run) ---
+
+    @Test
+    public void giftValidation_rejectsInvalidGiftOrPastTime() {
+        long now = 1_800_000_000_000L;
+        assertNotNull(NexogramScheduledGiftLogic.validate(0L, 123L, now + 60_000L, now));
+        assertNotNull(NexogramScheduledGiftLogic.validate(55L, 0L, now + 60_000L, now));
+        assertNotNull(NexogramScheduledGiftLogic.validate(55L, 123L, now - 5_000L, now));
+        assertNull(NexogramScheduledGiftLogic.validate(55L, 123L, now + 60_000L, now));
+    }
+
+    @Test
+    public void giftEmojiEntities_roundtripPreservesCustomEmojiIdsAndOffsets() {
+        List<NexogramScheduledGiftLogic.EmojiEntityRecord> orig = Arrays.asList(
+                new NexogramScheduledGiftLogic.EmojiEntityRecord(0, 2, 5368324170671202286L),
+                new NexogramScheduledGiftLogic.EmojiEntityRecord(10, 2, 5123456789012345678L)
+        );
+        String serialized = NexogramScheduledGiftLogic.serializeEntities(orig);
+        List<NexogramScheduledGiftLogic.EmojiEntityRecord> parsed = NexogramScheduledGiftLogic.deserializeEntities(serialized);
+
+        assertEquals(2, parsed.size());
+        assertEquals(0, parsed.get(0).offset);
+        assertEquals(2, parsed.get(0).length);
+        assertEquals(5368324170671202286L, parsed.get(0).documentId);
+        assertEquals(10, parsed.get(1).offset);
+        assertEquals(2, parsed.get(1).length);
+        assertEquals(5123456789012345678L, parsed.get(1).documentId);
+
+        assertTrue(NexogramScheduledGiftLogic.deserializeEntities("").isEmpty());
+        assertEquals("", NexogramScheduledGiftLogic.serializeEntities(Collections.emptyList()));
+    }
+
+    @Test
+    public void giftSendMode_neverChargesDuringDryRun() {
+        assertFalse(NexogramScheduledGiftLogic.shouldChargeStars(true));
+        assertTrue(NexogramScheduledGiftLogic.shouldChargeStars(false));
+    }
+
+    @Test
+    public void giftSummary_mentionsAnonymousAndEmojiCount() {
+        String s = NexogramScheduledGiftLogic.formatDryRunSummary(50L, true, true, 2, "С днём рождения!");
+        assertTrue(s.contains("50"));
+        assertTrue(s.contains("Анонимно: да"));
+        assertTrue(s.contains("Премиум-эмодзи: 2"));
+        assertTrue(s.contains("звёзды НЕ списаны"));
+    }
+}
