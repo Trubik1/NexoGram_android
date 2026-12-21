@@ -9632,6 +9632,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private android.widget.LinearLayout liveWhisperPill;
     private android.widget.TextView liveWhisperText;
     private android.widget.TextView liveWhisperUseBtn;
+    private android.widget.TextView liveWhisperLangChip;
     private String liveWhisperLastText = "";
     private volatile boolean liveWhisperRunning = false;
     private volatile boolean liveWhisperBusy = false;
@@ -9666,8 +9667,25 @@ public class ChatActivityEnterView extends FrameLayout implements
                             liveWhisperBusy = false;
                             if (!liveWhisperRunning || liveWhisperText == null) return;
                             if (txt != null && !txt.trim().isEmpty()) {
-                                liveWhisperLastText = txt.trim();
-                                liveWhisperText.setText(liveWhisperLastText);
+                                String formatted = com.radolyn.ayugram.nexogram.NexogramDictationTextLogic.formatParagraphs(
+                                        txt.trim(),
+                                        com.radolyn.ayugram.nexogram.NexogramConfig.isDictationSplitParagraphs()
+                                );
+                                int[] tail = com.radolyn.ayugram.nexogram.NexogramDictationTextLogic.computeNewTailRange(
+                                        liveWhisperLastText, formatted
+                                );
+                                liveWhisperLastText = formatted;
+                                if (tail[1] > tail[0]) {
+                                    android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder(formatted);
+                                    ssb.setSpan(
+                                            new android.text.style.ForegroundColorSpan(0xFF60B8FF),
+                                            tail[0], tail[1],
+                                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                                    );
+                                    liveWhisperText.setText(ssb);
+                                } else {
+                                    liveWhisperText.setText(formatted);
+                                }
                                 if (liveWhisperUseBtn != null) liveWhisperUseBtn.setVisibility(View.VISIBLE);
                             }
                         });
@@ -9682,67 +9700,89 @@ public class ChatActivityEnterView extends FrameLayout implements
     };
 
     private void startLiveWhisperLoop() {
-        if (!com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isModelReady() || sizeNotifierLayout == null) {
+        if (!com.radolyn.ayugram.nexogram.NexogramConfig.isLiveDictationEnabled()
+                || !com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isModelReady()
+                || sizeNotifierLayout == null) {
             return;
         }
         if (liveWhisperPill == null) {
             android.content.Context ctx = getContext();
+            final boolean dark = Theme.isCurrentThemeDark();
+            final int glassChipBg = dark ? 0xCC1E2936 : 0xE6FFFFFF;
+            final int glassStroke = dark ? 0x38FFFFFF : 0x22000000;
+            final int glassBubbleBg = dark ? 0xD916202C : 0xF2FFFFFF;
+            final int textPri = dark ? 0xFFFFFFFF : 0xFF111827;
+
+            // Outer vertical container: [Top Chips Row] + [Live Text Glass Bubble]
             liveWhisperPill = new android.widget.LinearLayout(ctx);
-            liveWhisperPill.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            liveWhisperPill.setGravity(Gravity.CENTER_VERTICAL);
-            int pH = AndroidUtilities.dp(12);
-            int pV = AndroidUtilities.dp(10);
-            liveWhisperPill.setPadding(pH, pV, pH, pV);
-            liveWhisperPill.setElevation(AndroidUtilities.dp(4));
+            liveWhisperPill.setOrientation(android.widget.LinearLayout.VERTICAL);
 
-            int panelBg = getThemedColor(Theme.key_chat_messagePanelBackground);
-            int panelText = getThemedColor(Theme.key_chat_messagePanelText);
-            int panelHint = getThemedColor(Theme.key_chat_messagePanelHint);
-            int panelIcon = getThemedColor(Theme.key_chat_messagePanelIcons);
-            int accentColor = getThemedColor(Theme.key_chat_messagePanelSend);
-            int dividerColor = getThemedColor(Theme.key_divider);
+            // Row 1: [Settings Gear] [Language Chip] [Send Text Chip]
+            android.widget.LinearLayout chipsRow = new android.widget.LinearLayout(ctx);
+            chipsRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            chipsRow.setGravity(Gravity.CENTER_VERTICAL);
 
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(AndroidUtilities.dp(20));
-            bg.setColor(panelBg);
-            bg.setStroke(Math.max(1, AndroidUtilities.dp(0.5f)), dividerColor);
-            liveWhisperPill.setBackground(bg);
+            android.widget.ImageView gearBtn = new android.widget.ImageView(ctx);
+            gearBtn.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            gearBtn.setImageResource(R.drawable.msg_settings);
+            gearBtn.setColorFilter(new PorterDuffColorFilter(textPri, PorterDuff.Mode.SRC_IN));
+            android.graphics.drawable.GradientDrawable gearBg = new android.graphics.drawable.GradientDrawable();
+            gearBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            gearBg.setColor(glassChipBg);
+            gearBg.setStroke(Math.max(1, AndroidUtilities.dp(0.8f)), glassStroke);
+            gearBtn.setBackground(gearBg);
+            gearBtn.setOnClickListener(v -> com.radolyn.ayugram.nexogram.NexogramDictationSettingsSheet.show(
+                    ctx, resourcesProvider, () -> {
+                        if (liveWhisperLangChip != null) {
+                            liveWhisperLangChip.setText(com.radolyn.ayugram.nexogram.NexogramDictationTextLogic.getLanguageLabel(
+                                    com.radolyn.ayugram.nexogram.NexogramConfig.getDictationLanguage()));
+                        }
+                    }));
+            chipsRow.addView(gearBtn, LayoutHelper.createLinear(36, 36, 0, 0, 8, 0));
 
-            // Native Telegram animated transcribe icon (same drawable as TranscribeButton)
-            android.widget.ImageView iconView = new android.widget.ImageView(ctx);
-            iconView.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-            RLottieDrawable transcribeIcon = new RLottieDrawable(R.raw.transcribe_in, AndroidUtilities.dp(24), AndroidUtilities.dp(24));
-            transcribeIcon.setAutoRepeat(1);
-            transcribeIcon.setColorFilter(new PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN));
-            transcribeIcon.start();
-            iconView.setImageDrawable(transcribeIcon);
-            android.widget.LinearLayout.LayoutParams iconLp = new android.widget.LinearLayout.LayoutParams(
-                    AndroidUtilities.dp(32), AndroidUtilities.dp(32));
-            iconLp.rightMargin = AndroidUtilities.dp(8);
-            liveWhisperPill.addView(iconView, iconLp);
+            // Language pill chip
+            android.widget.LinearLayout langPill = new android.widget.LinearLayout(ctx);
+            langPill.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            langPill.setGravity(Gravity.CENTER_VERTICAL);
+            langPill.setPadding(AndroidUtilities.dp(10), 0, AndroidUtilities.dp(12), 0);
+            android.graphics.drawable.GradientDrawable langBg = new android.graphics.drawable.GradientDrawable();
+            langBg.setCornerRadius(AndroidUtilities.dp(18));
+            langBg.setColor(glassChipBg);
+            langBg.setStroke(Math.max(1, AndroidUtilities.dp(0.8f)), glassStroke);
+            langPill.setBackground(langBg);
+            android.widget.ImageView globeIv = new android.widget.ImageView(ctx);
+            globeIv.setImageResource(R.drawable.msg_language);
+            globeIv.setColorFilter(new PorterDuffColorFilter(textPri, PorterDuff.Mode.SRC_IN));
+            langPill.addView(globeIv, LayoutHelper.createLinear(18, 18, 0, 0, 6, 0));
+            liveWhisperLangChip = new android.widget.TextView(ctx);
+            liveWhisperLangChip.setText(com.radolyn.ayugram.nexogram.NexogramDictationTextLogic.getLanguageLabel(
+                    com.radolyn.ayugram.nexogram.NexogramConfig.getDictationLanguage()));
+            liveWhisperLangChip.setTextColor(textPri);
+            liveWhisperLangChip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            liveWhisperLangChip.setTypeface(AndroidUtilities.bold());
+            langPill.addView(liveWhisperLangChip);
+            langPill.setOnClickListener(v -> com.radolyn.ayugram.nexogram.NexogramDictationSettingsSheet.show(
+                    ctx, resourcesProvider, () -> {
+                        if (liveWhisperLangChip != null) {
+                            liveWhisperLangChip.setText(com.radolyn.ayugram.nexogram.NexogramDictationTextLogic.getLanguageLabel(
+                                    com.radolyn.ayugram.nexogram.NexogramConfig.getDictationLanguage()));
+                        }
+                    }));
+            chipsRow.addView(langPill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 8, 0));
 
-            liveWhisperText = new android.widget.TextView(ctx);
-            liveWhisperText.setTextColor(panelText);
-            liveWhisperText.setHintTextColor(panelHint);
-            liveWhisperText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
-            liveWhisperText.setLineSpacing(AndroidUtilities.dp(2), 1f);
-            liveWhisperText.setMaxLines(4);
-            liveWhisperText.setEllipsize(TextUtils.TruncateAt.START);
-            liveWhisperPill.addView(liveWhisperText, new android.widget.LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
-
-            // Native Telegram themed action button
+            // "Отправить" pill chip (stops recording & sends recognized text directly)
             liveWhisperUseBtn = new android.widget.TextView(ctx);
-            liveWhisperUseBtn.setText("В текст");
-            liveWhisperUseBtn.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
-            liveWhisperUseBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            liveWhisperUseBtn.setText("Отправить");
+            liveWhisperUseBtn.setTextColor(textPri);
+            liveWhisperUseBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
             liveWhisperUseBtn.setTypeface(AndroidUtilities.bold());
-            liveWhisperUseBtn.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
-            android.graphics.drawable.GradientDrawable btnBg = new android.graphics.drawable.GradientDrawable();
-            btnBg.setCornerRadius(AndroidUtilities.dp(16));
-            btnBg.setColor(accentColor);
-            liveWhisperUseBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
-                    AndroidUtilities.dp(16), accentColor,
-                    androidx.core.graphics.ColorUtils.blendARGB(accentColor, 0xFF000000, 0.16f)));
+            liveWhisperUseBtn.setGravity(Gravity.CENTER);
+            liveWhisperUseBtn.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
+            android.graphics.drawable.GradientDrawable sendPillBg = new android.graphics.drawable.GradientDrawable();
+            sendPillBg.setCornerRadius(AndroidUtilities.dp(18));
+            sendPillBg.setColor(glassChipBg);
+            sendPillBg.setStroke(Math.max(1, AndroidUtilities.dp(0.8f)), glassStroke);
+            liveWhisperUseBtn.setBackground(sendPillBg);
             liveWhisperUseBtn.setOnClickListener(v -> {
                 String txt = liveWhisperLastText;
                 if (TextUtils.isEmpty(txt)) return;
@@ -9752,16 +9792,53 @@ public class ChatActivityEnterView extends FrameLayout implements
                 recordingAudioVideo = false;
                 updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE, false);
                 setFieldText(txt);
+                sendMessage();
             });
-            android.widget.LinearLayout.LayoutParams btnLp = new android.widget.LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
-            btnLp.leftMargin = AndroidUtilities.dp(10);
-            liveWhisperPill.addView(liveWhisperUseBtn, btnLp);
+            chipsRow.addView(liveWhisperUseBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36));
+            liveWhisperPill.addView(chipsRow, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+
+            // Row 2: Liquid Glass live text bubble (tap to move text into input field for editing)
+            android.widget.LinearLayout bubble = new android.widget.LinearLayout(ctx);
+            bubble.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            bubble.setGravity(Gravity.CENTER_VERTICAL);
+            bubble.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(11), AndroidUtilities.dp(14), AndroidUtilities.dp(11));
+            bubble.setElevation(AndroidUtilities.dp(5));
+            android.graphics.drawable.GradientDrawable bubbleBg = new android.graphics.drawable.GradientDrawable();
+            bubbleBg.setCornerRadius(AndroidUtilities.dp(20));
+            bubbleBg.setColor(glassBubbleBg);
+            bubbleBg.setStroke(Math.max(1, AndroidUtilities.dp(1f)), dark ? 0x4460B8FF : 0x261A73E8);
+            bubble.setBackground(bubbleBg);
+            bubble.setOnClickListener(v -> {
+                String txt = liveWhisperLastText;
+                if (TextUtils.isEmpty(txt)) return;
+                stopLiveWhisperLoop();
+                MediaController.getInstance().stopRecording(0, false, 0, voiceOnce, 0);
+                if (delegate != null) delegate.needStartRecordAudio(0);
+                recordingAudioVideo = false;
+                updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE, false);
+                setFieldText(txt);
+                openKeyboard();
+            });
+
+            liveWhisperText = new android.widget.TextView(ctx);
+            liveWhisperText.setTextColor(textPri);
+            liveWhisperText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f);
+            liveWhisperText.setLineSpacing(AndroidUtilities.dp(2.5f), 1f);
+            liveWhisperText.setMaxLines(4);
+            liveWhisperText.setEllipsize(TextUtils.TruncateAt.START);
+            bubble.addView(liveWhisperText, new android.widget.LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+            liveWhisperPill.addView(bubble, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             sizeNotifierLayout.addView(liveWhisperPill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 10, 0, 10, 96));
         }
-        // Position cleanly above ChatActivityEnterView so it never covers the record/send buttons
+        if (liveWhisperLangChip != null) {
+            liveWhisperLangChip.setText(com.radolyn.ayugram.nexogram.NexogramDictationTextLogic.getLanguageLabel(
+                    com.radolyn.ayugram.nexogram.NexogramConfig.getDictationLanguage()));
+        }
+        // Position cleanly above ChatActivityEnterView (never overlapping record/pause/send buttons)
         if (liveWhisperPill.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) liveWhisperPill.getLayoutParams();
-            int minOffset = Math.max(AndroidUtilities.dp(88), getMeasuredHeight() + AndroidUtilities.dp(12));
+            int minOffset = Math.max(AndroidUtilities.dp(92), getMeasuredHeight() + AndroidUtilities.dp(14));
             if (lp.bottomMargin != minOffset) {
                 lp.bottomMargin = minOffset;
                 liveWhisperPill.setLayoutParams(lp);
