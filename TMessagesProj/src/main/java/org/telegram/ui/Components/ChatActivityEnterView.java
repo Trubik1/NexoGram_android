@@ -9756,7 +9756,16 @@ public class ChatActivityEnterView extends FrameLayout implements
             android.widget.LinearLayout.LayoutParams btnLp = new android.widget.LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
             btnLp.leftMargin = AndroidUtilities.dp(10);
             liveWhisperPill.addView(liveWhisperUseBtn, btnLp);
-            sizeNotifierLayout.addView(liveWhisperPill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 10, 0, 10, 66));
+            sizeNotifierLayout.addView(liveWhisperPill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 10, 0, 10, 96));
+        }
+        // Position cleanly above ChatActivityEnterView so it never covers the record/send buttons
+        if (liveWhisperPill.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) liveWhisperPill.getLayoutParams();
+            int minOffset = Math.max(AndroidUtilities.dp(88), getMeasuredHeight() + AndroidUtilities.dp(12));
+            if (lp.bottomMargin != minOffset) {
+                lp.bottomMargin = minOffset;
+                liveWhisperPill.setLayoutParams(lp);
+            }
         }
         liveWhisperLastText = "";
         boolean usingTinyAsr = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isTinyAsrReady();
