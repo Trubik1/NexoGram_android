@@ -342,6 +342,38 @@ public final class NexogramConfig {
         prefs().edit().putBoolean("auto_transcribe_voice", v).apply();
     }
 
+    public static boolean isLiveDictationEnabled() {
+        return prefs().getBoolean("live_dictation_enabled", true);
+    }
+
+    public static void setLiveDictationEnabled(boolean v) {
+        prefs().edit().putBoolean("live_dictation_enabled", v).apply();
+    }
+
+    public static String getDictationLanguage() {
+        return prefs().getString("dictation_language", "ru");
+    }
+
+    public static void setDictationLanguage(String lang) {
+        prefs().edit().putString("dictation_language", lang == null ? "ru" : lang.trim()).apply();
+    }
+
+    public static boolean isDictationSplitParagraphs() {
+        return prefs().getBoolean("dictation_split_paragraphs", true);
+    }
+
+    public static void setDictationSplitParagraphs(boolean v) {
+        prefs().edit().putBoolean("dictation_split_paragraphs", v).apply();
+    }
+
+    public static boolean isVoiceTranscribeCloudMode() {
+        return prefs().getBoolean("voice_transcribe_cloud_mode", false);
+    }
+
+    public static void setVoiceTranscribeCloudMode(boolean cloud) {
+        prefs().edit().putBoolean("voice_transcribe_cloud_mode", cloud).apply();
+    }
+
     public static int getLastOnlineTimestampSec() {
         return prefs().getInt("last_real_online_sec", 0);
     }
