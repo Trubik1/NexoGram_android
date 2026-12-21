@@ -484,6 +484,73 @@ public class SendGiftSheet extends BottomSheetWithRecyclerListView implements No
         }
         valueContainerView.addView(soldTextView2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.RIGHT, 11, 0, 11, 0));
 
+        if (starGift != null && auction == null) {
+            LinearLayout nexoTimerRow = new LinearLayout(context);
+            nexoTimerRow.setOrientation(LinearLayout.HORIZONTAL);
+            int pillBg = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+            int pillText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            int pillAccent = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+
+            TextView timerBtn = new TextView(context);
+            timerBtn.setText("По таймеру");
+            timerBtn.setTextColor(pillText);
+            timerBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            timerBtn.setTypeface(AndroidUtilities.bold());
+            timerBtn.setGravity(Gravity.CENTER);
+            timerBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                    dp(12), pillBg, androidx.core.graphics.ColorUtils.blendARGB(pillBg, pillAccent, 0.14f)));
+            timerBtn.setOnClickListener(v -> {
+                java.util.Calendar cal = java.util.Calendar.getInstance();
+                cal.add(java.util.Calendar.MINUTE, 10);
+                new android.app.DatePickerDialog(context, (dpView, y, m, d) -> {
+                    cal.set(y, m, d);
+                    new android.app.TimePickerDialog(context, (tpView, hh, mm) -> {
+                        cal.set(java.util.Calendar.HOUR_OF_DAY, hh);
+                        cal.set(java.util.Calendar.MINUTE, mm);
+                        cal.set(java.util.Calendar.SECOND, 0);
+                        long whenMs = cal.getTimeInMillis();
+                        String err = com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.schedule(
+                                context, currentAccount, starGift.id, dialogId, anonymous, upgrade, getMessage(), whenMs
+                        );
+                        if (err != null) {
+                            android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_SHORT).show();
+                        } else {
+                            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault());
+                            android.widget.Toast.makeText(context,
+                                    "Подарок запланирован на " + sdf.format(new java.util.Date(whenMs)),
+                                    android.widget.Toast.LENGTH_LONG).show();
+                            AndroidUtilities.hideKeyboard(messageEdit);
+                            dismiss();
+                        }
+                    }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show();
+                }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+            });
+            nexoTimerRow.addView(timerBtn, LayoutHelper.createLinear(0, 38, 1f, 0, 0, 5, 0));
+
+            TextView dryRunBtn = new TextView(context);
+            dryRunBtn.setText("Тест (0 зв.)");
+            dryRunBtn.setTextColor(pillAccent);
+            dryRunBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            dryRunBtn.setTypeface(AndroidUtilities.bold());
+            dryRunBtn.setGravity(Gravity.CENTER);
+            dryRunBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                    dp(12), androidx.core.graphics.ColorUtils.setAlphaComponent(pillAccent, 26),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(pillAccent, 50)));
+            dryRunBtn.setOnClickListener(v -> {
+                dryRunBtn.setEnabled(false);
+                dryRunBtn.setAlpha(0.6f);
+                com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.runDryRunValidation(
+                        context, currentAccount, starGift.id, dialogId, anonymous, upgrade, getMessage(),
+                        () -> {
+                            dryRunBtn.setEnabled(true);
+                            dryRunBtn.setAlpha(1f);
+                        }
+                );
+            });
+            nexoTimerRow.addView(dryRunBtn, LayoutHelper.createLinear(0, 38, 0.85f, 5, 0, 0, 0));
+            buttonContainer.addView(nexoTimerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38, 10, 10, 10, 0));
+        }
+
         button = new ButtonWithCounterView(context, resourcesProvider);
         button.setRound();
         setButtonText(false);
