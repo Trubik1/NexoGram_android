@@ -250,12 +250,22 @@ public final class NexogramChatShareCard {
             c.drawText("Недостаточно текстовых данных", pad + 40f, y + 125f, tp);
         }
 
-        // Footer
+        // Footer + daypart & emoji summary
+        String dpSummary = NexogramChatStatsMath.formatDayPartSummary(r.dayParts);
+        StringBuilder extraLine = new StringBuilder("Ритм: ").append(dpSummary);
+        if (r.topEmojis != null && !r.topEmojis.isEmpty()) {
+            extraLine.append("  ·  ");
+            for (int i = 0; i < Math.min(3, r.topEmojis.size()); i++) {
+                if (i > 0) extraLine.append(" ");
+                extraLine.append(r.topEmojis.get(i).label);
+            }
+        }
         tp.setColor(textSec);
         tp.setTypeface(Typeface.DEFAULT);
-        tp.setTextSize(24f);
+        tp.setTextSize(23f);
         tp.setTextAlign(Paint.Align.CENTER);
-        c.drawText("Посчитано локально в Nexogram", CARD_W / 2f, CARD_H - 46f, tp);
+        c.drawText(extraLine.toString(), CARD_W / 2f, CARD_H - 78f, tp);
+        c.drawText("Посчитано локально в Nexogram", CARD_W / 2f, CARD_H - 42f, tp);
         tp.setTextAlign(Paint.Align.LEFT);
 
         return bmp;
