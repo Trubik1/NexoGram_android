@@ -18,6 +18,7 @@ public final class NexogramWrappedSlideBuilder {
     public static final int KIND_MONTHS = 6;
     public static final int KIND_TOP = 7;
     public static final int KIND_OUTRO = 8;
+    public static final int KIND_STYLE = 9;
 
     public static final class SlideMeta {
         public final int kind;
@@ -41,11 +42,27 @@ public final class NexogramWrappedSlideBuilder {
             boolean hasTopWords,
             boolean hasLongest
     ) {
+        return buildOrder(hasReplyTimes, false, hasMedia, hasMonthly, hasMyPhrases, hasOtherPhrases, hasTopWords, hasLongest);
+    }
+
+    public static List<SlideMeta> buildOrder(
+            boolean hasReplyTimes,
+            boolean hasStyle,
+            boolean hasMedia,
+            boolean hasMonthly,
+            boolean hasMyPhrases,
+            boolean hasOtherPhrases,
+            boolean hasTopWords,
+            boolean hasLongest
+    ) {
         List<SlideMeta> out = new ArrayList<>();
         out.add(new SlideMeta(KIND_INTRO, "ИТОГИ ЧАТА"));
         out.add(new SlideMeta(KIND_BALANCE, "КТО БОЛЬШЕ ПИШЕТ"));
         if (hasReplyTimes) {
             out.add(new SlideMeta(KIND_REPLIES, "СКОРОСТЬ ОТВЕТА"));
+        }
+        if (hasStyle) {
+            out.add(new SlideMeta(KIND_STYLE, "СТИЛЬ И РИТМ"));
         }
         out.add(new SlideMeta(KIND_STREAK, "СЕРИИ И ПАУЗЫ"));
         out.add(new SlideMeta(KIND_HOURS, "КОГДА ОБЩАЕТЕСЬ"));
