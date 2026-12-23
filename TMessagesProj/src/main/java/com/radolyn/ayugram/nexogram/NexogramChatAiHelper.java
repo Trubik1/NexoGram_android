@@ -169,6 +169,18 @@ public class NexogramChatAiHelper {
         public int updateCount;
         public int lastAddedMsgs;
 
+        // Extended rhythm, style & emoji metrics (v3)
+        public int[] dayParts = new int[4];
+        public int myStarts;
+        public int otherStarts;
+        public int myMaxMono;
+        public int otherMaxMono;
+        public int myQuestions;
+        public int otherQuestions;
+        public int myExclamations;
+        public int otherExclamations;
+        public List<CountItem> topEmojis = new ArrayList<>();
+
         public JSONObject toJson() throws Exception {
             JSONObject o = new JSONObject();
             o.put("v", 2);
@@ -213,6 +225,16 @@ public class NexogramChatAiHelper {
             o.put("monthlyTrend", itemsToJson(monthlyTrend));
             o.put("updateCount", updateCount);
             o.put("lastAddedMsgs", lastAddedMsgs);
+            o.put("dayParts", intArrayToJson(dayParts));
+            o.put("myStarts", myStarts);
+            o.put("otherStarts", otherStarts);
+            o.put("myMaxMono", myMaxMono);
+            o.put("otherMaxMono", otherMaxMono);
+            o.put("myQuestions", myQuestions);
+            o.put("otherQuestions", otherQuestions);
+            o.put("myExclamations", myExclamations);
+            o.put("otherExclamations", otherExclamations);
+            o.put("topEmojis", itemsToJson(topEmojis));
             return o;
         }
 
@@ -259,6 +281,16 @@ public class NexogramChatAiHelper {
             r.monthlyTrend = itemsFromJson(o.optJSONArray("monthlyTrend"));
             r.updateCount = o.optInt("updateCount", 0);
             r.lastAddedMsgs = o.optInt("lastAddedMsgs", 0);
+            readIntArray(o.optJSONArray("dayParts"), r.dayParts);
+            r.myStarts = o.optInt("myStarts", 0);
+            r.otherStarts = o.optInt("otherStarts", 0);
+            r.myMaxMono = o.optInt("myMaxMono", 0);
+            r.otherMaxMono = o.optInt("otherMaxMono", 0);
+            r.myQuestions = o.optInt("myQuestions", 0);
+            r.otherQuestions = o.optInt("otherQuestions", 0);
+            r.myExclamations = o.optInt("myExclamations", 0);
+            r.otherExclamations = o.optInt("otherExclamations", 0);
+            r.topEmojis = itemsFromJson(o.optJSONArray("topEmojis"));
             return r;
         }
 
@@ -658,8 +690,8 @@ public class NexogramChatAiHelper {
         final boolean[] wifiOnlyHolder = new boolean[]{true};
         LinearLayout depthRow = new LinearLayout(ctx);
         depthRow.setOrientation(LinearLayout.HORIZONTAL);
-        final int[] depths = new int[]{1000, 5000, 10000, -1};
-        final String[] depthLabels = new String[]{"1к", "5к", "10к", "Весь чат"};
+        final int[] depths = new int[]{1000, 5000, 25000, -1};
+        final String[] depthLabels = new String[]{"1к", "5к", "25к", "До 200к"};
 
         final CheckBox wifiCheck = new CheckBox(ctx);
         wifiCheck.setText("Только по Wi-Fi (для загрузки истории)");
@@ -730,7 +762,7 @@ public class NexogramChatAiHelper {
         closeBtn.setOnClickListener(v -> pickerDlg.dismiss());
 
         runBtn.setOnClickListener(v -> {
-            final int targetLimit = limitHolder[0] < 0 ? 100000 : limitHolder[0];
+            final int targetLimit = limitHolder[0] < 0 ? NexogramChatStatsMath.MAX_HISTORY_LIMIT : limitHolder[0];
             if ((limitHolder[0] < 0 || limitHolder[0] >= 5000) && wifiOnlyHolder[0]) {
                 if (!ApplicationLoader.isConnectedToWiFi()) {
                     Toast.makeText(ctx, "Включено «Только по Wi-Fi» — подключитесь к Wi-Fi или снимите галочку", Toast.LENGTH_LONG).show();
@@ -952,6 +984,7 @@ public class NexogramChatAiHelper {
         Map<String, Integer> myPhrases = new HashMap<>();
         Map<String, Integer> otherPhrases = new HashMap<>();
         Map<String, Integer> wordMap = new HashMap<>();
+        Map<String, Integer> emojiMap = new HashMap<>();
         Map<String, Integer> dayMap = new TreeMap<>();
         Map<String, Integer> monthMap = new TreeMap<>();
         List<Long> myReplies = new ArrayList<>();
@@ -966,6 +999,8 @@ public class NexogramChatAiHelper {
         long prevTimeSec = base != null ? base.lastMsgTimeSec : 0L;
         boolean prevOut = false;
         boolean hasPrev = base != null && base.lastMsgTimeSec > 0L;
+        int curMonoCount = 0;
+        boolean curMonoOut = false;
 
         for (TLRPC.Message m : msgsChrono) {
             if (m == null) continue;
@@ -982,6 +1017,7 @@ public class NexogramChatAiHelper {
             cal.setTimeInMillis(dateMs);
             int hour = cal.get(Calendar.HOUR_OF_DAY);
             r.hours[hour]++;
+            r.dayParts[NexogramChatStatsMath.classifyDayPart(hour)]++;
             if (hour < 6) r.nightMsgs++;
 
             int dow = cal.get(Calendar.DAY_OF_WEEK); // Sun=1..Sat=7
@@ -993,6 +1029,24 @@ public class NexogramChatAiHelper {
             dayMap.put(dKey, dayMap.getOrDefault(dKey, 0) + 1);
             String mKey = monthFmt.format(d);
             monthMap.put(mKey, monthMap.getOrDefault(mKey, 0) + 1);
+
+            // Monologue streak & dialogue initiator (after >= 4h silence)
+            if (curMonoCount == 0 || curMonoOut != out) {
+                curMonoCount = 1;
+                curMonoOut = out;
+            } else {
+                curMonoCount++;
+            }
+            if (out && curMonoCount > r.myMaxMono) r.myMaxMono = curMonoCount;
+            if (!out && curMonoCount > r.otherMaxMono) r.otherMaxMono = curMonoCount;
+
+            if (!hasPrev) {
+                if (out) r.myStarts++;
+                else r.otherStarts++;
+            } else if (msgSec >= prevTimeSec && (msgSec - prevTimeSec) >= 14_400L) {
+                if (out) r.myStarts++;
+                else r.otherStarts++;
+            }
 
             // Pause & reply time
             if (hasPrev && msgSec >= prevTimeSec) {
@@ -1023,6 +1077,17 @@ public class NexogramChatAiHelper {
             if (hasText) {
                 if (URL_PATTERN.matcher(rawText).find()) {
                     mediaArr[7]++;
+                }
+                if (rawText.indexOf('?') >= 0) {
+                    if (out) r.myQuestions++;
+                    else r.otherQuestions++;
+                }
+                if (rawText.indexOf('!') >= 0) {
+                    if (out) r.myExclamations++;
+                    else r.otherExclamations++;
+                }
+                for (String em : NexogramChatStatsMath.extractEmojis(rawText)) {
+                    emojiMap.put(em, emojiMap.getOrDefault(em, 0) + 1);
                 }
                 String clean = URL_PATTERN.matcher(rawText).replaceAll(" ").replaceAll("\\s+", " ").trim();
                 int len = clean.length();
@@ -1150,6 +1215,7 @@ public class NexogramChatAiHelper {
         r.myTopPhrases = mergeItems(r.myTopPhrases, myPhrases, 6);
         r.otherTopPhrases = mergeItems(r.otherTopPhrases, otherPhrases, 6);
         r.topWords = mergeItems(r.topWords, wordMap, 10);
+        r.topEmojis = mergeItems(r.topEmojis, emojiMap, 8);
 
         Map<String, Integer> mergedMonths = new TreeMap<>();
         if (r.monthlyTrend != null) {
@@ -1224,6 +1290,18 @@ public class NexogramChatAiHelper {
             sb.append("\nВремя ответа (среднее / медиана):\n");
             if (r.myReplySamples > 0) sb.append("- Вы: ").append(formatDuration(r.myReplyAvgSec)).append(" / ").append(formatDuration(r.myReplyMedSec)).append("\n");
             if (r.otherReplySamples > 0) sb.append("- ").append(peer).append(": ").append(formatDuration(r.otherReplyAvgSec)).append(" / ").append(formatDuration(r.otherReplyMedSec)).append("\n");
+        }
+        if (r.myStarts + r.otherStarts > 0 || r.myMaxMono + r.otherMaxMono > 0) {
+            sb.append("\nСтиль и ритм:\n");
+            if (r.myStarts + r.otherStarts > 0) {
+                sb.append("- ").append(NexogramChatStatsMath.formatInitiatorSummary(r.myStarts, r.otherStarts, peer)).append("\n");
+            }
+            if (r.myMaxMono > 0 || r.otherMaxMono > 0) {
+                sb.append("- Макс. монолог: Вы ").append(r.myMaxMono).append(" / ").append(peer).append(" ").append(r.otherMaxMono).append(" подряд\n");
+            }
+            if (r.myQuestions + r.otherQuestions > 0) {
+                sb.append("- Вопросы (?): Вы ").append(r.myQuestions).append(" / ").append(peer).append(" ").append(r.otherQuestions).append("\n");
+            }
         }
 
         sb.append("\nДни, серии и паузы:\n");
