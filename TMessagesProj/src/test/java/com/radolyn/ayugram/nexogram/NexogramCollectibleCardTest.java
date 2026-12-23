@@ -78,4 +78,14 @@ public class NexogramCollectibleCardTest {
         assertEquals(0xFF8E24AA, NexogramCollectibleCardFormatter.resolveCardBaseColor(true, 0xFF8E24AA));
         assertEquals(0xFF6B2D3C, NexogramCollectibleCardFormatter.resolveCardBaseColor(true, 0xFF6B2D3C));
     }
+
+    @Test
+    public void edgeCases_handleNullsWhitespaceAndUnknownScheme() {
+        assertEquals("", NexogramCollectibleCardFormatter.formatHeadline(true, null));
+        assertEquals("", NexogramCollectibleCardFormatter.formatHeadline(false, ""));
+        assertEquals("Привязан к аккаунту", NexogramCollectibleCardFormatter.formatAssignedLabel("   "));
+        assertEquals("Не указано", NexogramCollectibleCardFormatter.formatPurchaseDate(-100, TimeZone.getTimeZone("UTC")));
+        assertEquals("5.01", NexogramCollectibleCardFormatter.formatPrice("  TON   5.01  ", "   "));
+        assertEquals("fragment.com", NexogramCollectibleCardFormatter.formatOwnerValue("", "", "not-a-valid-url"));
+    }
 }
