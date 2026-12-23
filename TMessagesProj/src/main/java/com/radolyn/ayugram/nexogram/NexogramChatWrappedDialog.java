@@ -54,7 +54,8 @@ public final class NexogramChatWrappedDialog {
             {0xFF10222A, 0xFF091115}, // Weekdays
             {0xFF211C14, 0xFF0E0C09}, // Months
             {0xFF1A1826, 0xFF0B0A10}, // Top phrases/words
-            {0xFF111927, 0xFF090D14}  // Outro
+            {0xFF111927, 0xFF090D14}, // Outro
+            {0xFF132229, 0xFF090F14}  // Style & rhythm
     };
 
     private static final int[] SLIDE_ACCENTS = new int[]{
@@ -66,7 +67,8 @@ public final class NexogramChatWrappedDialog {
             0xFF67E8F9,
             0xFFFCD34D,
             0xFF93C5FD,
-            0xFF7CB7FF
+            0xFF7CB7FF,
+            0xFF38BDF8
     };
 
     private NexogramChatWrappedDialog() {
@@ -92,11 +94,15 @@ public final class NexogramChatWrappedDialog {
         final boolean hasMonthly = report.monthlyTrend != null && report.monthlyTrend.size() >= 2;
         final boolean hasMyPhrases = report.myTopPhrases != null && !report.myTopPhrases.isEmpty();
         final boolean hasOtherPhrases = report.otherTopPhrases != null && !report.otherTopPhrases.isEmpty();
-        final boolean hasWords = report.topWords != null && !report.topWords.isEmpty();
+        final boolean hasStyle = (report.myStarts + report.otherStarts > 0)
+                || (report.myMaxMono + report.otherMaxMono > 0)
+                || (report.myQuestions + report.otherQuestions > 0);
+        final boolean hasWords = (report.topWords != null && !report.topWords.isEmpty())
+                || (report.topEmojis != null && !report.topEmojis.isEmpty());
         final boolean hasLongest = report.longestLen > 0 && !TextUtils.isEmpty(report.longestText);
 
         final List<NexogramWrappedSlideBuilder.SlideMeta> slides = NexogramWrappedSlideBuilder.buildOrder(
-                hasReplies, anyMedia, hasMonthly, hasMyPhrases, hasOtherPhrases, hasWords, hasLongest
+                hasReplies, hasStyle, anyMedia, hasMonthly, hasMyPhrases, hasOtherPhrases, hasWords, hasLongest
         );
         final int totalSlides = slides.size();
         final int[] curIdx = new int[]{0};
@@ -335,11 +341,31 @@ public final class NexogramChatWrappedDialog {
                 TextView big = makeText(ctx, NexogramChatStatsMath.formatCountSpaced(r.totalMsgs), 56, true, accent);
                 col.addView(big);
                 col.addView(makeText(ctx, "сообщений разобрано локально", 18, false, 0xCCFFFFFF));
+
+                LinearLayout kpiGrid = new LinearLayout(ctx);
+                kpiGrid.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams kglp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                kglp.topMargin = AndroidUtilities.dp(22);
+                kpiGrid.addView(makeMiniCard(ctx, "АКТИВНЫХ ДНЕЙ", NexogramChatStatsMath.formatCountSpaced(r.totalActiveDays), accent),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                View g1 = new View(ctx);
+                kpiGrid.addView(g1, new LinearLayout.LayoutParams(AndroidUtilities.dp(8), 1));
+                kpiGrid.addView(makeMiniCard(ctx, "МАКС. СЕРИЯ", r.maxStreakDays + " дн.", accent),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                View g2 = new View(ctx);
+                kpiGrid.addView(g2, new LinearLayout.LayoutParams(AndroidUtilities.dp(8), 1));
+                String topDp = NexogramChatStatsMath.formatDayPartSummary(r.dayParts);
+                String dpShort = topDp.contains(" · ") ? topDp.substring(0, topDp.indexOf(" · ")) : topDp;
+                kpiGrid.addView(makeMiniCard(ctx, "ВРЕМЯ СУТОК", dpShort, accent),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                col.addView(kpiGrid, kglp);
+
                 SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
                 String dt = r.savedAtMs > 0 ? ("Сохранено " + sdf.format(new Date(r.savedAtMs))) : "";
                 if (!dt.isEmpty()) {
                     TextView dtv = makeText(ctx, dt + " · листай вправо", 13.5f, false, 0x88FFFFFF);
-                    dtv.setPadding(0, AndroidUtilities.dp(24), 0, 0);
+                    dtv.setPadding(0, AndroidUtilities.dp(18), 0, 0);
                     col.addView(dtv);
                 }
                 break;
@@ -371,6 +397,12 @@ public final class NexogramChatWrappedDialog {
                 int otAvg = r.otherCount > 0 ? (int) (r.otherChars / r.otherCount) : 0;
                 col.addView(makeStatLine(ctx, "Вы", NexogramChatStatsMath.formatCountSpaced(r.myCount) + " сообщ. · ср. " + myAvg + " симв."));
                 col.addView(makeStatLine(ctx, peer, NexogramChatStatsMath.formatCountSpaced(r.otherCount) + " сообщ. · ср. " + otAvg + " симв."));
+                if (r.myQuestions + r.otherQuestions > 0) {
+                    col.addView(makeStatLine(ctx, "Вопросы (?)", r.myQuestions + " / " + r.otherQuestions));
+                }
+                if (r.myExclamations + r.otherExclamations > 0) {
+                    col.addView(makeStatLine(ctx, "Восклицания (!)", r.myExclamations + " / " + r.otherExclamations));
+                }
                 break;
             }
             case NexogramWrappedSlideBuilder.KIND_REPLIES: {
@@ -388,6 +420,37 @@ public final class NexogramChatWrappedDialog {
                 }
                 if (r.otherReplySamples > 0) {
                     col.addView(makeStatLine(ctx, peer, fmtSec(r.otherReplyAvgSec) + " / " + fmtSec(r.otherReplyMedSec)));
+                }
+                break;
+            }
+            case NexogramWrappedSlideBuilder.KIND_STYLE: {
+                String initSummary = NexogramChatStatsMath.formatInitiatorSummary(r.myStarts, r.otherStarts, peer);
+                col.addView(makeText(ctx, initSummary, 28, true, Color.WHITE));
+                int startsTot = Math.max(1, r.myStarts + r.otherStarts);
+                int myStartPct = Math.round(r.myStarts * 100f / startsTot);
+                View sBar = new View(ctx) {
+                    @Override
+                    protected void onDraw(Canvas canvas) {
+                        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        float h = getHeight();
+                        p.setColor(0x33FFFFFF);
+                        canvas.drawRoundRect(new RectF(0, 0, getWidth(), h), h / 2f, h / 2f, p);
+                        p.setColor(accent);
+                        canvas.drawRoundRect(new RectF(0, 0, getWidth() * (myStartPct / 100f), h), h / 2f, h / 2f, p);
+                    }
+                };
+                LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(14));
+                sblp.setMargins(0, AndroidUtilities.dp(16), 0, AndroidUtilities.dp(20));
+                col.addView(sBar, sblp);
+
+                col.addView(makeStatLine(ctx, "Инициатор (после паузы 4ч+)", r.myStarts + " / " + r.otherStarts));
+                col.addView(makeStatLine(ctx, "Макс. монолог подряд", "Вы " + r.myMaxMono + " · " + peer + " " + r.otherMaxMono));
+                if (r.myQuestions + r.otherQuestions > 0) {
+                    col.addView(makeStatLine(ctx, "Вопросов задано", "Вы " + r.myQuestions + " · " + peer + " " + r.otherQuestions));
+                }
+                if (r.myExclamations + r.otherExclamations > 0) {
+                    col.addView(makeStatLine(ctx, "Эмоций (!)", "Вы " + r.myExclamations + " · " + peer + " " + r.otherExclamations));
                 }
                 break;
             }
@@ -434,6 +497,24 @@ public final class NexogramChatWrappedDialog {
                         ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(130));
                 clp.topMargin = AndroidUtilities.dp(24);
                 col.addView(chart, clp);
+
+                int[] dp = r.dayParts != null && r.dayParts.length == 4 ? r.dayParts : new int[4];
+                float[] dpPcts = NexogramChatStatsMath.buildPercentages(dp);
+                LinearLayout dpRow = new LinearLayout(ctx);
+                dpRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams dplp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                dplp.topMargin = AndroidUtilities.dp(18);
+                for (int i = 0; i < 4; i++) {
+                    if (i > 0) {
+                        dpRow.addView(new View(ctx), new LinearLayout.LayoutParams(AndroidUtilities.dp(6), 1));
+                    }
+                    dpRow.addView(makeMiniCard(ctx,
+                            NexogramChatStatsMath.formatDayPartLabel(i).toUpperCase(Locale.getDefault()),
+                            Math.round(dpPcts[i]) + "%", accent),
+                            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                }
+                col.addView(dpRow, dplp);
                 break;
             }
             case NexogramWrappedSlideBuilder.KIND_WEEKDAYS: {
@@ -592,6 +673,25 @@ public final class NexogramChatWrappedDialog {
                     }
                     col.addView(makeText(ctx, wb.toString(), 15, false, Color.WHITE));
                 }
+                if (r.topEmojis != null && !r.topEmojis.isEmpty()) {
+                    TextView eh = makeText(ctx, "ТОП ЭМОДЗИ", 11.5f, true, accent);
+                    eh.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(4));
+                    col.addView(eh);
+                    StringBuilder eb = new StringBuilder();
+                    for (int i = 0; i < Math.min(6, r.topEmojis.size()); i++) {
+                        if (i > 0) eb.append("   ");
+                        eb.append(r.topEmojis.get(i).label).append(" ").append(r.topEmojis.get(i).count);
+                    }
+                    col.addView(makeText(ctx, eb.toString(), 16, false, Color.WHITE));
+                }
+                if (r.longestLen > 0 && !TextUtils.isEmpty(r.longestText)) {
+                    TextView lh = makeText(ctx, "РЕКОРД ДЛИНЫ (" + r.longestLen + " симв. · " + r.longestAuthor + ")", 11.5f, true, accent);
+                    lh.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(4));
+                    col.addView(lh);
+                    String preview = r.longestText.replace('\n', ' ');
+                    if (preview.length() > 110) preview = preview.substring(0, 110) + "…";
+                    col.addView(makeText(ctx, "«" + preview + "»", 13.5f, false, 0xCCFFFFFF));
+                }
                 break;
             }
             case NexogramWrappedSlideBuilder.KIND_OUTRO: {
@@ -698,6 +798,28 @@ public final class NexogramChatWrappedDialog {
         lp.bottomMargin = AndroidUtilities.dp(8);
         row.setLayoutParams(lp);
         return row;
+    }
+
+    private static View makeMiniCard(Context ctx, String label, String value, int accent) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(10), AndroidUtilities.dp(10), AndroidUtilities.dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidUtilities.dp(14));
+        bg.setColor(0x16FFFFFF);
+        card.setBackground(bg);
+
+        TextView l = makeText(ctx, label, 10f, true, accent);
+        l.setSingleLine(true);
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(l);
+
+        TextView v = makeText(ctx, value, 16f, true, Color.WHITE);
+        v.setSingleLine(true);
+        v.setEllipsize(TextUtils.TruncateAt.END);
+        v.setPadding(0, AndroidUtilities.dp(4), 0, 0);
+        card.addView(v);
+        return card;
     }
 
     private static TextView makeNavPill(Context ctx, String text, int bgColor, int txtColor) {
