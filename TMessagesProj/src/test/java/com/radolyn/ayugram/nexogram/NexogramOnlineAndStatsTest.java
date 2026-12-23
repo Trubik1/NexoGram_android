@@ -2,6 +2,8 @@ package com.radolyn.ayugram.nexogram;
 
 import org.junit.Test;
 
+import java.util.List;
+
 import static org.junit.Assert.*;
 
 /**
@@ -146,5 +148,46 @@ public class NexogramOnlineAndStatsTest {
         for (float p : pcts) assertEquals(0f, p, 0.001f);
         assertTrue(NexogramChatStatsMath.formatWeekdaySummary(zeros, 0).contains("0%"));
         assertEquals("", NexogramChatStatsMath.formatMonthSummary(new String[0], new int[0], 0));
+    }
+
+    @Test
+    public void historyLimit_isExpandedTo200k() {
+        assertEquals(200_000, NexogramChatStatsMath.MAX_HISTORY_LIMIT);
+    }
+
+    @Test
+    public void dayParts_classifyHoursAndFormatSummary() {
+        assertEquals(3, NexogramChatStatsMath.classifyDayPart(0));
+        assertEquals(3, NexogramChatStatsMath.classifyDayPart(5));
+        assertEquals(0, NexogramChatStatsMath.classifyDayPart(6));
+        assertEquals(0, NexogramChatStatsMath.classifyDayPart(11));
+        assertEquals(1, NexogramChatStatsMath.classifyDayPart(12));
+        assertEquals(1, NexogramChatStatsMath.classifyDayPart(17));
+        assertEquals(2, NexogramChatStatsMath.classifyDayPart(18));
+        assertEquals(2, NexogramChatStatsMath.classifyDayPart(23));
+
+        int[] parts = new int[]{100, 250, 450, 200};
+        String summary = NexogramChatStatsMath.formatDayPartSummary(parts);
+        assertTrue("Expected Вечер in: " + summary, summary.contains("Вечер"));
+        assertTrue("Expected 45% in: " + summary, summary.contains("45%"));
+    }
+
+    @Test
+    public void extractEmojis_countsUnicodeAndCompositeEmojis() {
+        List<String> list = NexogramChatStatsMath.extractEmojis("Привет 😂😂 как дела? ❤️🔥👍");
+        assertEquals(5, list.size());
+        assertEquals("😂", list.get(0));
+        assertEquals("😂", list.get(1));
+        assertTrue(list.contains("🔥"));
+        assertTrue(list.contains("👍"));
+    }
+
+    @Test
+    public void initiatorSummary_showsLeaderAndPercent() {
+        String s = NexogramChatStatsMath.formatInitiatorSummary(30, 70, "Алиса");
+        assertTrue("Expected Алиса in: " + s, s.contains("Алиса"));
+        assertTrue("Expected 70% in: " + s, s.contains("70%"));
+        String tie = NexogramChatStatsMath.formatInitiatorSummary(0, 0, "Алиса");
+        assertEquals("Нет данных", tie);
     }
 }

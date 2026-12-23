@@ -74,4 +74,22 @@ public class NexogramWrappedSlidesTest {
         // Default -> Active chat
         assertFalse(NexogramWrappedSlideBuilder.describePace(20, 500, 3).isEmpty());
     }
+
+    @Test
+    public void buildSlides_withStyleEnabled_includesStyleSlideAfterReplies() {
+        List<NexogramWrappedSlideBuilder.SlideMeta> slides = NexogramWrappedSlideBuilder.buildOrder(
+                true,  // hasReplyTimes
+                true,  // hasStyle
+                true,  // hasMedia
+                true,  // hasMonthly
+                true,  // hasMyPhrases
+                true,  // hasOtherPhrases
+                true,  // hasTopWords
+                true   // hasLongest
+        );
+        assertEquals(10, slides.size());
+        assertEquals(NexogramWrappedSlideBuilder.KIND_REPLIES, slides.get(2).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_STYLE, slides.get(3).kind);
+        assertEquals(NexogramWrappedSlideBuilder.KIND_STREAK, slides.get(4).kind);
+    }
 }
