@@ -108,4 +108,16 @@ public class NexogramVoiceAndGiftTest {
         assertTrue(s.contains("Премиум-эмодзи: 2"));
         assertTrue(s.contains("звёзды НЕ списаны"));
     }
+
+    @Test
+    public void dictationAndGiftEdgeCases_handleEmptyAndUnknownValues() {
+        assertEquals("", NexogramDictationTextLogic.formatParagraphs("", true));
+        int[] shrunk = NexogramDictationTextLogic.computeNewTailRange("Привет мир", "Привет");
+        assertEquals(6, shrunk[0]);
+        assertEquals(6, shrunk[1]);
+
+        assertFalse(NexogramDictationTextLogic.getLanguageLabel("unknown").isEmpty());
+        assertNotNull(NexogramScheduledGiftLogic.validate(10L, 20L, 1_800_000_000_000L, 1_800_000_000_000L));
+        assertTrue(NexogramScheduledGiftLogic.deserializeEntities("bad:record;1:2:notnum").isEmpty());
+    }
 }
