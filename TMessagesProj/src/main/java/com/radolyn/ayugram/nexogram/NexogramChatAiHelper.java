@@ -1314,6 +1314,7 @@ public class NexogramChatAiHelper {
         int nightPct = Math.round(r.nightMsgs * 100f / total);
         sb.append(String.format(Locale.getDefault(), "\nПик активности: %02d:00–%02d:59 (%d сообщ.)\nНочные сообщения (00–06): %d (%d%%)\n",
                 peakH, peakH, r.hours[peakH], r.nightMsgs, nightPct));
+        sb.append("Время суток: ").append(NexogramChatStatsMath.formatDayPartSummary(r.dayParts)).append("\n");
 
         String[] dayNames = new String[]{"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
         int peakWd = findPeakIndex(r.weekdays);
@@ -1348,6 +1349,14 @@ public class NexogramChatAiHelper {
             for (int i = 0; i < Math.min(8, r.topWords.size()); i++) {
                 if (i > 0) sb.append(", ");
                 sb.append(r.topWords.get(i).label).append(" (").append(r.topWords.get(i).count).append(")");
+            }
+            sb.append("\n");
+        }
+        if (r.topEmojis != null && !r.topEmojis.isEmpty()) {
+            sb.append("Топ эмодзи: ");
+            for (int i = 0; i < Math.min(6, r.topEmojis.size()); i++) {
+                if (i > 0) sb.append("  ");
+                sb.append(r.topEmojis.get(i).label).append(" ").append(r.topEmojis.get(i).count);
             }
             sb.append("\n");
         }
