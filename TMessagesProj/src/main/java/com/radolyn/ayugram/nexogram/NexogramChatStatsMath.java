@@ -1,5 +1,7 @@
 package com.radolyn.ayugram.nexogram;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -8,6 +10,9 @@ import java.util.Locale;
  */
 public final class NexogramChatStatsMath {
 
+    public static final int MAX_HISTORY_LIMIT = 200_000;
+
+    private static final String[] DAYPART_LABELS = new String[]{"Утро", "День", "Вечер", "Ночь"};
     private static final String[] WD_SHORT = new String[]{"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
     private static final String[] WD_LONG = new String[]{
             "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
@@ -140,5 +145,75 @@ public final class NexogramChatStatsMath {
             return base + " · " + momStr;
         }
         return base;
+    }
+
+    /**
+     * Classifies hour [0..23] into 0=Утро (06-11), 1=День (12-17), 2=Вечер (18-23), 3=Ночь (00-05).
+     */
+    public static int classifyDayPart(int hour) {
+        int h = ((hour % 24) + 24) % 24;
+        if (h >= 6 && h <= 11) return 0;
+        if (h >= 12 && h <= 17) return 1;
+        if (h >= 18) return 2;
+        return 3;
+    }
+
+    public static String formatDayPartLabel(int index) {
+        if (index < 0 || index >= DAYPART_LABELS.length) return "";
+        return DAYPART_LABELS[index];
+    }
+
+    public static String formatDayPartSummary(int[] dayParts) {
+        if (dayParts == null || dayParts.length < 4) return "Нет данных";
+        int total = 0;
+        int bestIdx = 0;
+        for (int i = 0; i < 4; i++) {
+            if (dayParts[i] > 0) total += dayParts[i];
+            if (dayParts[i] > dayParts[bestIdx]) bestIdx = i;
+        }
+        if (total <= 0) return "Нет данных";
+        int pct = Math.round(dayParts[bestIdx] * 100f / total);
+        return DAYPART_LABELS[bestIdx] + " · " + pct + "% (" + formatCountSpaced(dayParts[bestIdx]) + ")";
+    }
+
+    public static List<String> extractEmojis(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null || text.isEmpty()) return out;
+        int len = text.length();
+        for (int i = 0; i < len; ) {
+            int cp = text.codePointAt(i);
+            int charCount = Character.charCount(cp);
+            if (isEmojiCodePoint(cp)) {
+                int end = i + charCount;
+                if (end < len && text.charAt(end) == '\uFE0F') {
+                    end++;
+                }
+                out.add(text.substring(i, end));
+                i = end;
+            } else {
+                i += charCount;
+            }
+        }
+        return out;
+    }
+
+    private static boolean isEmojiCodePoint(int cp) {
+        return (cp >= 0x1F300 && cp <= 0x1FAFF)
+                || (cp >= 0x2600 && cp <= 0x27BF)
+                || (cp >= 0x2300 && cp <= 0x23FF)
+                || cp == 0x2B50
+                || cp == 0x2B55;
+    }
+
+    public static String formatInitiatorSummary(int myStarts, int otherStarts, String peer) {
+        int total = Math.max(0, myStarts) + Math.max(0, otherStarts);
+        if (total <= 0) return "Нет данных";
+        String peerName = (peer == null || peer.trim().isEmpty()) ? "Собеседник" : peer.trim();
+        if (myStarts >= otherStarts) {
+            int pct = Math.round(myStarts * 100f / total);
+            return "Чаще начинаете Вы · " + pct + "% (" + myStarts + " из " + total + ")";
+        }
+        int pct = Math.round(otherStarts * 100f / total);
+        return "Чаще начинает " + peerName + " · " + pct + "% (" + otherStarts + " из " + total + ")";
     }
 }
