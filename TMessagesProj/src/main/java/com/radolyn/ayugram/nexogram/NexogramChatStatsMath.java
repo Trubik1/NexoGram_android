@@ -216,4 +216,25 @@ public final class NexogramChatStatsMath {
         int pct = Math.round(otherStarts * 100f / total);
         return "Чаще начинает " + peerName + " · " + pct + "% (" + otherStarts + " из " + total + ")";
     }
+
+    public static String formatEngagementRate(int activeDays, int totalMsgs) {
+        if (activeDays <= 0 || totalMsgs <= 0) {
+            return "0 сообщ./день";
+        }
+        double avg = totalMsgs / (double) activeDays;
+        return String.format(Locale.US, "%.1f сообщ./день", avg);
+    }
+
+    public static String formatAvgCharsComparison(long myChars, int myCount, long otherChars, int otherCount, String peer) {
+        int myAvg = myCount > 0 ? (int) Math.round(myChars / (double) myCount) : 0;
+        int otherAvg = otherCount > 0 ? (int) Math.round(otherChars / (double) otherCount) : 0;
+        String peerName = (peer == null || peer.trim().isEmpty()) ? "Собеседник" : peer.trim();
+        if (myAvg == 0 && otherAvg == 0) {
+            return "Нет текстовых данных";
+        }
+        if (myAvg >= otherAvg) {
+            return "Вы пишете длиннее: " + myAvg + " симв. против " + otherAvg + " у " + peerName;
+        }
+        return peerName + " пишет длиннее: " + otherAvg + " симв. против " + myAvg + " у вас";
+    }
 }
