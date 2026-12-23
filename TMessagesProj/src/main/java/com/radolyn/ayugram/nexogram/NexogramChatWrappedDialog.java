@@ -397,6 +397,7 @@ public final class NexogramChatWrappedDialog {
                 int otAvg = r.otherCount > 0 ? (int) (r.otherChars / r.otherCount) : 0;
                 col.addView(makeStatLine(ctx, "Вы", NexogramChatStatsMath.formatCountSpaced(r.myCount) + " сообщ. · ср. " + myAvg + " симв."));
                 col.addView(makeStatLine(ctx, peer, NexogramChatStatsMath.formatCountSpaced(r.otherCount) + " сообщ. · ср. " + otAvg + " симв."));
+                col.addView(makeStatLine(ctx, "Длина сообщений", NexogramChatStatsMath.formatAvgCharsComparison(r.myChars, r.myCount, r.otherChars, r.otherCount, peer)));
                 if (r.myQuestions + r.otherQuestions > 0) {
                     col.addView(makeStatLine(ctx, "Вопросы (?)", r.myQuestions + " / " + r.otherQuestions));
                 }
@@ -460,6 +461,7 @@ public final class NexogramChatWrappedDialog {
                 View sp = new View(ctx);
                 col.addView(sp, new LinearLayout.LayoutParams(1, AndroidUtilities.dp(24)));
                 col.addView(makeStatLine(ctx, "Активных дней", NexogramChatStatsMath.formatCountSpaced(r.totalActiveDays)));
+                col.addView(makeStatLine(ctx, "В среднем", NexogramChatStatsMath.formatEngagementRate(r.totalActiveDays, r.totalMsgs)));
                 if (r.bestDayCount > 0) {
                     col.addView(makeStatLine(ctx, "Рекордный день", r.bestDayLabel + " (" + NexogramChatStatsMath.formatCountSpaced(r.bestDayCount) + ")"));
                 }
