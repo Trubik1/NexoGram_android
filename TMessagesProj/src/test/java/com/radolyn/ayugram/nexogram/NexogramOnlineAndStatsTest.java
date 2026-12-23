@@ -190,4 +190,15 @@ public class NexogramOnlineAndStatsTest {
         String tie = NexogramChatStatsMath.formatInitiatorSummary(0, 0, "Алиса");
         assertEquals("Нет данных", tie);
     }
+
+    @Test
+    public void engagementAndAvgLength_formatReadableInsights() {
+        assertEquals("42.5 сообщ./день", NexogramChatStatsMath.formatEngagementRate(10, 425));
+        assertEquals("0 сообщ./день", NexogramChatStatsMath.formatEngagementRate(0, 100));
+
+        String cmp = NexogramChatStatsMath.formatAvgCharsComparison(5000L, 100, 2500L, 100, "Иван");
+        assertTrue("Expected Вы in: " + cmp, cmp.contains("Вы"));
+        assertTrue("Expected 50 in: " + cmp, cmp.contains("50"));
+        assertTrue("Expected 25 in: " + cmp, cmp.contains("25"));
+    }
 }
