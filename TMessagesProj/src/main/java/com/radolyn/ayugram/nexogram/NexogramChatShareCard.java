@@ -107,39 +107,39 @@ public final class NexogramChatShareCard {
         float y = 268f;
 
         // 1. Balance card
-        float balH = 220f;
+        float balH = 190f;
         drawCard(c, pad, y, contentW, balH, 34f, card, stroke, p);
         tp.setColor(textSec);
         tp.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        tp.setTextSize(28f);
-        c.drawText("Баланс сообщений", pad + 40f, y + 58f, tp);
+        tp.setTextSize(26f);
+        c.drawText("Баланс сообщений", pad + 40f, y + 52f, tp);
 
         int total = Math.max(1, r.totalMsgs);
         int myPct = Math.round(r.myCount * 100f / total);
         int otherPct = 100 - myPct;
         tp.setColor(textPri);
-        tp.setTextSize(48f);
-        c.drawText("Вы: " + myPct + "%", pad + 40f, y + 122f, tp);
+        tp.setTextSize(44f);
+        c.drawText("Вы: " + myPct + "%", pad + 40f, y + 108f, tp);
         String rightLbl = otherPct + "%";
         float rw = tp.measureText(rightLbl);
         tp.setColor(textSec);
-        c.drawText(rightLbl, pad + contentW - 40f - rw, y + 122f, tp);
+        c.drawText(rightLbl, pad + contentW - 40f - rw, y + 108f, tp);
 
         float barX = pad + 40f;
-        float barY = y + 150f;
+        float barY = y + 134f;
         float barW = contentW - 80f;
-        float barH = 26f;
+        float barH = 24f;
         p.setColor(accentMute);
-        c.drawRoundRect(new RectF(barX, barY, barX + barW, barY + barH), 13f, 13f, p);
+        c.drawRoundRect(new RectF(barX, barY, barX + barW, barY + barH), 12f, 12f, p);
         p.setColor(accent);
-        c.drawRoundRect(new RectF(barX, barY, barX + barW * (myPct / 100f), barY + barH), 13f, 13f, p);
+        c.drawRoundRect(new RectF(barX, barY, barX + barW * (myPct / 100f), barY + barH), 12f, 12f, p);
 
-        y += balH + 28f;
+        y += balH + 22f;
 
         // 2. KPI Trio
-        float kpiGap = 20f;
+        float kpiGap = 18f;
         float kpiW = (contentW - kpiGap * 2f) / 3f;
-        float kpiH = 160f;
+        float kpiH = 132f;
         int peakH = 0;
         if (r.hours != null) {
             for (int i = 1; i < r.hours.length; i++) if (r.hours[i] > r.hours[peakH]) peakH = i;
@@ -148,15 +148,31 @@ public final class NexogramChatShareCard {
         drawKpiTile(c, pad + kpiW + kpiGap, y, kpiW, kpiH, "МАКС. СТРИК", r.maxStreakDays + " дн.", card, stroke, textSec, textPri, p, tp);
         drawKpiTile(c, pad + (kpiW + kpiGap) * 2f, y, kpiW, kpiH, "ПИК АКТИВА", String.format(Locale.US, "%02d:00", peakH), card, stroke, textSec, textPri, p, tp);
 
-        y += kpiH + 28f;
+        y += kpiH + 22f;
+
+        // 2b. Style & Daypart Duo
+        float duoW = (contentW - kpiGap) / 2f;
+        float duoH = 122f;
+        int startsTotal = Math.max(0, r.myStarts + r.otherStarts);
+        String initVal = startsTotal > 0
+                ? (r.myStarts >= r.otherStarts ? ("Вы · " + Math.round(r.myStarts * 100f / startsTotal) + "%")
+                        : ("Собеседник · " + Math.round(r.otherStarts * 100f / startsTotal) + "%"))
+                : "—";
+        String monoVal = Math.max(r.myMaxMono, r.otherMaxMono) > 0
+                ? ("Вы " + r.myMaxMono + " / " + r.otherMaxMono)
+                : NexogramChatStatsMath.formatDayPartSummary(r.dayParts);
+        drawKpiTile(c, pad, y, duoW, duoH, "ИНИЦИАТОР ДИАЛОГА", initVal, card, stroke, textSec, textPri, p, tp);
+        drawKpiTile(c, pad + duoW + kpiGap, y, duoW, duoH, "МАКС. МОНОЛОГ", monoVal, card, stroke, textSec, textPri, p, tp);
+
+        y += duoH + 22f;
 
         // 3. Weekdays chart with percentages
-        float wdH = 285f;
+        float wdH = 248f;
         drawCard(c, pad, y, contentW, wdH, 34f, card, stroke, p);
         tp.setColor(textSec);
         tp.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        tp.setTextSize(28f);
-        c.drawText("Активность по дням недели", pad + 40f, y + 58f, tp);
+        tp.setTextSize(26f);
+        c.drawText("Активность по дням недели", pad + 40f, y + 52f, tp);
 
         int[] wds = r.weekdays != null && r.weekdays.length == 7 ? r.weekdays : new int[7];
         float[] wdPct = NexogramChatStatsMath.buildPercentages(wds);
@@ -170,8 +186,8 @@ public final class NexogramChatShareCard {
         float chartW = contentW - 88f;
         float step = chartW / 7f;
         float colW = step * 0.56f;
-        float baseLine = y + wdH - 64f;
-        float maxBarH = 122f;
+        float baseLine = y + wdH - 58f;
+        float maxBarH = 104f;
         tp.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; i < 7; i++) {
             float cx = chartL + step * i + step / 2f;
@@ -190,19 +206,19 @@ public final class NexogramChatShareCard {
         }
         tp.setTextAlign(Paint.Align.LEFT);
 
-        y += wdH + 28f;
+        y += wdH + 22f;
 
         // 4. Top words / phrases card
-        float wordsH = 265f;
+        float wordsH = 232f;
         drawCard(c, pad, y, contentW, wordsH, 34f, card, stroke, p);
         tp.setColor(textSec);
         tp.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        tp.setTextSize(28f);
-        c.drawText("Топ слов в чате", pad + 40f, y + 58f, tp);
+        tp.setTextSize(26f);
+        c.drawText("Топ слов в чате", pad + 40f, y + 52f, tp);
 
         if (r.topWords != null && !r.topWords.isEmpty()) {
-            float rowY = y + 112f;
-            int lim = Math.min(4, r.topWords.size());
+            float rowY = y + 98f;
+            int lim = Math.min(3, r.topWords.size());
             int maxW = Math.max(1, r.topWords.get(0).count);
             for (int i = 0; i < lim; i++) {
                 NexogramChatAiHelper.CountItem it = r.topWords.get(i);
