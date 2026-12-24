@@ -103,4 +103,16 @@ public final class NexogramWrappedSlideBuilder {
         }
         return "Живое общение";
     }
+
+    public static String formatSlideCounter(int index, int total) {
+        if (total <= 0) return "0 / 0";
+        int clamped = clampIndex(index, total);
+        return (clamped + 1) + " / " + total;
+    }
+
+    public static float computeSlideProgress(int index, int total) {
+        if (total <= 0) return 0f;
+        int clamped = clampIndex(index, total);
+        return (clamped + 1) / (float) total;
+    }
 }
