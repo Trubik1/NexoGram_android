@@ -99,4 +99,22 @@ public final class NexogramCollectibleCardFormatter {
         }
         return DEFAULT_CARD_BG;
     }
+
+    public static boolean isValidFragmentUrl(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        try {
+            URI uri = URI.create(url.trim());
+            String host = uri.getHost();
+            if (host == null) return false;
+            String h = host.toLowerCase();
+            if (h.startsWith("www.")) h = h.substring(4);
+            return "fragment.com".equals(h) || "t.me".equals(h);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static String formatColorHex(int argb) {
+        return String.format("#%06X", (argb & 0x00FFFFFF));
+    }
 }
