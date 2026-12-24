@@ -101,4 +101,25 @@ public final class NexogramScheduledGiftLogic {
         }
         return sb.toString().trim();
     }
+
+    public static boolean isReadyToTrigger(long triggerAtMs, long nowMs) {
+        return triggerAtMs <= nowMs;
+    }
+
+    public static String formatScheduledCountdown(long triggerAtMs, long nowMs) {
+        long diffMs = triggerAtMs - nowMs;
+        if (diffMs <= 0L) {
+            return "Готово к отправке";
+        }
+        long sec = diffMs / 1000L;
+        if (sec < 60L) {
+            return "через " + Math.max(1L, sec) + " сек";
+        }
+        long min = sec / 60L;
+        if (min < 60L) {
+            return "через " + min + " мин";
+        }
+        long hours = min / 60L;
+        return "через " + hours + " ч";
+    }
 }
