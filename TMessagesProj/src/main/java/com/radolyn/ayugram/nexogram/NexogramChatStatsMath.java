@@ -237,4 +237,26 @@ public final class NexogramChatStatsMath {
         }
         return peerName + " пишет длиннее: " + otherAvg + " симв. против " + myAvg + " у вас";
     }
+
+    public static String formatReplySpeedComparison(long myMedSec, long otherMedSec, String peer) {
+        if (myMedSec <= 0L || otherMedSec <= 0L) {
+            return "Недостаточно диалогов";
+        }
+        String peerName = (peer == null || peer.trim().isEmpty()) ? "Собеседник" : peer.trim();
+        if (myMedSec <= otherMedSec) {
+            double ratio = otherMedSec / (double) myMedSec;
+            return String.format(Locale.US, "Вы отвечаете быстрее в %.1f×", ratio);
+        }
+        double ratio = myMedSec / (double) otherMedSec;
+        return String.format(Locale.US, "%s отвечает быстрее в %.1f×", peerName, ratio);
+    }
+
+    public static String formatNightOwlScore(int nightMsgs, int totalMsgs) {
+        if (totalMsgs <= 0) return "Нет данных";
+        int pct = Math.round(Math.max(0, nightMsgs) * 100f / totalMsgs);
+        if (pct >= 22) {
+            return "Сова · " + pct + "%";
+        }
+        return "Дневной режим · " + pct + "%";
+    }
 }
