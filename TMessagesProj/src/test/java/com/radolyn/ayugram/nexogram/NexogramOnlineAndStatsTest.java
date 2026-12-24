@@ -210,4 +210,17 @@ public class NexogramOnlineAndStatsTest {
         assertEquals("Обычный статус", NexogramOnlineStatusPolicy.formatOnlineSummary(false, true, false));
     }
 
+    @Test
+    public void replySpeedAndNightOwl_formatInsightsCorrectly() {
+        String faster = NexogramChatStatsMath.formatReplySpeedComparison(45L, 180L, "Оля");
+        assertTrue("Expected Вы быстрее in: " + faster, faster.contains("Вы"));
+        assertTrue("Expected 4x in: " + faster, faster.contains("4.0×"));
+
+        String peerFaster = NexogramChatStatsMath.formatReplySpeedComparison(300L, 60L, "Оля");
+        assertTrue("Expected Оля in: " + peerFaster, peerFaster.contains("Оля"));
+
+        assertEquals("Сова · 30%", NexogramChatStatsMath.formatNightOwlScore(300, 1000));
+        assertEquals("Дневной режим · 5%", NexogramChatStatsMath.formatNightOwlScore(50, 1000));
+        assertEquals("Нет данных", NexogramChatStatsMath.formatNightOwlScore(0, 0));
+    }
 }
