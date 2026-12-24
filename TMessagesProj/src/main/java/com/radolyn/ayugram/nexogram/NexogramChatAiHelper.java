@@ -1305,7 +1305,8 @@ public class NexogramChatAiHelper {
         }
 
         sb.append("\nДни, серии и паузы:\n");
-        sb.append("- Активных дней: ").append(r.totalActiveDays).append("\n");
+        sb.append("- Активных дней: ").append(r.totalActiveDays)
+                .append(" (").append(NexogramChatStatsMath.formatEngagementRate(r.totalActiveDays, r.totalMsgs)).append(")\n");
         if (r.bestDayCount > 0) sb.append("- Самый активный день: ").append(r.bestDayLabel).append(" (").append(r.bestDayCount).append(" сообщ.)\n");
         if (r.maxStreakDays > 0) sb.append("- Макс. стрик подряд: ").append(r.maxStreakDays).append(" дн.\n");
         if (r.maxPauseSec > 0) sb.append("- Самая долгая пауза: ").append(formatDuration(r.maxPauseSec)).append(" (").append(r.maxPauseRange).append(")\n");
@@ -1314,7 +1315,8 @@ public class NexogramChatAiHelper {
         int nightPct = Math.round(r.nightMsgs * 100f / total);
         sb.append(String.format(Locale.getDefault(), "\nПик активности: %02d:00–%02d:59 (%d сообщ.)\nНочные сообщения (00–06): %d (%d%%)\n",
                 peakH, peakH, r.hours[peakH], r.nightMsgs, nightPct));
-        sb.append("Время суток: ").append(NexogramChatStatsMath.formatDayPartSummary(r.dayParts)).append("\n");
+        sb.append("Время суток: ").append(NexogramChatStatsMath.formatDayPartSummary(r.dayParts))
+                .append(" (").append(NexogramChatStatsMath.formatNightOwlScore(r.nightMsgs, total)).append(")\n");
 
         String[] dayNames = new String[]{"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
         int peakWd = findPeakIndex(r.weekdays);
