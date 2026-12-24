@@ -69,4 +69,15 @@ public final class NexogramDictationTextLogic {
         }
         return new int[]{idx, curr.length()};
     }
+
+    public static String normalizeTranscriptWhitespace(String raw) {
+        if (raw == null) return "";
+        return raw.trim().replaceAll("\\s+", " ");
+    }
+
+    public static int countWords(String text) {
+        String clean = normalizeTranscriptWhitespace(text);
+        if (clean.isEmpty()) return 0;
+        return clean.split(" ").length;
+    }
 }
