@@ -120,4 +120,13 @@ public class NexogramVoiceAndGiftTest {
         assertNotNull(NexogramScheduledGiftLogic.validate(10L, 20L, 1_800_000_000_000L, 1_800_000_000_000L));
         assertTrue(NexogramScheduledGiftLogic.deserializeEntities("bad:record;1:2:notnum").isEmpty());
     }
+
+    @Test
+    public void dictationWhitespaceAndWordCount_normalizeCleanly() {
+        assertEquals("Привет как дела", NexogramDictationTextLogic.normalizeTranscriptWhitespace("  Привет   как \n\t дела  "));
+        assertEquals("", NexogramDictationTextLogic.normalizeTranscriptWhitespace("   "));
+        assertEquals(3, NexogramDictationTextLogic.countWords("Привет, как дела?"));
+        assertEquals(0, NexogramDictationTextLogic.countWords("   "));
+    }
+
 }
