@@ -129,4 +129,16 @@ public class NexogramVoiceAndGiftTest {
         assertEquals(0, NexogramDictationTextLogic.countWords("   "));
     }
 
+    @Test
+    public void giftCountdownAndTrigger_computeRemainingCorrectly() {
+        long now = 1_800_000_000_000L;
+        assertFalse(NexogramScheduledGiftLogic.isReadyToTrigger(now + 10_000L, now));
+        assertTrue(NexogramScheduledGiftLogic.isReadyToTrigger(now, now));
+        assertTrue(NexogramScheduledGiftLogic.isReadyToTrigger(now - 1_000L, now));
+
+        assertEquals("Готово к отправке", NexogramScheduledGiftLogic.formatScheduledCountdown(now - 500L, now));
+        assertEquals("через 45 сек", NexogramScheduledGiftLogic.formatScheduledCountdown(now + 45_000L, now));
+        assertEquals("через 12 мин", NexogramScheduledGiftLogic.formatScheduledCountdown(now + 12 * 60_000L, now));
+        assertEquals("через 3 ч", NexogramScheduledGiftLogic.formatScheduledCountdown(now + 3 * 3600_000L, now));
+    }
 }
