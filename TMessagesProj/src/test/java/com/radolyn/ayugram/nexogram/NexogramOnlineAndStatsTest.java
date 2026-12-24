@@ -201,4 +201,13 @@ public class NexogramOnlineAndStatsTest {
         assertTrue("Expected 50 in: " + cmp, cmp.contains("50"));
         assertTrue("Expected 25 in: " + cmp, cmp.contains("25"));
     }
+
+    @Test
+    public void onlineSummary_describesGhostAlwaysOnlineAndNormalModes() {
+        assertEquals("Режим призрака", NexogramOnlineStatusPolicy.formatOnlineSummary(true, true, false));
+        assertEquals("Вечный онлайн", NexogramOnlineStatusPolicy.formatOnlineSummary(false, true, true));
+        assertEquals("Скрытый онлайн", NexogramOnlineStatusPolicy.formatOnlineSummary(false, false, false));
+        assertEquals("Обычный статус", NexogramOnlineStatusPolicy.formatOnlineSummary(false, true, false));
+    }
+
 }
