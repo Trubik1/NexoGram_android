@@ -51,4 +51,21 @@ public final class NexogramOnlineStatusPolicy {
     public static boolean nextOfflineSentAfterSuccess(boolean requestOffline) {
         return requestOffline;
     }
+
+    public static String formatOnlineSummary(
+            boolean ghostModeEnabled,
+            boolean sendOnlinePackets,
+            boolean alwaysOnlineActiveNow
+    ) {
+        if (ghostModeEnabled) {
+            return "Режим призрака";
+        }
+        if (alwaysOnlineActiveNow) {
+            return "Вечный онлайн";
+        }
+        if (!sendOnlinePackets) {
+            return "Скрытый онлайн";
+        }
+        return "Обычный статус";
+    }
 }
