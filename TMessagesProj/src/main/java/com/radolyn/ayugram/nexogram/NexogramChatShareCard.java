@@ -102,7 +102,8 @@ public final class NexogramChatShareCard {
         tp.setColor(textSec);
         tp.setTypeface(Typeface.DEFAULT);
         tp.setTextSize(30f);
-        c.drawText(NexogramChatStatsMath.formatCountSpaced(r.totalMsgs) + " сообщений · " + dateStr, pad, 224f, tp);
+        c.drawText(NexogramChatStatsMath.formatCountSpaced(r.totalMsgs) + " сообщений · "
+                + NexogramChatStatsMath.formatEngagementRate(r.totalActiveDays, r.totalMsgs) + " · " + dateStr, pad, 224f, tp);
 
         float y = 268f;
 
