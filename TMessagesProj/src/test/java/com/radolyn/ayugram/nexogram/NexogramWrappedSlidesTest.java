@@ -92,4 +92,15 @@ public class NexogramWrappedSlidesTest {
         assertEquals(NexogramWrappedSlideBuilder.KIND_STYLE, slides.get(3).kind);
         assertEquals(NexogramWrappedSlideBuilder.KIND_STREAK, slides.get(4).kind);
     }
+
+    @Test
+    public void slideProgressAndLabel_formatCorrectly() {
+        assertEquals("1 / 10", NexogramWrappedSlideBuilder.formatSlideCounter(0, 10));
+        assertEquals("10 / 10", NexogramWrappedSlideBuilder.formatSlideCounter(15, 10));
+        assertEquals("0 / 0", NexogramWrappedSlideBuilder.formatSlideCounter(0, 0));
+
+        assertEquals(0.5f, NexogramWrappedSlideBuilder.computeSlideProgress(4, 10), 0.001f);
+        assertEquals(1.0f, NexogramWrappedSlideBuilder.computeSlideProgress(9, 10), 0.001f);
+        assertEquals(0.0f, NexogramWrappedSlideBuilder.computeSlideProgress(0, 0), 0.001f);
+    }
 }
