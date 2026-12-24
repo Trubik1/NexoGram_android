@@ -422,6 +422,9 @@ public final class NexogramChatWrappedDialog {
                 if (r.otherReplySamples > 0) {
                     col.addView(makeStatLine(ctx, peer, fmtSec(r.otherReplyAvgSec) + " / " + fmtSec(r.otherReplyMedSec)));
                 }
+                if (r.myReplySamples > 0 && r.otherReplySamples > 0) {
+                    col.addView(makeStatLine(ctx, "Сравнение", NexogramChatStatsMath.formatReplySpeedComparison(r.myReplyMedSec, r.otherReplyMedSec, peer)));
+                }
                 break;
             }
             case NexogramWrappedSlideBuilder.KIND_STYLE: {
@@ -476,7 +479,7 @@ public final class NexogramChatWrappedDialog {
                 for (int i = 1; i < 24; i++) if (hours[i] > hours[peakH]) peakH = i;
                 col.addView(makeText(ctx, String.format(Locale.US, "%02d:00", peakH), 60, true, accent));
                 col.addView(makeText(ctx, "час вашего пика (" + NexogramChatStatsMath.formatPercent(hours[peakH], total) + ")", 18, false, Color.WHITE));
-                col.addView(makeText(ctx, "Ночью (00–06): " + NexogramChatStatsMath.formatPercent(r.nightMsgs, total), 14, false, 0xAAFFFFFF));
+                col.addView(makeText(ctx, "Ночью (00–06): " + NexogramChatStatsMath.formatPercent(r.nightMsgs, total) + " · " + NexogramChatStatsMath.formatNightOwlScore(r.nightMsgs, total), 14, false, 0xAAFFFFFF));
 
                 final int fPeak = peakH;
                 View chart = new View(ctx) {
