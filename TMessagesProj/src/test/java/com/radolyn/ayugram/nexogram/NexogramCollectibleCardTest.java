@@ -88,4 +88,15 @@ public class NexogramCollectibleCardTest {
         assertEquals("5.01", NexogramCollectibleCardFormatter.formatPrice("  TON   5.01  ", "   "));
         assertEquals("fragment.com", NexogramCollectibleCardFormatter.formatOwnerValue("", "", "not-a-valid-url"));
     }
+
+    @Test
+    public void collectibleUrlAndHex_validateCleanly() {
+        assertTrue(NexogramCollectibleCardFormatter.isValidFragmentUrl("https://fragment.com/username/plackys"));
+        assertTrue(NexogramCollectibleCardFormatter.isValidFragmentUrl("http://t.me/nft/plackys"));
+        assertFalse(NexogramCollectibleCardFormatter.isValidFragmentUrl("https://example.com/test"));
+        assertFalse(NexogramCollectibleCardFormatter.isValidFragmentUrl(null));
+
+        assertEquals("#141519", NexogramCollectibleCardFormatter.formatColorHex(0xFF141519));
+        assertEquals("#8E24AA", NexogramCollectibleCardFormatter.formatColorHex(0xFF8E24AA));
+    }
 }
