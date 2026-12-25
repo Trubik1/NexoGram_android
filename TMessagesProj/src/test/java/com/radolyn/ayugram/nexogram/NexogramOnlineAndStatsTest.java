@@ -229,4 +229,12 @@ public class NexogramOnlineAndStatsTest {
         assertEquals("Одинаковая скорость ответа", NexogramChatStatsMath.formatReplySpeedComparison(60L, 60L, "Оля"));
     }
 
+    @Test
+    public void emojiExtractor_preservesSkinToneModifiers() {
+        List<String> list = NexogramChatStatsMath.extractEmojis("Супер 👍🏽 и 🔥");
+        assertEquals(2, list.size());
+        assertEquals("👍🏽", list.get(0));
+        assertEquals("🔥", list.get(1));
+    }
+
 }
