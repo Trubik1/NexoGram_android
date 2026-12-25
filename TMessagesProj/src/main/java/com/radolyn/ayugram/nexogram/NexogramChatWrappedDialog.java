@@ -46,29 +46,29 @@ import java.util.Locale;
 public final class NexogramChatWrappedDialog {
 
     private static final int[][] SLIDE_GRADIENTS = new int[][]{
-            {0xFF141824, 0xFF0A0C12}, // Intro
-            {0xFF102033, 0xFF0A1019}, // Balance
-            {0xFF122320, 0xFF0A1211}, // Replies
-            {0xFF231926, 0xFF0E0B10}, // Streak
-            {0xFF161A2E, 0xFF0A0C14}, // Hours
-            {0xFF10222A, 0xFF091115}, // Weekdays
-            {0xFF211C14, 0xFF0E0C09}, // Months
-            {0xFF1A1826, 0xFF0B0A10}, // Top phrases/words
-            {0xFF111927, 0xFF090D14}, // Outro
-            {0xFF132229, 0xFF090F14}  // Style & rhythm
+            {0xFF0D0D11, 0xFF0D0D11}, // Intro (Yandex Black + Yellow)
+            {0xFF101114, 0xFF101114}, // Balance (Editorial Split)
+            {0xFF23133A, 0xFF160B26}, // Replies (Deep Violet + Acid Lime)
+            {0xFF1442FF, 0xFF0D2ECC}, // Streak (Cobalt Blue)
+            {0xFF081818, 0xFF051010}, // Hours (Deep Mint Equalizer)
+            {0xFF16120F, 0xFF0E0B09}, // Weekdays (Warm Charcoal + Orange)
+            {0xFF211C14, 0xFF120F0A}, // Months (Warm Espresso + Gold)
+            {0xFFD2FF33, 0xFFC5F228}, // Top words/emojis (Light Acid Lime)
+            {0xFFF4F1EA, 0xFFEBE6DC}, // Outro (Archival Warm Paper)
+            {0xFFE85D04, 0xFFC9184A}  // Style & rhythm (Sunset Poster)
     };
 
     private static final int[] SLIDE_ACCENTS = new int[]{
-            0xFF7CB7FF,
-            0xFF60A5FA,
-            0xFF5EEAD4,
-            0xFFD8B4FE,
-            0xFFA5B4FC,
-            0xFF67E8F9,
-            0xFFFCD34D,
-            0xFF93C5FD,
-            0xFF7CB7FF,
-            0xFF38BDF8
+            0xFFFFCC00,
+            0xFFFF5A36,
+            0xFFD2FF33,
+            0xFFFFFFFF,
+            0xFF2BFFB5,
+            0xFFFF8C42,
+            0xFFFFCC00,
+            0xFF0D0D11,
+            0xFF111215,
+            0xFFFFFFFF
     };
 
     private NexogramChatWrappedDialog() {
