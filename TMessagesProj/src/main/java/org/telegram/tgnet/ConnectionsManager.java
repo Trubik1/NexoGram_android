@@ -497,10 +497,12 @@ public class ConnectionsManager extends BaseController {
                 org.telegram.tgnet.tl.TL_account.updateStatus st = (org.telegram.tgnet.tl.TL_account.updateStatus) object;
                 if (com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()) {
                     st.offline = false;
-                    com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(getCurrentTime());
+                    if (!appPaused) {
+                        com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(getCurrentTime());
+                    }
                 } else if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets()) {
                     st.offline = true;
-                } else if (!st.offline) {
+                } else if (!st.offline && !appPaused) {
                     com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(getCurrentTime());
                 }
             }
