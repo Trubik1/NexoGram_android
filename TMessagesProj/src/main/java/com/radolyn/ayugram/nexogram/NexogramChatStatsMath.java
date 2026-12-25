@@ -185,8 +185,13 @@ public final class NexogramChatStatsMath {
             int charCount = Character.charCount(cp);
             if (isEmojiCodePoint(cp)) {
                 int end = i + charCount;
-                if (end < len && text.charAt(end) == '\uFE0F') {
-                    end++;
+                while (end < len) {
+                    int nextCp = text.codePointAt(end);
+                    if (nextCp == 0xFE0F || (nextCp >= 0x1F3FB && nextCp <= 0x1F3FF)) {
+                        end += Character.charCount(nextCp);
+                    } else {
+                        break;
+                    }
                 }
                 out.add(text.substring(i, end));
                 i = end;
