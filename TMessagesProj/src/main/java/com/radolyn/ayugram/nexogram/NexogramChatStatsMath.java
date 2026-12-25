@@ -242,8 +242,11 @@ public final class NexogramChatStatsMath {
         if (myMedSec <= 0L || otherMedSec <= 0L) {
             return "Недостаточно диалогов";
         }
+        if (myMedSec == otherMedSec) {
+            return "Одинаковая скорость ответа";
+        }
         String peerName = (peer == null || peer.trim().isEmpty()) ? "Собеседник" : peer.trim();
-        if (myMedSec <= otherMedSec) {
+        if (myMedSec < otherMedSec) {
             double ratio = otherMedSec / (double) myMedSec;
             return String.format(Locale.US, "Вы отвечаете быстрее в %.1f×", ratio);
         }
