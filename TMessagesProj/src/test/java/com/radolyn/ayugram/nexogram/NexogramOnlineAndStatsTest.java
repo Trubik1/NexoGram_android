@@ -237,4 +237,11 @@ public class NexogramOnlineAndStatsTest {
         assertEquals("🔥", list.get(1));
     }
 
+    @Test
+    public void statusThrottle_deduplicatesIdenticalStateWithinInterval() {
+        long t0 = 1_000_000L;
+        assertFalse(NexogramOnlineStatusPolicy.shouldSendStatusUpdate(t0, t0 + 5_000L, false, false, 30_000L));
+        assertTrue(NexogramOnlineStatusPolicy.shouldSendStatusUpdate(t0, t0 + 5_000L, true, false, 30_000L));
+        assertTrue(NexogramOnlineStatusPolicy.shouldSendStatusUpdate(t0, t0 + 35_000L, false, false, 30_000L));
+    }
 }
