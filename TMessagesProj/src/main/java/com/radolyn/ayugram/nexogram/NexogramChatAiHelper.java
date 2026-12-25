@@ -976,6 +976,8 @@ public class NexogramChatAiHelper {
             ChatReport base
     ) {
         ChatReport r = base != null ? base : new ChatReport();
+        if (r.dayParts == null || r.dayParts.length != 4) r.dayParts = new int[4];
+        if (r.topEmojis == null) r.topEmojis = new ArrayList<>();
         r.dialogId = dialogId;
         r.account = currentAccount;
         r.title = TextUtils.isEmpty(peerTitle) ? "Чат" : peerTitle;
