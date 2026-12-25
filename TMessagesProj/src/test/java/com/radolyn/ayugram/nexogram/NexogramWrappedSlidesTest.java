@@ -103,4 +103,12 @@ public class NexogramWrappedSlidesTest {
         assertEquals(1.0f, NexogramWrappedSlideBuilder.computeSlideProgress(9, 10), 0.001f);
         assertEquals(0.0f, NexogramWrappedSlideBuilder.computeSlideProgress(0, 0), 0.001f);
     }
+
+    @Test
+    public void slideThemeTone_marksLightSlidesCorrectly() {
+        assertTrue(NexogramWrappedSlideBuilder.isLightSlide(NexogramWrappedSlideBuilder.KIND_TOP));
+        assertTrue(NexogramWrappedSlideBuilder.isLightSlide(NexogramWrappedSlideBuilder.KIND_OUTRO));
+        assertFalse(NexogramWrappedSlideBuilder.isLightSlide(NexogramWrappedSlideBuilder.KIND_INTRO));
+        assertFalse(NexogramWrappedSlideBuilder.isLightSlide(NexogramWrappedSlideBuilder.KIND_STREAK));
+    }
 }
