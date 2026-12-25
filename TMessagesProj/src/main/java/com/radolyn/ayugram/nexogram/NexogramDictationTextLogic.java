@@ -72,7 +72,7 @@ public final class NexogramDictationTextLogic {
 
     public static String normalizeTranscriptWhitespace(String raw) {
         if (raw == null) return "";
-        return raw.trim().replaceAll("\\s+", " ");
+        return raw.replace("\u200B", "").replace("\uFEFF", "").trim().replaceAll("\\s+", " ");
     }
 
     public static int countWords(String text) {
