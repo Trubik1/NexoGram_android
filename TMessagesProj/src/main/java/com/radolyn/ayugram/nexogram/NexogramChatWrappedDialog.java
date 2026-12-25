@@ -251,15 +251,39 @@ public final class NexogramChatWrappedDialog {
             curIdx[0] = idx;
             NexogramWrappedSlideBuilder.SlideMeta meta = slides.get(idx);
             int accent = SLIDE_ACCENTS[meta.kind % SLIDE_ACCENTS.length];
+            boolean light = NexogramWrappedSlideBuilder.isLightSlide(meta.kind);
+            int mutedFg = light ? 0xAD0D0D11 : 0xB8FFFFFF;
+            int segActive = light ? 0xFF0D0D11 : Color.WHITE;
+            int segInactive = light ? 0x330D0D11 : 0x3DFFFFFF;
+            int pillBg = light ? 0x240D0D11 : 0x28FFFFFF;
+            int pillFg = light ? 0xFF0D0D11 : Color.WHITE;
+
             eyebrowTv.setText(meta.eyebrow);
-            counterTv.setText((idx + 1) + " / " + totalSlides);
+            eyebrowTv.setTextColor(mutedFg);
+            counterTv.setText(NexogramWrappedSlideBuilder.formatSlideCounter(idx, totalSlides));
+            counterTv.setTextColor(mutedFg);
+            closeX.setTextColor(pillFg);
+            GradientDrawable cxBg = new GradientDrawable();
+            cxBg.setCornerRadius(AndroidUtilities.dp(14));
+            cxBg.setColor(pillBg);
+            closeX.setBackground(cxBg);
+
+            prevBtn.setTextColor(pillFg);
+            prevBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                    AndroidUtilities.dp(14), pillBg, ColorUtils.blendARGB(pillBg, pillFg, 0.14f)));
             prevBtn.setAlpha(idx == 0 ? 0.35f : 1f);
+
+            int nextBg = light ? 0xFF111215 : accent;
+            int nextFg = light ? 0xFFFFCC00 : 0xFF0D0D11;
+            nextBtn.setTextColor(nextFg);
+            nextBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                    AndroidUtilities.dp(14), nextBg, ColorUtils.blendARGB(nextBg, Color.WHITE, 0.14f)));
             nextBtn.setText(idx == totalSlides - 1 ? "Готово" : "Дальше");
 
             for (int i = 0; i < totalSlides; i++) {
                 GradientDrawable sg = new GradientDrawable();
                 sg.setCornerRadius(AndroidUtilities.dp(2));
-                sg.setColor(i <= idx ? Color.WHITE : 0x3DFFFFFF);
+                sg.setColor(i <= idx ? segActive : segInactive);
                 segViews[i].setBackground(sg);
             }
 
