@@ -244,4 +244,20 @@ public class NexogramOnlineAndStatsTest {
         assertTrue(NexogramOnlineStatusPolicy.shouldSendStatusUpdate(t0, t0 + 5_000L, true, false, 30_000L));
         assertTrue(NexogramOnlineStatusPolicy.shouldSendStatusUpdate(t0, t0 + 35_000L, false, false, 30_000L));
     }
+
+    @Test
+    public void keepaliveWakeupAndAck_preventFakeOnlineWhileSocketPaused() {
+        assertTrue(NexogramOnlineStatusPolicy.shouldWakeNetworkForKeepalive(true, false));
+        assertFalse(NexogramOnlineStatusPolicy.shouldWakeNetworkForKeepalive(false, false));
+        assertFalse(NexogramOnlineStatusPolicy.shouldWakeNetworkForKeepalive(true, true));
+
+        assertTrue(NexogramOnlineStatusPolicy.shouldRecordOnlineAck(false, false));
+        assertFalse(NexogramOnlineStatusPolicy.shouldRecordOnlineAck(true, false));
+        assertFalse(NexogramOnlineStatusPolicy.shouldRecordOnlineAck(false, true));
+
+        long now = 1_800_000_000_000L;
+        assertEquals("подтверждено", NexogramOnlineStatusPolicy.formatKeepaliveDeliveryStatus(now - 10_000L, now, 60_000L));
+        assertEquals("ожидание сети", NexogramOnlineStatusPolicy.formatKeepaliveDeliveryStatus(now - 90_000L, now, 60_000L));
+        assertEquals("подключение...", NexogramOnlineStatusPolicy.formatKeepaliveDeliveryStatus(0L, now, 60_000L));
+    }
 }
