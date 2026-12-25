@@ -115,4 +115,8 @@ public final class NexogramWrappedSlideBuilder {
         int clamped = clampIndex(index, total);
         return (clamped + 1) / (float) total;
     }
+
+    public static boolean isLightSlide(int kind) {
+        return kind == KIND_TOP || kind == KIND_OUTRO;
+    }
 }
