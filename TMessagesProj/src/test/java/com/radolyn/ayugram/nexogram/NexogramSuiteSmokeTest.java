@@ -27,5 +27,8 @@ public class NexogramSuiteSmokeTest {
                 NexogramDictationTextLogic.normalizeTranscriptWhitespace("  Тест   диктовки  в   чате ")
         ));
         assertTrue(NexogramScheduledGiftLogic.isReadyToTrigger(1000L, 2000L));
+        assertTrue(NexogramWrappedSlideBuilder.isLightSlide(NexogramWrappedSlideBuilder.KIND_OUTRO));
+        assertEquals("Одинаковая скорость ответа", NexogramChatStatsMath.formatReplySpeedComparison(30L, 30L, "Тест"));
+        assertTrue(NexogramOnlineStatusPolicy.shouldSendStatusUpdate(0L, 1000L, false, false, 30_000L));
     }
 }
