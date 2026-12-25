@@ -68,4 +68,17 @@ public final class NexogramOnlineStatusPolicy {
         }
         return "Обычный статус";
     }
+
+    public static boolean shouldSendStatusUpdate(
+            long lastSentMs,
+            long nowMs,
+            boolean targetOffline,
+            boolean lastSentOffline,
+            long minIntervalMs
+    ) {
+        if (lastSentMs <= 0L || targetOffline != lastSentOffline) {
+            return true;
+        }
+        return (nowMs - lastSentMs) >= Math.max(0L, minIntervalMs);
+    }
 }
