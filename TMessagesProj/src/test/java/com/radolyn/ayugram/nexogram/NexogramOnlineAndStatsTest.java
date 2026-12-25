@@ -223,4 +223,10 @@ public class NexogramOnlineAndStatsTest {
         assertEquals("Дневной режим · 5%", NexogramChatStatsMath.formatNightOwlScore(50, 1000));
         assertEquals("Нет данных", NexogramChatStatsMath.formatNightOwlScore(0, 0));
     }
+
+    @Test
+    public void replySpeedTie_handlesEqualMediansWithoutFake1xMultiplier() {
+        assertEquals("Одинаковая скорость ответа", NexogramChatStatsMath.formatReplySpeedComparison(60L, 60L, "Оля"));
+    }
+
 }
