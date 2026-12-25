@@ -120,6 +120,17 @@ public final class NexogramScheduledGiftLogic {
             return "через " + min + " мин";
         }
         long hours = min / 60L;
-        return "через " + hours + " ч";
+        if (hours < 24L) {
+            return "через " + hours + " ч";
+        }
+        long days = hours / 24L;
+        return "через " + days + " дн.";
+    }
+
+    public static String validateCaptionLength(String text) {
+        if (text != null && text.length() > 255) {
+            return "Подпись к подарку не длиннее 255 символов";
+        }
+        return null;
     }
 }
