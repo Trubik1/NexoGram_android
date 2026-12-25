@@ -81,4 +81,22 @@ public final class NexogramOnlineStatusPolicy {
         }
         return (nowMs - lastSentMs) >= Math.max(0L, minIntervalMs);
     }
+
+    public static boolean shouldWakeNetworkForKeepalive(boolean alwaysOnlineActive, boolean ghostModeEnabled) {
+        return alwaysOnlineActive && !ghostModeEnabled;
+    }
+
+    public static boolean shouldRecordOnlineAck(boolean hasError, boolean requestOffline) {
+        return !hasError && !requestOffline;
+    }
+
+    public static String formatKeepaliveDeliveryStatus(long lastAckMs, long nowMs, long staleThresholdMs) {
+        if (lastAckMs <= 0L) {
+            return "подключение...";
+        }
+        if ((nowMs - lastAckMs) > Math.max(0L, staleThresholdMs)) {
+            return "ожидание сети";
+        }
+        return "подтверждено";
+    }
 }
