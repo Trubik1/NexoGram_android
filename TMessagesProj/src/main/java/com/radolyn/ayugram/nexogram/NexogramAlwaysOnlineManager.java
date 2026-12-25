@@ -98,9 +98,17 @@ public final class NexogramAlwaysOnlineManager {
             if (!UserConfig.getInstance(account).isClientActivated()) {
                 return;
             }
+            ConnectionsManager cm = ConnectionsManager.getInstance(account);
+            if (NexogramOnlineStatusPolicy.shouldWakeNetworkForKeepalive(!offline, NexogramConfig.isGhostModeEnabled())) {
+                cm.resumeNetworkMaybe();
+            }
             TL_account.updateStatus req = new TL_account.updateStatus();
             req.offline = offline;
-            ConnectionsManager.getInstance(account).sendRequest(req, null);
+            cm.sendRequest(req, (resp, err) -> {
+                if (NexogramOnlineStatusPolicy.shouldRecordOnlineAck(err != null, offline)) {
+                    NexogramConfig.setLastOnlineTimestampSec(cm.getCurrentTime());
+                }
+            });
         } catch (Throwable ignored) {
         }
     }

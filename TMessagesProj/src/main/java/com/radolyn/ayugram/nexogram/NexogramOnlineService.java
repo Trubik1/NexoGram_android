@@ -35,6 +35,7 @@ public class NexogramOnlineService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock wakeLock;
     private boolean running = false;
+    private volatile long lastAckMs = 0L;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -151,9 +152,19 @@ public class NexogramOnlineService extends Service {
         try {
             int acc = UserConfig.selectedAccount;
             if (!UserConfig.getInstance(acc).isClientActivated()) return;
+            ConnectionsManager cm = ConnectionsManager.getInstance(acc);
+            if (NexogramOnlineStatusPolicy.shouldWakeNetworkForKeepalive(!offline, NexogramConfig.isGhostModeEnabled())) {
+                cm.resumeNetworkMaybe();
+            }
             TL_account.updateStatus req = new TL_account.updateStatus();
             req.offline = offline;
-            ConnectionsManager.getInstance(acc).sendRequest(req, null);
+            cm.sendRequest(req, (resp, err) -> {
+                if (NexogramOnlineStatusPolicy.shouldRecordOnlineAck(err != null, offline)) {
+                    lastAckMs = System.currentTimeMillis();
+                    NexogramConfig.setLastOnlineTimestampSec(cm.getCurrentTime());
+                    handler.post(this::updateNotification);
+                }
+            });
         } catch (Throwable ignored) {}
     }
 
@@ -173,7 +184,9 @@ public class NexogramOnlineService extends Service {
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent pi = PendingIntent.getActivity(this, NOTIFY_ID, open, piFlags);
 
-        String text = NexogramConfig.getAlwaysOnlineStatusSummary();
+        String text = NexogramConfig.getAlwaysOnlineStatusSummary()
+                + " · "
+                + NexogramOnlineStatusPolicy.formatKeepaliveDeliveryStatus(lastAckMs, System.currentTimeMillis(), 60_000L);
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
