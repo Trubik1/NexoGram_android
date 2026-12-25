@@ -141,4 +141,15 @@ public class NexogramVoiceAndGiftTest {
         assertEquals("через 12 мин", NexogramScheduledGiftLogic.formatScheduledCountdown(now + 12 * 60_000L, now));
         assertEquals("через 3 ч", NexogramScheduledGiftLogic.formatScheduledCountdown(now + 3 * 3600_000L, now));
     }
+
+    @Test
+    public void giftCountdownDaysAndCaptionLimit_handledCleanly() {
+        long now = 1_800_000_000_000L;
+        assertEquals("через 2 дн.", NexogramScheduledGiftLogic.formatScheduledCountdown(now + 48 * 3600_000L, now));
+        StringBuilder longMsg = new StringBuilder();
+        for (int i = 0; i < 260; i++) longMsg.append('a');
+        assertNotNull(NexogramScheduledGiftLogic.validateCaptionLength(longMsg.toString()));
+        assertNull(NexogramScheduledGiftLogic.validateCaptionLength("С днём рождения!"));
+    }
+
 }
