@@ -152,4 +152,8 @@ public class NexogramVoiceAndGiftTest {
         assertNull(NexogramScheduledGiftLogic.validateCaptionLength("С днём рождения!"));
     }
 
+    @Test
+    public void dictationNormalize_stripsZeroWidthSpaces() {
+        assertEquals("Привет мир", NexogramDictationTextLogic.normalizeTranscriptWhitespace("Привет\u200B  мир\uFEFF"));
+    }
 }
