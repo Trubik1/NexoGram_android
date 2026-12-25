@@ -672,27 +672,27 @@ public final class NexogramChatWrappedDialog {
                 break;
             }
             case NexogramWrappedSlideBuilder.KIND_TOP: {
-                col.addView(makeText(ctx, "Ваш словарь", 30, true, Color.WHITE));
+                col.addView(makeText(ctx, "Словарь года", 30, true, 0xFF0D0D11));
                 View sp = new View(ctx);
                 col.addView(sp, new LinearLayout.LayoutParams(1, AndroidUtilities.dp(14)));
                 if (r.myTopPhrases != null && !r.myTopPhrases.isEmpty()) {
-                    col.addView(makeText(ctx, "ВЫ ЧАЩЕ ВСЕГО ПИШЕТЕ", 11.5f, true, accent));
+                    col.addView(makeText(ctx, "ВЫ ЧАЩЕ ВСЕГО ПИШЕТЕ", 11.5f, true, 0xAA0D0D11));
                     for (int i = 0; i < Math.min(3, r.myTopPhrases.size()); i++) {
                         NexogramChatAiHelper.CountItem it = r.myTopPhrases.get(i);
-                        col.addView(makeStatLine(ctx, "«" + it.label + "»", it.count + "×"));
+                        col.addView(makeStatLineLight(ctx, "«" + it.label + "»", it.count + "×"));
                     }
                 }
                 if (r.otherTopPhrases != null && !r.otherTopPhrases.isEmpty()) {
-                    TextView h = makeText(ctx, peer.toUpperCase(Locale.getDefault()), 11.5f, true, accent);
+                    TextView h = makeText(ctx, peer.toUpperCase(Locale.getDefault()), 11.5f, true, 0xAA0D0D11);
                     h.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(4));
                     col.addView(h);
                     for (int i = 0; i < Math.min(3, r.otherTopPhrases.size()); i++) {
                         NexogramChatAiHelper.CountItem it = r.otherTopPhrases.get(i);
-                        col.addView(makeStatLine(ctx, "«" + it.label + "»", it.count + "×"));
+                        col.addView(makeStatLineLight(ctx, "«" + it.label + "»", it.count + "×"));
                     }
                 }
                 if (r.topWords != null && !r.topWords.isEmpty()) {
-                    TextView h = makeText(ctx, "ТОП СЛОВ", 11.5f, true, accent);
+                    TextView h = makeText(ctx, "ТОП СЛОВ", 11.5f, true, 0xAA0D0D11);
                     h.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(4));
                     col.addView(h);
                     StringBuilder wb = new StringBuilder();
@@ -700,10 +700,10 @@ public final class NexogramChatWrappedDialog {
                         if (i > 0) wb.append(" · ");
                         wb.append(r.topWords.get(i).label).append(" (").append(r.topWords.get(i).count).append(")");
                     }
-                    col.addView(makeText(ctx, wb.toString(), 15, false, Color.WHITE));
+                    col.addView(makeText(ctx, wb.toString(), 15, true, 0xFF0D0D11));
                 }
                 if (r.topEmojis != null && !r.topEmojis.isEmpty()) {
-                    TextView eh = makeText(ctx, "ТОП ЭМОДЗИ", 11.5f, true, accent);
+                    TextView eh = makeText(ctx, "ТОП ЭМОДЗИ", 11.5f, true, 0xAA0D0D11);
                     eh.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(4));
                     col.addView(eh);
                     StringBuilder eb = new StringBuilder();
@@ -711,32 +711,32 @@ public final class NexogramChatWrappedDialog {
                         if (i > 0) eb.append("   ");
                         eb.append(r.topEmojis.get(i).label).append(" ").append(r.topEmojis.get(i).count);
                     }
-                    col.addView(makeText(ctx, eb.toString(), 16, false, Color.WHITE));
+                    col.addView(makeText(ctx, eb.toString(), 16, true, 0xFF0D0D11));
                 }
                 if (r.longestLen > 0 && !TextUtils.isEmpty(r.longestText)) {
-                    TextView lh = makeText(ctx, "РЕКОРД ДЛИНЫ (" + r.longestLen + " симв. · " + r.longestAuthor + ")", 11.5f, true, accent);
+                    TextView lh = makeText(ctx, "РЕКОРД ДЛИНЫ (" + r.longestLen + " симв. · " + r.longestAuthor + ")", 11.5f, true, 0xAA0D0D11);
                     lh.setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(4));
                     col.addView(lh);
                     String preview = r.longestText.replace('\n', ' ');
                     if (preview.length() > 110) preview = preview.substring(0, 110) + "…";
-                    col.addView(makeText(ctx, "«" + preview + "»", 13.5f, false, 0xCCFFFFFF));
+                    col.addView(makeText(ctx, "«" + preview + "»", 13.5f, false, 0xCC0D0D11));
                 }
                 break;
             }
             case NexogramWrappedSlideBuilder.KIND_OUTRO: {
-                col.addView(makeText(ctx, "Поделиться итогами", 32, true, Color.WHITE));
-                TextView sub = makeText(ctx, "Отправьте стильную карточку PNG или дополните отчёт новыми сообщениями", 15, false, 0xBBFFFFFF);
+                col.addView(makeText(ctx, "Поделиться итогами", 32, true, 0xFF111215));
+                TextView sub = makeText(ctx, "Отправьте коллекционный постер PNG или дополните отчёт новыми сообщениями", 15, false, 0xAA111215);
                 sub.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(24));
                 col.addView(sub);
 
-                TextView pngBtn = makeNavPill(ctx, "Поделиться карточкой (PNG)", 0xFF3390EC, Color.WHITE);
+                TextView pngBtn = makeNavPill(ctx, "Поделиться постером (PNG)", 0xFF111215, 0xFFFFCC00);
                 pngBtn.setOnClickListener(v -> {
-                    Toast.makeText(ctx, "Готовлю карточку PNG...", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ctx, "Готовлю постер PNG...", Toast.LENGTH_SHORT).show();
                     NexogramChatShareCard.shareAsPng(ctx, r, Theme.isCurrentThemeDark());
                 });
                 col.addView(pngBtn, makeActionLp());
 
-                TextView txtBtn = makeNavPill(ctx, "Поделиться текстом", 0x26FFFFFF, Color.WHITE);
+                TextView txtBtn = makeNavPill(ctx, "Поделиться текстом", 0x1A111215, 0xFF111215);
                 txtBtn.setOnClickListener(v -> {
                     try {
                         Intent send = new Intent(Intent.ACTION_SEND);
@@ -750,7 +750,7 @@ public final class NexogramChatWrappedDialog {
                 });
                 col.addView(txtBtn, makeActionLp());
 
-                TextView copyBtn = makeNavPill(ctx, "Скопировать текст", 0x22FFFFFF, Color.WHITE);
+                TextView copyBtn = makeNavPill(ctx, "Скопировать текст", 0x18111215, 0xFF111215);
                 copyBtn.setOnClickListener(v -> {
                     ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
@@ -761,7 +761,7 @@ public final class NexogramChatWrappedDialog {
                 col.addView(copyBtn, makeActionLp());
 
                 if (onAppend != null) {
-                    TextView updBtn = makeNavPill(ctx, "Обновить (только новые)", 0x22FFFFFF, accent);
+                    TextView updBtn = makeNavPill(ctx, "Обновить (только новые)", 0x18111215, 0xFF111215);
                     updBtn.setOnClickListener(v -> {
                         dialog.dismiss();
                         onAppend.run();
@@ -769,7 +769,7 @@ public final class NexogramChatWrappedDialog {
                     col.addView(updBtn, makeActionLp());
                 }
                 if (onNewAnalysis != null) {
-                    TextView reBtn = makeNavPill(ctx, "Пересчитать заново", 0x16FFFFFF, 0xCCFFFFFF);
+                    TextView reBtn = makeNavPill(ctx, "Пересчитать заново", 0x10111215, 0xAA111215);
                     reBtn.setOnClickListener(v -> {
                         dialog.dismiss();
                         onNewAnalysis.run();
@@ -801,6 +801,32 @@ public final class NexogramChatWrappedDialog {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tv.setLayoutParams(lp);
         return tv;
+    }
+
+    private static LinearLayout makeStatLineLight(Context ctx, String label, String value) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidUtilities.dp(14));
+        bg.setColor(0x140D0D11);
+        row.setBackground(bg);
+
+        TextView l = makeText(ctx, label, 14, false, 0xCC0D0D11);
+        l.setSingleLine(true);
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView v = makeText(ctx, value, 14.5f, true, 0xFF0D0D11);
+        v.setPadding(AndroidUtilities.dp(10), 0, 0, 0);
+        row.addView(v);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = AndroidUtilities.dp(8);
+        row.setLayoutParams(lp);
+        return row;
     }
 
     private static LinearLayout makeStatLine(Context ctx, String label, String value) {
