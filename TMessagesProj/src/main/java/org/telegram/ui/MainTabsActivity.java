@@ -510,6 +510,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     }
                 });
             });
+
+            tabsView.addView(tabs[index]);
+            tabsView.setViewVisible(view, true, false);
         }
         checkUi_optionalTabsVisible(false);
 

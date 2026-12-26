@@ -14202,7 +14202,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             recordCircle.voiceEnterTransitionInProgress = false;
         }
         if (recordingAudioVideo) {
-            startLiveWhisperLoop();
+            // Native Telegram 13.4.6 dictation handles live voice-to-text; legacy Nexogram liveWhisper overlay disabled.
             if (recordInterfaceState == 1) {
                 lastRecordState = recordState;
                 return;

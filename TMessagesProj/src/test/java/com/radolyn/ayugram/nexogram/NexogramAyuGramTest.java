@@ -130,11 +130,15 @@ public class NexogramAyuGramTest {
         assertTrue(NexogramConfig.isAlwaysOnlineActiveNow());
         assertTrue(NexogramConfig.getAlwaysOnlineStatusSummary().contains("В сети ещё"));
 
-        // Имитация истёкшего таймера
+        // Имитация истёкшего таймера (ghost_mode был сброшен при включении AlwaysOnline)
         prefsMap.put("always_online_until_ms", System.currentTimeMillis() - 5_000L);
         assertFalse(NexogramConfig.isAlwaysOnlineActiveNow());
-        assertFalse(NexogramConfig.isSendOnlinePackets());
+        assertTrue(NexogramConfig.isSendOnlinePackets());
         assertEquals("Выключен", NexogramConfig.getAlwaysOnlineStatusSummary());
+
+        // При включении режима призрака отправка онлайн-пакетов отключается
+        NexogramConfig.setGhostModeEnabled(true);
+        assertFalse(NexogramConfig.isSendOnlinePackets());
     }
 
     @Test

@@ -30,7 +30,7 @@ public final class NexogramVoiceTranscriber {
 
     public static boolean canUseAi() {
         String key = NexogramConfig.getAiApiKey();
-        return (key != null && !key.trim().isEmpty()) || NexogramLocalVoiceModel.isModelReady();
+        return key != null && !key.trim().isEmpty();
     }
 
     public static void transcribeFile(String mediaPath, MessageObject messageObject, RequestDelegate onComplete) {

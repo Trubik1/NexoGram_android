@@ -9,7 +9,6 @@ import com.radolyn.ayugram.nexogram.NexogramArchiveDb
 import com.radolyn.ayugram.nexogram.NexogramCloudClient
 import com.radolyn.ayugram.nexogram.NexogramConfig
 import com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper
-import com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel
 import com.radolyn.ayugram.nexogram.NexogramUpdater
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
@@ -45,7 +44,6 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         FAKE_NOTIFY,
         AI_PROVIDER,
         AI_KEY,
-        LOCAL_VOICE_MODEL,
         AUTO_TRANSCRIBE,
         SHOW_GIFT_CAPTIONS,
         BLACK_HOLE_DELETE,
@@ -102,9 +100,8 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asButton(ItemId.AI_PROVIDER.id, "Провайдер ИИ", NexogramConfig.getAiProvider()))
         val hasKey = NexogramConfig.getAiApiKey().isNotEmpty()
         items.add(UItem.asButton(ItemId.AI_KEY.id, "API-ключ ИИ", if (hasKey) "Настроен" else "Не задан"))
-        items.add(UItem.asButton(ItemId.LOCAL_VOICE_MODEL.id, "Локальная модель ГС (TinyASR ~34 МБ)", NexogramLocalVoiceModel.getModelStatusSummary()))
         items.add(UItem.asCheck(ItemId.AUTO_TRANSCRIBE.id, "Авторасшифровка ГС через ИИ").setChecked(NexogramConfig.isAutoTranscribeVoice()))
-        items.add(UItem.asShadow("При заданном API-ключе или скачанной локальной модели (~32 МБ) голосовые сообщения и кружки расшифровываются бесплатно без Telegram Premium."))
+        items.add(UItem.asShadow("При заданном API-ключе входящие голосовые сообщения и кружки расшифровываются без Telegram Premium, а лайв-диктовка при записи работает нативно через встроенный движок Telegram."))
 
         items.add(UItem.asHeader("Интерфейс и эффекты"))
         items.add(UItem.asCheck(ItemId.SHOW_GIFT_CAPTIONS.id, "Подписи под подарками").setChecked(NexogramConfig.isShowGiftCaptions()))
@@ -259,7 +256,6 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 }
                 listView.adapter?.update(true)
             }
-            ItemId.LOCAL_VOICE_MODEL -> handleLocalVoiceModelClick()
             ItemId.AUTO_TRANSCRIBE -> {
                 NexogramConfig.setAutoTranscribeVoice(!NexogramConfig.isAutoTranscribeVoice())
                 listView.adapter?.update(true)
@@ -681,54 +677,6 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 }
             }
         }.start()
-    }
-
-    private fun handleLocalVoiceModelClick() {
-        val ctx = parentActivity ?: return
-        com.radolyn.ayugram.nexogram.NexogramDictationSettingsSheet.show(ctx, resourceProvider) {
-            listView.adapter?.update(true)
-        }
-        if (true) return
-        if (NexogramLocalVoiceModel.isTinyAsrReady()) {
-            AlertDialog.Builder(ctx)
-                .setTitle("Telegram TinyASR (RU/EN/UK)")
-                .setMessage("Локальная офлайн-модель TinyASR (с Silero VAD и пунктуацией) скачана и готова к лайв-диктовке и расшифровке ГС без API-ключа.")
-                .setPositiveButton("Закрыть", null)
-                .setNegativeButton("Удалить модель") { _, _ ->
-                    NexogramLocalVoiceModel.deleteModel()
-                    listView.adapter?.update(true)
-                    Toast.makeText(ctx, "Модель удалена", Toast.LENGTH_SHORT).show()
-                }
-                .show()
-            return
-        }
-        val dlg = AlertDialog.Builder(ctx)
-            .setTitle("Загрузка Telegram TinyASR")
-            .setMessage("Скачивание RU/EN/UK + Silero VAD (~34 МБ): 0%")
-            .create()
-        dlg.setCancelable(false)
-        dlg.show()
-        NexogramLocalVoiceModel.downloadModelAsync(object : NexogramLocalVoiceModel.DownloadCallback {
-            override fun onProgress(percent: Int, downloadedBytes: Long, totalBytes: Long) {
-                AndroidUtilities.runOnUIThread {
-                    val mb = downloadedBytes / (1024L * 1024L)
-                    val totalMb = Math.max(1L, totalBytes / (1024L * 1024L))
-                    dlg.setMessage("Скачивание TinyASR (RU/EN/UK): $percent% ($mb / $totalMb МБ)")
-                }
-            }
-
-            override fun onComplete(success: Boolean, error: String?) {
-                AndroidUtilities.runOnUIThread {
-                    try {
-                        dlg.dismiss()
-                    } catch (_: Throwable) {
-                    }
-                    listView.adapter?.update(true)
-                    val msg = if (success) "Локальная модель ГС скачана!" else "Ошибка загрузки: ${error ?: "неизвестно"}"
-                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                }
-            }
-        })
     }
 
     private fun getDeleteAnimationLabel(style: Int): String = when (style) {
