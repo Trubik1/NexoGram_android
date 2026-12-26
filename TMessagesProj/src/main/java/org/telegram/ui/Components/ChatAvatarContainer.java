@@ -60,6 +60,7 @@ import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Business.BusinessLinksController;
+import org.telegram.ui.BotProfileWidgetActivity;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.ProfileActivity;
@@ -634,6 +635,14 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                 fragment.setChatInfo(parentFragment.getCurrentChatInfo());
                 parentFragment.presentFragment(fragment, removeLast);
             } else {
+                // A bot with a profile page (bot_profile_widget): the page grows out of this header.
+                if (parentFragment.getChatMode() == 0 && !monoforum && !UserObject.isBotForum(user)) {
+                    final BotProfileWidgetActivity page = BotProfileWidgetActivity.of(parentFragment.getCurrentAccount(), user.id);
+                    if (page != null) {
+                        parentFragment.presentFragment(page, removeLast);
+                        return;
+                    }
+                }
                 if (parentFragment.getChatMode() == ChatActivity.MODE_SAVED) {
                     long dialogId = parentFragment.getSavedDialogId();
                     args.putBoolean("saved", true);
@@ -1012,16 +1021,47 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     public void setTitle(CharSequence value, boolean scam, boolean fake, boolean verified, boolean premium, BadgeDTO badge, TLRPC.EmojiStatus emojiStatus, boolean animated) {
+        setTitle(value, scam, fake, false, verified, premium, badge, emojiStatus, animated);
+    }
+
+    public void setTitle(CharSequence value, boolean scam, boolean fake, boolean verified, boolean premium, TLRPC.EmojiStatus emojiStatus, boolean animated) {
+        setTitle(value, scam, fake, false, verified, premium, null, emojiStatus, animated);
+    }
+
+    public void setTitle(CharSequence value, boolean scam, boolean fake, boolean spam, boolean verified, boolean premium, TLRPC.EmojiStatus emojiStatus, boolean animated) {
+        setTitle(value, scam, fake, spam, verified, premium, null, emojiStatus, animated);
+    }
+
+    public void setTitle(CharSequence value, boolean scam, boolean fake, boolean spam, boolean verified, boolean premium, BadgeDTO badge, TLRPC.EmojiStatus emojiStatus, boolean animated) {
         if (value != null) {
             value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);
         }
         titleTextView.setText(value);
-
-        if (titleTextView.getRightDrawable() instanceof AnimatedEmojiDrawable.WrapSizeDrawable wrapSizeDrawable) {
-            Drawable innerDrawable = wrapSizeDrawable.getDrawable();
-            if (innerDrawable instanceof AnimatedEmojiDrawable emojiDrawable) {
-                emojiDrawable.removeView(titleTextView);
+        rightDrawableIsScam = false;
+        if (scam || fake || spam) {
+            rightDrawableIsScam = true;
+            final int type = scam ? ScamDrawable.TYPE_SCAM : fake ? ScamDrawable.TYPE_FAKE : ScamDrawable.TYPE_SPAM;
+            if (!(titleTextView.getRightDrawable2() instanceof ScamDrawable) || ((ScamDrawable) titleTextView.getRightDrawable2()).getType() != type) {
+                ScamDrawable drawable = new ScamDrawable(11, type);
+                drawable.setColor(getThemedColor(type == ScamDrawable.TYPE_SPAM ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubtitle));
+                titleTextView.setRightDrawable2(drawable);
+//                titleTextView.setRightPadding(0);
+                rightDrawable2ContentDescription = getString(type == ScamDrawable.TYPE_SPAM ? R.string.SpamBadge : R.string.ScamMessage);
+                rightDrawableIsScamOrVerified = true;
             }
+        } else if (verified) {
+            verifiedBackground = getResources().getDrawable(R.drawable.verified_area).mutate();
+            ThemeBind.drawableColorFilter(this, verifiedBackground, Theme.key_profile_verifiedBackground, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+            verifiedCheck = getResources().getDrawable(R.drawable.verified_check).mutate();
+            ThemeBind.drawableColorFilter(this, verifiedCheck, Theme.key_profile_verifiedCheck, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+            Drawable verifiedDrawable = new CombinedDrawable(verifiedBackground, verifiedCheck);
+            titleTextView.setRightDrawable2(verifiedDrawable);
+            rightDrawableIsScamOrVerified = true;
+            rightDrawable2ContentDescription = getString(R.string.AccDescrVerified);
+        } else if (titleTextView.getRightDrawable2() instanceof ScamDrawable) {
+            titleTextView.setRightDrawable2(null);
+            rightDrawableIsScamOrVerified = false;
+            rightDrawable2ContentDescription = null;
         }
 
         if (titleTextView.getRightDrawable2() instanceof AnimatedEmojiDrawable.WrapSizeDrawable wrapSizeDrawable) {
@@ -1163,7 +1203,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     public void onDestroy(boolean force) {
         if (sharedMediaPreloader != null) {
-            sharedMediaPreloader.onDestroy(parentFragment, force);
+            sharedMediaPreloader.onDestroy(parentFragment);
         }
     }
 
@@ -1867,7 +1907,8 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
         try {
             if (titleTextView != null && titleTextView.getRightDrawable2() instanceof ScamDrawable) {
-                ((ScamDrawable) titleTextView.getRightDrawable2()).setColor(getThemedColor(Theme.key_actionBarDefaultSubtitle));
+                final ScamDrawable scamDrawable = (ScamDrawable) titleTextView.getRightDrawable2();
+                scamDrawable.setColor(getThemedColor(scamDrawable.getType() == ScamDrawable.TYPE_SPAM ? Theme.key_text_RedRegular : Theme.key_actionBarDefaultSubtitle));
             }
         } catch (Exception e) {
             FileLog.e(e);

@@ -40,7 +40,6 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
 import org.telegram.ui.Components.HintsController;
-import org.telegram.ui.Components.InstantCameraView;
 import org.telegram.ui.Components.Paint.PersistColorPalette;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareAlert;
@@ -179,7 +178,6 @@ public class DebugSettingsActivity extends UniversalFragment {
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_FLOATING_DEBUG, getString(R.string.FloatingDebugEnable)).setChecked(SharedConfig.isFloatingDebugActive));
         }
-        items.add(UItem.asCheck(ID_EXPERIMENTAL, "Experimental settings").setChecked(SharedSettings.experimentalSettingsAllowed.get()));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("Interface"));
@@ -189,14 +187,8 @@ public class DebugSettingsActivity extends UniversalFragment {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             items.add(UItem.asCheck(ID_SYSTEM_BOLD_FONT, getString(R.string.DebugMenuUseSystemBoldFont)).setChecked(SharedConfig.useSystemBoldFont));
         }
-        if (SharedConfig.canBlurChat() && Build.VERSION.SDK_INT >= 31) {
-            items.add(UItem.asCheck(ID_NEW_BLUR, "New GPU blur").setChecked(SharedConfig.useNewBlur));
-        }
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_PHOTOVIEWER_BLUR, "Blur in photoviewer").setChecked(SharedConfig.photoViewerBlur));
-        }
-        if (BuildVars.DEBUG_VERSION) {
-            items.add(UItem.asCheck(ID_WALLPAPER_SHADER, "Wallpaper shader").setChecked(!SharedConfig.fastWallpaperDisabled));
         }
         items.add(UItem.asCheck(ID_FORCE_FORUM_TABS, "Force Forum Tabs").setChecked(SharedConfig.forceForumTabs));
         items.add(UItem.asCheck(ID_FRAME_METRICS, "Frame metrics").setChecked(SharedConfig.frameMetricsEnabled));
@@ -211,12 +203,8 @@ public class DebugSettingsActivity extends UniversalFragment {
 
         items.add(UItem.asHeader("Camera and media"));
         items.add(UItem.asCheck(ID_INAPP_CAMERA, getString(R.string.DebugMenuEnableCamera)).setChecked(SharedConfig.inAppCamera));
-        items.add(UItem.asCheck(ID_CAMERA2, "Use Camera 2 API").setChecked(SharedConfig.isUsingCamera2(currentAccount)));
         items.add(UItem.asCheck(ID_DUAL_CAMERA, getString(R.string.DebugMenuDualOn)).setChecked(DualCameraView.dualAvailableStatic(getContext())));
-        if (BuildVars.DEBUG_PRIVATE_VERSION && !InstantCameraView.allowBigSizeCameraDebug()) {
-            items.add(UItem.asCheck(ID_BIG_ROUND_CAMERA, "Big camera for round").setChecked(SharedConfig.bigCameraForRound));
-        }
-        if (BuildVars.DEBUG_VERSION) {
+        if (Build.VERSION.SDK_INT >= 0 && BuildVars.DEBUG_VERSION) {
             items.add(UItem.asCheck(ID_SURFACE_IN_STORIES, "SurfaceView in stories").setChecked(SharedConfig.useSurfaceInStories));
         }
         items.add(UItem.asCheck(ID_VIDEO_QUALITIES, "Video qualities debug").setChecked(SharedConfig.debugVideoQualities));
@@ -365,9 +353,6 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_PERFORMANCE_CLASS:
                 showPerformanceClassDialog();
                 break;
-            case ID_BIG_ROUND_CAMERA:
-                SharedConfig.toggleRoundCamera();
-                break;
             case ID_DUAL_CAMERA: {
                 boolean enabled = DualCameraView.dualAvailableStatic(getContext());
                 MessagesController.getGlobalMainSettings().edit().putBoolean("dual_available", !enabled).apply();
@@ -392,9 +377,6 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_UPDATE_ATTACH_BOTS:
                 getMediaDataController().loadAttachMenuBots(false, true);
                 break;
-            case ID_CAMERA2:
-                SharedConfig.toggleUseCamera2(currentAccount);
-                break;
             case ID_CLEAR_MINIAPPS:
                 BotBiometry.clear();
                 BotLocation.clear();
@@ -403,9 +385,6 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_CLEAR_LOGIN_TOKENS:
                 AuthTokensHelper.clearLogInTokens();
-                break;
-            case ID_NEW_BLUR:
-                SharedConfig.toggleUseNewBlur();
                 break;
             case ID_BROWSER_COLORS:
                 SharedConfig.toggleBrowserAdaptableColors();
@@ -425,9 +404,6 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_MEMORY_DUMP:
                 FileLog.getInstance().dumpMemory(true);
                 break;
-            case ID_WALLPAPER_SHADER:
-                SharedConfig.toggleFastWallpaperDisabled();
-                break;
             case ID_FRAME_METRICS:
                 SharedConfig.toggleFrameMetricsEnabled();
                 if (LaunchActivity.instance != null) {
@@ -439,9 +415,6 @@ public class DebugSettingsActivity extends UniversalFragment {
                 prefs.edit().putBoolean("debugViewMetrics", SharedConfig.debugViewMetrics = !SharedConfig.debugViewMetrics).apply();
                 break;
             }
-            case ID_EXPERIMENTAL:
-                SharedSettings.experimentalSettingsAllowed.toggle();
-                break;
             case ID_CLEAR_WIDGET_HEIGHTS:
                 // Chats opened after this lay their widgets out as on first sight.
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {

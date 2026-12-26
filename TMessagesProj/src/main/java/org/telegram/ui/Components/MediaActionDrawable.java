@@ -13,7 +13,7 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.support.annotation.Keep;
+import androidx.annotation.Keep;
 import android.text.TextPaint;
 import android.util.SparseArray;
 import android.view.animation.DecelerateInterpolator;

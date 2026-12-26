@@ -28,7 +28,6 @@ import androidx.camera.core.CameraSelector;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.messenger.camera.Camera2Session;
 import org.telegram.messenger.camera.CameraController;
 import org.telegram.messenger.camera.CameraSession;
 import org.telegram.messenger.camera.Size;
@@ -213,18 +212,6 @@ public final class CameraDebugUtils {
             }
             return formatCamera2FpsRanges(cameraManager.getCameraCharacteristics(cameraId)
                     .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES));
-        } catch (Exception e) {
-            FileLog.e(e);
-            return "error=" + e.getClass().getSimpleName();
-        }
-    }
-
-    public static String getCamera2SupportedFpsRanges(Camera2Session session) {
-        if (session == null) {
-            return "none";
-        }
-        try {
-            return formatCamera2FpsRanges(session.getAvailableFpsRanges());
         } catch (Exception e) {
             FileLog.e(e);
             return "error=" + e.getClass().getSimpleName();
