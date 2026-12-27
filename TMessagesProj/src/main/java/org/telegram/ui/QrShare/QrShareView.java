@@ -1634,12 +1634,6 @@ public class QrShareView extends View {
 
     private void openLayer(int t) {
         if (!themeEditable) return;
-        // gifts as a theme are for Premium only; the colours and the emoji presets are for everyone
-        if (t == SCENE_GIFT && !org.telegram.messenger.UserConfig.getInstance(currentAccount).isPremium()) {
-            showToast(0, org.telegram.messenger.LocaleController.getString(R.string.QrPremiumGiftsToast), org.telegram.messenger.LocaleController.getString(R.string.QrPremiumSubscribe));
-            haptic();
-            return;
-        }
         if (t == SCENE_GIFT && (tab != t || sheet < 0.5f)) giftOpenAt = AnimationUtils.currentAnimationTimeMillis();
         tab = t;
         tabX = tab;
@@ -7240,33 +7234,32 @@ public class QrShareView extends View {
         giftPatterns.clear();
     }
 
-    private Drawable nexogramCenterIcon;
+    private final Paint nexogramLogoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path nexogramLogoPath = new Path();
     private boolean publicGiftsLoading;
     private boolean publicGiftsLoaded;
     private final ArrayList<TL_stars.TL_starGiftUnique> publicCatalogGifts = new ArrayList<>();
 
     private void drawNexogramCenterLogo(Canvas c, float lcx, float lcy, float lr, int alpha) {
-        if (nexogramCenterIcon == null) {
-            try {
-                Drawable d = androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.nexogram_icon_fg);
-                if (d != null) {
-                    nexogramCenterIcon = d.mutate();
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        if (nexogramCenterIcon == null) return;
-        float iconR = lr * 0.72f;
-        nexogramCenterIcon.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-        nexogramCenterIcon.setAlpha(alpha);
-        nexogramCenterIcon.setBounds(
-                (int) (lcx - iconR),
-                (int) (lcy - iconR),
-                (int) (lcx + iconR),
-                (int) (lcy + iconR)
-        );
-        nexogramCenterIcon.draw(c);
-        nexogramCenterIcon.setAlpha(255);
+        if (alpha <= 0) return;
+        float s = lr * 0.58f;
+        nexogramLogoPath.reset();
+        // Crisp geometric NexoGram arrow-wing emblem inside the QR center circle
+        nexogramLogoPath.moveTo(lcx - s * 0.92f, lcy + s * 0.08f);
+        nexogramLogoPath.lineTo(lcx + s * 0.92f, lcy - s * 0.68f);
+        nexogramLogoPath.lineTo(lcx + s * 0.50f, lcy + s * 0.78f);
+        nexogramLogoPath.lineTo(lcx + s * 0.02f, lcy + s * 0.34f);
+        nexogramLogoPath.lineTo(lcx - s * 0.24f, lcy + s * 0.56f);
+        nexogramLogoPath.lineTo(lcx - s * 0.20f, lcy + s * 0.14f);
+        nexogramLogoPath.lineTo(lcx + s * 0.56f, lcy - s * 0.36f);
+        nexogramLogoPath.lineTo(lcx - s * 0.42f, lcy + s * 0.04f);
+        nexogramLogoPath.close();
+
+        nexogramLogoPaint.setStyle(Paint.Style.FILL);
+        nexogramLogoPaint.setColor(0xFFFFFFFF);
+        nexogramLogoPaint.setAlpha(alpha);
+        c.drawPath(nexogramLogoPath, nexogramLogoPaint);
+        nexogramLogoPaint.setAlpha(255);
     }
 
     private void appendPublicCatalogGifts() {
@@ -7288,44 +7281,72 @@ public class QrShareView extends View {
         }
         if (publicGiftsLoading) return;
         publicGiftsLoading = true;
-        TL_stars.getResaleStarGiftsMerged req = new TL_stars.getResaleStarGiftsMerged();
-        req.offset = "";
-        req.limit = 24;
-        req.sort_by_price = false;
-        org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-            publicGiftsLoading = false;
-            publicGiftsLoaded = true;
-            if (res instanceof TL_stars.resaleStarGifts) {
-                TL_stars.resaleStarGifts list = (TL_stars.resaleStarGifts) res;
-                publicCatalogGifts.clear();
-                if (list.gifts != null) {
-                    for (TL_stars.StarGift sg : list.gifts) {
-                        if (sg instanceof TL_stars.TL_starGiftUnique && !((TL_stars.TL_starGiftUnique) sg).burned) {
-                            publicCatalogGifts.add((TL_stars.TL_starGiftUnique) sg);
+
+        TL_stars.getStarGifts catalogReq = new TL_stars.getStarGifts();
+        catalogReq.hash = 0;
+        org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(catalogReq, (catRes, catErr) -> {
+            java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+            if (catRes instanceof TL_stars.TL_starGifts) {
+                TL_stars.TL_starGifts cat = (TL_stars.TL_starGifts) catRes;
+                if (cat.gifts != null) {
+                    for (TL_stars.StarGift sg : cat.gifts) {
+                        if (sg instanceof TL_stars.TL_starGift && (sg.availability_resale > 0 || sg.availability_total > 0)) {
+                            ids.add(sg.id);
+                            if (ids.size() >= 8) break;
                         }
                     }
                 }
-                for (TL_stars.TL_starGiftUnique pg : publicCatalogGifts) {
-                    boolean exists = false;
-                    for (TL_stars.TL_starGiftUnique g : gifts) {
-                        if (g.id == pg.id) {
-                            exists = true;
-                            break;
+            }
+            if (ids.isEmpty()) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    publicGiftsLoading = false;
+                    publicGiftsLoaded = true;
+                    giftsEndReached = true;
+                    invalidate();
+                });
+                return;
+            }
+            TL_stars.getResaleStarGiftsMerged req = new TL_stars.getResaleStarGiftsMerged();
+            req.gift_ids.addAll(ids);
+            req.offset = "";
+            req.limit = 24;
+            req.flags |= org.telegram.tgnet.TLObject.FLAG_0;
+            req.attributes_hash = 0;
+            org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                publicGiftsLoading = false;
+                publicGiftsLoaded = true;
+                if (res instanceof TL_stars.resaleStarGifts) {
+                    TL_stars.resaleStarGifts list = (TL_stars.resaleStarGifts) res;
+                    publicCatalogGifts.clear();
+                    if (list.gifts != null) {
+                        for (TL_stars.StarGift sg : list.gifts) {
+                            if (sg instanceof TL_stars.TL_starGiftUnique && !((TL_stars.TL_starGiftUnique) sg).burned) {
+                                publicCatalogGifts.add((TL_stars.TL_starGiftUnique) sg);
+                            }
                         }
                     }
-                    if (!exists) {
-                        gifts.add(pg);
+                    for (TL_stars.TL_starGiftUnique pg : publicCatalogGifts) {
+                        boolean exists = false;
+                        for (TL_stars.TL_starGiftUnique g : gifts) {
+                            if (g.id == pg.id) {
+                                exists = true;
+                                break;
+                            }
+                        }
+                        if (!exists) {
+                            gifts.add(pg);
+                        }
                     }
                 }
-            }
-            giftsEndReached = true;
-            if (!gifts.isEmpty() && !giftsPrewarmed) {
-                giftsPrewarmed = true;
-                removeCallbacks(prewarmGiftsRunnable);
-                postDelayed(prewarmGiftsRunnable, 400);
-            }
-            invalidate();
-        }));
+                giftsEndReached = true;
+                if (!gifts.isEmpty() && !giftsPrewarmed) {
+                    giftsPrewarmed = true;
+                    removeCallbacks(prewarmGiftsRunnable);
+                    postDelayed(prewarmGiftsRunnable, 400);
+                }
+                invalidate();
+            }));
+        });
     }
 
     public int navColor() {

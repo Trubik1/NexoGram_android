@@ -15417,16 +15417,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (ghostItem == null) return;
         boolean on = com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled();
         int inactiveColor = getThemedColor(Theme.key_actionBarDefaultIcon);
-        int activeColor = getThemedColor(Theme.key_chats_actionBackground);
+        int activeColor = 0xFF2EE59D;
         if (ghostItem.getIconView() != null && ghostItem.getIconView().getDrawable() instanceof com.radolyn.ayugram.nexogram.NexogramGhostDrawable) {
             com.radolyn.ayugram.nexogram.NexogramGhostDrawable d =
                     (com.radolyn.ayugram.nexogram.NexogramGhostDrawable) ghostItem.getIconView().getDrawable();
             d.setColors(inactiveColor, activeColor);
             d.setEnabledState(on, true);
+            ghostItem.getIconView().setColorFilter(null);
+            ghostItem.getIconView().invalidate();
         } else {
             ghostItem.setIconColor(on ? activeColor : inactiveColor);
         }
-        ghostItem.setAlpha(on ? 1.0f : 0.85f);
+        ghostItem.setAlpha(on ? 1.0f : 0.72f);
     }
 
     private void showQuickGhostMenu() {

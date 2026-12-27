@@ -31,7 +31,7 @@ public class NexogramGhostDrawable extends Drawable {
     private final RectF ovalTmp = new RectF();
 
     private int baseColor = 0xFFFFFFFF;
-    private int activeColor = 0xFF5CA8FF;
+    private int activeColor = 0xFF2EE59D;
     private boolean enabled = false;
     private float progress = 0f;
     private float target = 0f;
@@ -117,9 +117,9 @@ public class NexogramGhostDrawable extends Drawable {
         hoodPath.cubicTo(cx - 8.2f * s, cy - 3.6f * s, cx - 5.6f * s, cy - 8.4f * s, cx, cy - 9.2f * s);
         hoodPath.close();
 
-        // Subtle filled hood when ghost mode is active
+        // Subtle filled hood + active halo when ghost mode is active
         if (t > 0.02f) {
-            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(activeColor, (int) (54 * t)));
+            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(activeColor, (int) (88 * t)));
             canvas.drawPath(hoodPath, hoodFillPaint);
         }
         canvas.drawPath(hoodPath, hoodPaint);
@@ -135,7 +135,7 @@ public class NexogramGhostDrawable extends Drawable {
         innerFacePath.close();
 
         if (t > 0.02f) {
-            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (130 * t)));
+            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (155 * t)));
             canvas.drawPath(innerFacePath, hoodFillPaint);
         }
         hoodPaint.setStrokeWidth(1.35f * s);
@@ -153,6 +153,15 @@ public class NexogramGhostDrawable extends Drawable {
         canvas.drawOval(ovalTmp, eyePaint);
         ovalTmp.set(cx + eyeDx - eyeW, eyeY - eyeH, cx + eyeDx + eyeW, eyeY + eyeH);
         canvas.drawOval(ovalTmp, eyePaint);
+
+        // Active status dot in bottom-right corner so state is unmistakably readable
+        if (t > 0.05f) {
+            float dotR = 2.6f * s * t;
+            float dotCx = cx + 7.2f * s;
+            float dotCy = cy + 7.2f * s;
+            eyePaint.setColor(activeColor);
+            canvas.drawCircle(dotCx, dotCy, dotR, eyePaint);
+        }
     }
 
     @Override
@@ -165,8 +174,14 @@ public class NexogramGhostDrawable extends Drawable {
 
     @Override
     public void setColorFilter(@Nullable ColorFilter colorFilter) {
-        hoodPaint.setColorFilter(colorFilter);
-        eyePaint.setColorFilter(colorFilter);
+        // Ignore external tint when active so the emerald stealth accent stays distinct
+        if (!enabled) {
+            hoodPaint.setColorFilter(colorFilter);
+            eyePaint.setColorFilter(colorFilter);
+        } else {
+            hoodPaint.setColorFilter(null);
+            eyePaint.setColorFilter(null);
+        }
         invalidateSelf();
     }
 

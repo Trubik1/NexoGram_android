@@ -296,6 +296,22 @@ public class QrShareActivity extends BaseFragment {
         };
         root.addView(wheelView, LayoutHelper.createLinear(230, 230, android.view.Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
 
+        final android.widget.LinearLayout valHeader = new android.widget.LinearLayout(context);
+        valHeader.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        valHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        final android.widget.TextView valTitle = new android.widget.TextView(context);
+        valTitle.setText("Яркость");
+        valTitle.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        valTitle.setTextSize(13.5f);
+        valTitle.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
+        valHeader.addView(valTitle, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        final android.widget.TextView valPct = new android.widget.TextView(context);
+        valPct.setText("90%");
+        valPct.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
+        valPct.setTextSize(13f);
+        valHeader.addView(valPct);
+        root.addView(valHeader, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
+
         final android.widget.SeekBar valBar = new android.widget.SeekBar(context);
         valBar.setMax(75);
         valBar.setProgress(65); // 0.25 + 0.65/100 = 0.90
@@ -303,6 +319,7 @@ public class QrShareActivity extends BaseFragment {
             @Override
             public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
                 wheelState[2] = 0.25f + (progress / 100f);
+                valPct.setText(Math.round(wheelState[2] * 100f) + "%");
                 wheelView.invalidate();
                 applyColor.run();
             }
