@@ -4106,7 +4106,7 @@ public class ChatActivity extends BaseFragment implements
             scrimBlur3Factory = parentChatActivity.scrimBlur3Factory;
         }
 
-        blurredBackgroundColorProvider = new BlurredBackgroundColorProviderThemed(themeDelegate, Theme.key_chat_messagePanelBackground, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.56f : 0.64f) {
+        blurredBackgroundColorProvider = new BlurredBackgroundColorProviderThemed(themeDelegate, Theme.key_chat_messagePanelBackground, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.74f : 0.78f) {
             @Override
             public int getBackgroundColor() {
                 if (!BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, themeDelegate)) {
@@ -4115,7 +4115,7 @@ public class ChatActivity extends BaseFragment implements
 
                 final boolean isThemeLight = themeDelegate != null && !themeDelegate.isDark();
                 if (isThemeLight) {
-                    return ColorUtils.setAlphaComponent(super.getBackgroundColor(), 164);
+                    return ColorUtils.setAlphaComponent(super.getBackgroundColor(), 196);
                 }
                 return super.getBackgroundColor();
             }

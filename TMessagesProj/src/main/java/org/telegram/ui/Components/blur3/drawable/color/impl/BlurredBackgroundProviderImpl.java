@@ -72,7 +72,7 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.60f : 0.68f;
+                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.76f : 0.80f;
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
@@ -252,7 +252,7 @@ public class BlurredBackgroundProviderImpl {
 
                     final int colorBg = Theme.getColor(Theme.key_chat_topPanelBackground, r);
                     final boolean liquidGlass = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
-                    final float alpha = liquidGlass ? 0.58f : 0.66f;
+                    final float alpha = liquidGlass ? 0.74f : 0.78f;
                     return Theme.multAlpha(colorBg, alpha);
                 })
                 .setStrokeColorTop(0x48FFFFFF, 0x28FFFFFF)

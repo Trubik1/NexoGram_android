@@ -178,21 +178,14 @@ public class QrShareActivity extends BaseFragment {
                 light = false;
                 applyWhiteBars();
             }
+
+            @Override
+            public void onOpenColorWheel() {
+                showCustomPaletteDialog(context);
+            }
         });
         frame.addView(view, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        final android.widget.ImageView customPaletteBtn = new android.widget.ImageView(context);
-        customPaletteBtn.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-        customPaletteBtn.setImageResource(org.telegram.messenger.R.drawable.msg_colors);
-        customPaletteBtn.setColorFilter(new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
-        android.graphics.drawable.GradientDrawable palBg = new android.graphics.drawable.GradientDrawable();
-        palBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        palBg.setColor(0x36FFFFFF);
-        palBg.setStroke(org.telegram.messenger.AndroidUtilities.dp(0.8f), 0x4DFFFFFF);
-        customPaletteBtn.setBackground(palBg);
-        customPaletteBtn.setOnClickListener(v -> showCustomPaletteDialog(context));
-        int topPad = org.telegram.messenger.AndroidUtilities.statusBarHeight + org.telegram.messenger.AndroidUtilities.dp(12);
-        frame.addView(customPaletteBtn, LayoutHelper.createFrame(38, 38, android.view.Gravity.LEFT | android.view.Gravity.TOP, 60, topPad / org.telegram.messenger.AndroidUtilities.density, 0, 0));
         // the open's first state from the very first frame: no frame of the fully open screen before the transition
         // starts (it was drawn opaque, the open's fade then compiled every draw a second time)
         view.setImmediateOnOpen(immediateOnOpen);
@@ -215,86 +208,113 @@ public class QrShareActivity extends BaseFragment {
 
     /** Shares the QR as an image: the backdrop with its pattern and the card with the code that is shown now. */
     private void showCustomPaletteDialog(Context context) {
-        final float[] hsvBg = new float[]{210f, 0.85f, 0.85f};
-        final float[] hsvQr = new float[]{210f, 0.90f, 0.72f};
+        final float[] wheelState = new float[]{210f, 0.85f, 0.90f}; // hue, sat, brightness
         final android.widget.LinearLayout root = new android.widget.LinearLayout(context);
         root.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int p = org.telegram.messenger.AndroidUtilities.dp(18);
-        root.setPadding(p, org.telegram.messenger.AndroidUtilities.dp(12), p, org.telegram.messenger.AndroidUtilities.dp(6));
+        root.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        int p = org.telegram.messenger.AndroidUtilities.dp(20);
+        root.setPadding(p, org.telegram.messenger.AndroidUtilities.dp(16), p, org.telegram.messenger.AndroidUtilities.dp(10));
 
-        final android.view.View preview = new android.view.View(context);
-        final android.graphics.drawable.GradientDrawable prevBg = new android.graphics.drawable.GradientDrawable();
-        prevBg.setCornerRadius(org.telegram.messenger.AndroidUtilities.dp(14));
-        preview.setBackground(prevBg);
-        root.addView(preview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 12));
-
-        final android.widget.TextView bgLbl = new android.widget.TextView(context);
-        bgLbl.setText("Оттенок фона");
-        bgLbl.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        bgLbl.setTextSize(13);
-        root.addView(bgLbl);
-
-        final android.widget.SeekBar bgHue = new android.widget.SeekBar(context);
-        bgHue.setMax(360);
-        bgHue.setProgress(210);
-        root.addView(bgHue, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 8));
-
-        final android.widget.TextView satLbl = new android.widget.TextView(context);
-        satLbl.setText("Насыщенность и яркость");
-        satLbl.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        satLbl.setTextSize(13);
-        root.addView(satLbl);
-
-        final android.widget.SeekBar bgSat = new android.widget.SeekBar(context);
-        bgSat.setMax(100);
-        bgSat.setProgress(85);
-        root.addView(bgSat, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 8));
-
-        final android.widget.TextView qrLbl = new android.widget.TextView(context);
-        qrLbl.setText("Цвет самого QR-кода");
-        qrLbl.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        qrLbl.setTextSize(13);
-        root.addView(qrLbl);
-
-        final android.widget.SeekBar qrHue = new android.widget.SeekBar(context);
-        qrHue.setMax(360);
-        qrHue.setProgress(210);
-        root.addView(qrHue, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 4));
-
-        final Runnable updatePreview = () -> {
-            hsvBg[0] = bgHue.getProgress();
-            hsvBg[1] = Math.max(0.1f, bgSat.getProgress() / 100f);
-            hsvBg[2] = 0.55f + (bgSat.getProgress() / 100f) * 0.40f;
-            hsvQr[0] = qrHue.getProgress();
-            int cTop = android.graphics.Color.HSVToColor(hsvBg);
-            float[] hsvBot = new float[]{hsvBg[0], Math.min(1f, hsvBg[1] + 0.1f), Math.max(0.25f, hsvBg[2] - 0.25f)};
-            int cBot = android.graphics.Color.HSVToColor(hsvBot);
-            prevBg.setColors(new int[]{cTop, cBot});
-            prevBg.setStroke(org.telegram.messenger.AndroidUtilities.dp(3), android.graphics.Color.HSVToColor(hsvQr));
+        final Runnable applyColor = () -> {
+            int[] pal = com.radolyn.ayugram.nexogram.NexogramQrColorLogic.computeWheelPalette(
+                    wheelState[0], wheelState[1], wheelState[2]);
+            if (view != null) {
+                view.applyCustomPalette(pal[0], pal[1], pal[2]);
+            }
         };
-        android.widget.SeekBar.OnSeekBarChangeListener l = new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(android.widget.SeekBar sb, int pr, boolean u) { updatePreview.run(); }
+
+        final android.view.View wheelView = new android.view.View(context) {
+            private final android.graphics.Paint wheelPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint satPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint knobPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint knobStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private int lastSize = -1;
+
+            {
+                knobStroke.setStyle(android.graphics.Paint.Style.STROKE);
+                knobStroke.setStrokeWidth(org.telegram.messenger.AndroidUtilities.dpf2(2.5f));
+                knobStroke.setColor(0xFFFFFFFF);
+                knobPaint.setStyle(android.graphics.Paint.Style.FILL);
+            }
+
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                int w = getWidth();
+                int h = getHeight();
+                int sz = Math.min(w, h);
+                if (sz <= 0) return;
+                float cx = w / 2f;
+                float cy = h / 2f;
+                float r = sz / 2f - org.telegram.messenger.AndroidUtilities.dp(8);
+
+                if (lastSize != sz) {
+                    lastSize = sz;
+                    int[] colors = new int[]{
+                            0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF,
+                            0xFF0000FF, 0xFFFF00FF, 0xFFFF0000
+                    };
+                    wheelPaint.setShader(new android.graphics.SweepGradient(cx, cy, colors, null));
+                    satPaint.setShader(new android.graphics.RadialGradient(
+                            cx, cy, r, 0xFFFFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP));
+                }
+                canvas.drawCircle(cx, cy, r, wheelPaint);
+                canvas.drawCircle(cx, cy, r, satPaint);
+
+                double rad = Math.toRadians(wheelState[0]);
+                float kx = cx + (float) (Math.cos(rad) * wheelState[1] * r);
+                float ky = cy + (float) (Math.sin(rad) * wheelState[1] * r);
+                int sel = com.radolyn.ayugram.nexogram.NexogramQrColorLogic.hsvToRgb(
+                        wheelState[0], wheelState[1], wheelState[2]);
+                knobPaint.setColor(sel);
+                canvas.drawCircle(kx, ky, org.telegram.messenger.AndroidUtilities.dp(11), knobPaint);
+                canvas.drawCircle(kx, ky, org.telegram.messenger.AndroidUtilities.dp(11), knobStroke);
+            }
+
+            @Override
+            public boolean onTouchEvent(android.view.MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN
+                        || action == android.view.MotionEvent.ACTION_MOVE
+                        || action == android.view.MotionEvent.ACTION_UP) {
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    float cx = getWidth() / 2f;
+                    float cy = getHeight() / 2f;
+                    float r = Math.min(getWidth(), getHeight()) / 2f - org.telegram.messenger.AndroidUtilities.dp(8);
+                    float dx = event.getX() - cx;
+                    float dy = event.getY() - cy;
+                    float dist = (float) Math.hypot(dx, dy);
+                    double angle = Math.toDegrees(Math.atan2(dy, dx));
+                    if (angle < 0) angle += 360.0;
+                    wheelState[0] = (float) angle;
+                    wheelState[1] = Math.min(1f, dist / Math.max(1f, r));
+                    invalidate();
+                    applyColor.run();
+                    return true;
+                }
+                return super.onTouchEvent(event);
+            }
+        };
+        root.addView(wheelView, LayoutHelper.createLinear(230, 230, android.view.Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
+
+        final android.widget.SeekBar valBar = new android.widget.SeekBar(context);
+        valBar.setMax(75);
+        valBar.setProgress(65); // 0.25 + 0.65/100 = 0.90
+        valBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
+                wheelState[2] = 0.25f + (progress / 100f);
+                wheelView.invalidate();
+                applyColor.run();
+            }
             @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
             @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
-        };
-        bgHue.setOnSeekBarChangeListener(l);
-        bgSat.setOnSeekBarChangeListener(l);
-        qrHue.setOnSeekBarChangeListener(l);
-        updatePreview.run();
+        });
+        root.addView(valBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
 
         new org.telegram.ui.ActionBar.AlertDialog.Builder(context)
-                .setTitle("Своя палитра QR")
+                .setTitle("Цвет QR-фона")
                 .setView(root)
-                .setPositiveButton("Применить", (d, w) -> {
-                    int cTop = android.graphics.Color.HSVToColor(hsvBg);
-                    float[] hsvBot = new float[]{hsvBg[0], Math.min(1f, hsvBg[1] + 0.1f), Math.max(0.25f, hsvBg[2] - 0.25f)};
-                    int cBot = android.graphics.Color.HSVToColor(hsvBot);
-                    int cQr = android.graphics.Color.HSVToColor(hsvQr);
-                    if (view != null) {
-                        view.applyCustomPalette(cTop, cBot, cQr);
-                    }
-                })
-                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Готово", (d, w) -> applyColor.run())
                 .show();
     }
 

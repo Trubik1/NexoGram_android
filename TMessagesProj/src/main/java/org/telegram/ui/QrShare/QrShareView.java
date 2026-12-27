@@ -103,6 +103,9 @@ public class QrShareView extends View {
         /** "Reset Code": the free code is to be replaced by a new one. */
         void onResetCode();
 
+        /** Opens the interactive color wheel picker from the first rainbow swatch. */
+        default void onOpenColorWheel() {}
+
         /** The user has picked a colour, a gift or emoji. */
         void onThemeChanged();
     }
@@ -679,9 +682,9 @@ public class QrShareView extends View {
         DEEP_CENTER = DEEP_EDGE = DEEP_QR = null;
     }
 
-    static final int PRESET_COUNT = 0;
+    static final int PRESET_COUNT = 1;
 
-    static int slotIndex(int slot) {return Backdrops.orderToIndex(slot);}
+    static int slotIndex(int slot) { return slot <= 0 ? -1 : Backdrops.orderToIndex(slot - 1); }
 
     static final int DEFAULT_TOP = 0xFF3FB1FF, DEFAULT_BOTTOM = 0xFF166ACE, DEFAULT_QR = 0xFF0075F1; // as tuned by the user 2026-10-15
 
@@ -1522,6 +1525,7 @@ public class QrShareView extends View {
         // the next pages, one after another until the end (each page comes back through giftsObserver)
         giftsEndReached = list.endReached;
         if (!list.endReached && !list.loading) list.load();
+        appendPublicCatalogGifts();
         // prewarm the first tiles' drawables, but never on the open itself: once, after the intro has settled
         if (!gifts.isEmpty() && !giftsPrewarmed) {
             giftsPrewarmed = true;
@@ -3848,13 +3852,10 @@ public class QrShareView extends View {
                 c.scale(psc, psc, lcx, lcy);
                 if (sharing && logoOptimal != null) {
                     // a shared image takes the plane's best frame, not the one the animation is at
-                    rect3.set(lcx - lr, lcy - lr, lcx + lr, lcy + lr);
-                    c.drawBitmap(logoOptimal, null, rect3, logoOptimalPaint);
+                    drawNexogramCenterLogo(c, lcx, lcy, lr, 255);
                 } else {
-                    logo.setAlpha((int) (255 * Utilities.clamp01(pu * 2f)));
-                    logo.setBounds((int) (lcx - lr), (int) (lcy - lr), (int) (lcx + lr), (int) (lcy + lr));
-                    logo.draw(c);
-                    logo.setAlpha(255);
+                    int a = (int) (255 * Utilities.clamp01(pu * 2f));
+                    drawNexogramCenterLogo(c, lcx, lcy, lr, a);
                 }
                 c.restore();
             }
@@ -5464,7 +5465,11 @@ public class QrShareView extends View {
                     c.save();
                     c.scale(ss, ss, x, y);
                 }
-                drawSphere(c, slot, x, y, ball / 2f, deepCenter(i), deepEdge(i), scene != null && scene.type == SCENE_COLOR && scene.index == i);
+                if (slot == 0) {
+                    drawSphere(c, 0, x, y, ball / 2f, 0, 0, scene != null && scene.type == SCENE_COLOR && scene.index == -1);
+                } else {
+                    drawSphere(c, slot, x, y, ball / 2f, deepCenter(i), deepEdge(i), scene != null && scene.type == SCENE_COLOR && scene.index == i);
+                }
                 if (ss != 1f) {
                     c.restore();
                     invalidate();
@@ -5973,16 +5978,45 @@ public class QrShareView extends View {
     private void drawSphere(Canvas c, int index, float x, float y, float r, int center, int edge, boolean selected) {
         final float selA2 = index == swSel ? swSelA : (index == swPrev ? swPrevA : 0f);
         fill.setColor(Color.WHITE);
+        if (index == 0) {
+            // Rainbow Color Wheel swatch
+            int[] wheelCols = new int[]{
+                    0xFFFF3B30, 0xFFFFCC00, 0xFF34C759, 0xFF00C7BE,
+                    0xFF007AFF, 0xFFAF52DE, 0xFFFF2D55, 0xFFFF3B30
+            };
+            android.graphics.SweepGradient sg = new android.graphics.SweepGradient(x, y, wheelCols, null);
+            fill.setShader(sg);
+            c.drawCircle(x, y, r, fill);
+            RadialGradient rg = new RadialGradient(x, y, r, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+            fill.setShader(rg);
+            c.drawCircle(x, y, r, fill);
+            fill.setShader(null);
+            final float gin = Math.max(0f, -dpf2(RimTune.g[RimTune.SWATCH][RimTune.INSET])) + 1f;
+            rect3.set(x - r + gin, y - r + gin, x + r - gin, y + r - gin);
+            swatchRim.draw(c, rect3, r - gin, RimTune.SWATCH, 1f);
+            if (selA2 > 0.01f) {
+                final boolean sel = index == swSel;
+                final float full = r - dp(4) - dp(1);
+                final float rr = sel ? full * lerp(0.8f, 1f, selA2) : lerp(r - dpf2(1f), full, selA2);
+                final float sw = sel ? dp(2) : dp(2) * selA2;
+                final float a = sel ? selA2 : Math.min(1f, selA2 * 3f);
+                stroke.setColor(Theme_multAlpha(Color.WHITE, a));
+                stroke.setStrokeWidth(sw);
+                c.drawCircle(x, y, rr, stroke);
+            }
+            return;
+        }
+        int shaderIdx = index - 1;
         // a plain linear gradient, top-left centre colour → bottom-right edge colour
         if (swatchShaders.length != Backdrops.CENTER.length) {
             // the palette has changed while the screen is open
             swatchShaders = new LinearGradient[Backdrops.CENTER.length];
             swatchFor = new int[Backdrops.CENTER.length];
         }
-        LinearGradient g = swatchShaders[index];
-        if (g == null || swatchFor[index] != center * 31 + edge) {
-            g = swatchShaders[index] = new LinearGradient(0, 0, 1, 1, center, edge, Shader.TileMode.CLAMP);
-            swatchFor[index] = center * 31 + edge; // the tuned default re-makes its shader when retuned
+        LinearGradient g = swatchShaders[shaderIdx];
+        if (g == null || swatchFor[shaderIdx] != center * 31 + edge) {
+            g = swatchShaders[shaderIdx] = new LinearGradient(0, 0, 1, 1, center, edge, Shader.TileMode.CLAMP);
+            swatchFor[shaderIdx] = center * 31 + edge; // the tuned default re-makes its shader when retuned
         }
         glassMatrix.setScale(2 * r, 2 * r);
         glassMatrix.postTranslate(x - r, y - r);
@@ -6939,7 +6973,11 @@ public class QrShareView extends View {
             } else if (tab == SCENE_COLOR) {
                 final float cell = sw / 6f;
                 final int i = (int) (gy / cell) * 6 + (int) (gx / cell);
-                if (i >= 0 && i < PRESET_COUNT + Backdrops.CENTER.length) {
+                if (i == 0) {
+                    if (delegate != null) delegate.onOpenColorWheel();
+                    return;
+                }
+                if (i > 0 && i < PRESET_COUNT + Backdrops.CENTER.length) {
                     if (slotIndex(i) == DEFAULT_COLOR && scene != null && scene.type == SCENE_COLOR && scene.index == DEFAULT_COLOR && pattern.type == PAT_NONE)
                         return; // already the default
                     final int bi = slotIndex(i);
@@ -7200,6 +7238,94 @@ public class QrShareView extends View {
         giftThumbs.clear();
         for (TilePattern tp : giftPatterns.values()) if (tp.d != null) tp.d.detach();
         giftPatterns.clear();
+    }
+
+    private Drawable nexogramCenterIcon;
+    private boolean publicGiftsLoading;
+    private boolean publicGiftsLoaded;
+    private final ArrayList<TL_stars.TL_starGiftUnique> publicCatalogGifts = new ArrayList<>();
+
+    private void drawNexogramCenterLogo(Canvas c, float lcx, float lcy, float lr, int alpha) {
+        if (nexogramCenterIcon == null) {
+            try {
+                Drawable d = androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.nexogram_icon_fg);
+                if (d != null) {
+                    nexogramCenterIcon = d.mutate();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (nexogramCenterIcon == null) return;
+        float iconR = lr * 0.72f;
+        nexogramCenterIcon.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+        nexogramCenterIcon.setAlpha(alpha);
+        nexogramCenterIcon.setBounds(
+                (int) (lcx - iconR),
+                (int) (lcy - iconR),
+                (int) (lcx + iconR),
+                (int) (lcy + iconR)
+        );
+        nexogramCenterIcon.draw(c);
+        nexogramCenterIcon.setAlpha(255);
+    }
+
+    private void appendPublicCatalogGifts() {
+        for (TL_stars.TL_starGiftUnique pg : publicCatalogGifts) {
+            boolean exists = false;
+            for (TL_stars.TL_starGiftUnique g : gifts) {
+                if (g.id == pg.id) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                gifts.add(pg);
+            }
+        }
+        if (publicGiftsLoaded) {
+            giftsEndReached = true;
+            return;
+        }
+        if (publicGiftsLoading) return;
+        publicGiftsLoading = true;
+        TL_stars.getResaleStarGiftsMerged req = new TL_stars.getResaleStarGiftsMerged();
+        req.offset = "";
+        req.limit = 24;
+        req.sort_by_price = false;
+        org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            publicGiftsLoading = false;
+            publicGiftsLoaded = true;
+            if (res instanceof TL_stars.resaleStarGifts) {
+                TL_stars.resaleStarGifts list = (TL_stars.resaleStarGifts) res;
+                publicCatalogGifts.clear();
+                if (list.gifts != null) {
+                    for (TL_stars.StarGift sg : list.gifts) {
+                        if (sg instanceof TL_stars.TL_starGiftUnique && !((TL_stars.TL_starGiftUnique) sg).burned) {
+                            publicCatalogGifts.add((TL_stars.TL_starGiftUnique) sg);
+                        }
+                    }
+                }
+                for (TL_stars.TL_starGiftUnique pg : publicCatalogGifts) {
+                    boolean exists = false;
+                    for (TL_stars.TL_starGiftUnique g : gifts) {
+                        if (g.id == pg.id) {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) {
+                        gifts.add(pg);
+                    }
+                }
+            }
+            giftsEndReached = true;
+            if (!gifts.isEmpty() && !giftsPrewarmed) {
+                giftsPrewarmed = true;
+                removeCallbacks(prewarmGiftsRunnable);
+                postDelayed(prewarmGiftsRunnable, 400);
+            }
+            invalidate();
+        }));
     }
 
     public int navColor() {
