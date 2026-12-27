@@ -168,4 +168,14 @@ public class NexogramVoiceAndGiftTest {
         assertTrue(line.contains("Анонимно"));
         assertTrue(line.contains("эмодзи: 2"));
     }
+
+    @Test
+    public void voiceRecordColor_resolvesThemeFallbackPresetsAndHexLabel() {
+        assertEquals(0xFF3390EC, NexogramVoiceColorLogic.resolveVoiceAccent(0, 0xFF3390EC));
+        assertEquals(0xFFA855F7, NexogramVoiceColorLogic.resolveVoiceAccent(0x00A855F7, 0xFF3390EC));
+
+        assertEquals("По теме Telegram", NexogramVoiceColorLogic.formatVoiceColorLabel(0));
+        assertEquals("Фиолетовый", NexogramVoiceColorLogic.formatVoiceColorLabel(NexogramVoiceColorLogic.COLOR_VIOLET));
+        assertEquals("Свой (#7C3AED)", NexogramVoiceColorLogic.formatVoiceColorLabel(0xFF7C3AED));
+    }
 }

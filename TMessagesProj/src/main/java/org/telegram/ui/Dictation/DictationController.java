@@ -281,10 +281,14 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final int white = Theme.getColor(Theme.key_windowBackgroundWhite, rp);
         final boolean dark = DictationGlow.isDark(white);
         glow.setDark(dark);
-        DictationGlow.setNightAccent(Theme.getColor(Theme.key_chat_messagePanelSend, rp)); // [DICT-NIGHT-HUE] before the palettes below (Day: only the Enhance shimmer / dust use it; the Day glow is wallpaper-adaptive)
+        int voiceAccent = com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.resolveVoiceAccent(
+                com.radolyn.ayugram.nexogram.NexogramConfig.getVoiceRecordColor(),
+                Theme.getColor(Theme.key_chat_messagePanelSend, rp)
+        );
+        DictationGlow.setNightAccent(voiceAccent); // [DICT-NIGHT-HUE] before the palettes below (Day: only the Enhance shimmer / dust use it; the Day glow is wallpaper-adaptive)
         resolveDayPalette();
         if (controls != null) {
-            controls.setColors(Theme.getColor(Theme.key_glass_defaultIcon, rp), Theme.getColor(Theme.key_chat_messagePanelSend, rp));
+            controls.setColors(Theme.getColor(Theme.key_glass_defaultIcon, rp), voiceAccent);
             controls.setPalette(dark, Theme.getColor(Theme.key_glass_defaultIcon, rp));
             controls.setSendIconColor(Theme.getColor(Theme.key_chat_messagePanelVoicePressed, rp)); // = the native icon's tint
         }
@@ -355,13 +359,17 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     }
 
     private void resolveDayPalette() {
-        glow.setDayPalette(wallpaperAvg, Theme.getColor(Theme.key_chat_messagePanelSend, rp));
+        int voiceAccent = com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.resolveVoiceAccent(
+                com.radolyn.ayugram.nexogram.NexogramConfig.getVoiceRecordColor(),
+                Theme.getColor(Theme.key_chat_messagePanelSend, rp)
+        );
+        glow.setDayPalette(wallpaperAvg, voiceAccent);
         final int[] pal = glow.getDayPalette();
         GlassLight.setLightColors(pal[0], pal[1]);
         if (controls != null) {
             // Light gem = the STANDARD send button blue; only a barely visible iridescent shift toward the palette's blue
             // (≤10 %), never teal — whatever the stored Button lean is
-            final int stock = Theme.getColor(Theme.key_chat_messagePanelSend, rp) | 0xFF000000;
+            final int stock = voiceAccent | 0xFF000000;
             controls.setDayColors(stock, androidx.core.graphics.ColorUtils.blendARGB(stock, pal[6], .10f), pal[4]);
             controls.setDayIconBase(Theme.getColor(Theme.key_glass_defaultIcon, rp)); // = the attach icon's grey
         }

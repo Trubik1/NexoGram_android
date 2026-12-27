@@ -20546,6 +20546,12 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private int getThemedColor(int key) {
+        if (key == Theme.key_chat_messagePanelVoiceBackground || key == Theme.key_chat_recordVoiceCancel) {
+            int customVoice = com.radolyn.ayugram.nexogram.NexogramConfig.getVoiceRecordColor();
+            if (customVoice != 0) {
+                return customVoice | 0xFF000000;
+            }
+        }
         // [VOICE-ONE-ACCENT] user 11-24: the record circle / its waves / the drop / the recorded strip use the send button's
         // colour, as in the default theme (where the two keys are equal) — emoji themes set a paler voice background, so the
         // mic, the big circle, send and the strip read as four different tones

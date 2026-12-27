@@ -534,4 +534,12 @@ public final class NexogramConfig {
     public static void setAntiTtlEnabled(boolean v) {
         prefs().edit().putBoolean("anti_ttl_save", v).apply();
     }
+
+    public static int getVoiceRecordColor() {
+        return prefs().getInt("voice_record_accent_color", 0);
+    }
+
+    public static void setVoiceRecordColor(int argb) {
+        prefs().edit().putInt("voice_record_accent_color", argb).apply();
+    }
 }

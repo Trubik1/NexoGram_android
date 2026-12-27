@@ -55,6 +55,7 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         YANDEX_MUSIC_TOKEN,
         ANTI_TTL,
         ANTI_TTL_ARCHIVE,
+        VOICE_RECORD_COLOR,
         CHECK_UPDATES;
 
         val id: Int = ordinal + 100
@@ -105,6 +106,7 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
 
         items.add(UItem.asHeader("Интерфейс и эффекты"))
         items.add(UItem.asCheck(ItemId.SHOW_GIFT_CAPTIONS.id, "Подписи под подарками").setChecked(NexogramConfig.isShowGiftCaptions()))
+        items.add(UItem.asButton(ItemId.VOICE_RECORD_COLOR.id, "Цвет записи голосовых и диктовки", com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.formatVoiceColorLabel(NexogramConfig.getVoiceRecordColor())))
         items.add(UItem.asButton(ItemId.BLACK_HOLE_DELETE.id, "Анимация удаления сообщений", getDeleteAnimationLabel(NexogramConfig.getDeleteAnimationStyle())))
         if (NexogramConfig.getDeleteAnimationStyle() == NexogramConfig.DELETE_ANIM_SHATTER) {
             items.add(UItem.asButton(ItemId.DELETE_SHATTER_COUNT.id, "Количество осколков", "${NexogramConfig.getDeleteShatterCount()} шт."))
@@ -299,6 +301,9 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.ANTI_TTL_ARCHIVE -> {
                 com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.showSavedTtlDialog(parentActivity)
+            }
+            ItemId.VOICE_RECORD_COLOR -> {
+                showVoiceRecordColorDialog()
             }
             ItemId.CHECK_UPDATES -> {
                 val act = parentActivity
@@ -749,5 +754,156 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             .setNegativeButton("Отмена", null)
             .create()
         dlg.show()
+    }
+
+    private fun showVoiceRecordColorDialog() {
+        val ctx = parentActivity ?: return
+        var selectedColor = NexogramConfig.getVoiceRecordColor()
+        val wheelHsv = floatArrayOf(270f, 0.72f, 0.96f)
+        if (selectedColor != 0) {
+            android.graphics.Color.colorToHSV(selectedColor or -0x1000000, wheelHsv)
+        }
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(14f), AndroidUtilities.dp(20f), AndroidUtilities.dp(8f))
+        }
+
+        // Live preview bar mimicking "Голосовой ввод..." glow pill
+        val previewTv = android.widget.TextView(ctx).apply {
+            text = "Голосовой ввод..."
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(11f), AndroidUtilities.dp(16f), AndroidUtilities.dp(11f))
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        }
+        val previewBg = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = AndroidUtilities.dp(22f).toFloat()
+        }
+        previewTv.background = previewBg
+        root.addView(previewTv, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0f, 0f, 0f, 12f))
+
+        val statusTv = android.widget.TextView(ctx).apply {
+            textSize = 13f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+            gravity = android.view.Gravity.CENTER
+        }
+        root.addView(statusTv, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0f, 0f, 0f, 10f))
+
+        val updatePreview = {
+            val active = if (selectedColor == 0) Theme.getColor(Theme.key_featuredStickers_addButton) else (selectedColor or -0x1000000)
+            previewBg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(active, 38))
+            previewBg.setStroke(AndroidUtilities.dp(1.8f), active)
+            statusTv.text = com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.formatVoiceColorLabel(selectedColor)
+        }
+
+        // Preset color swatches
+        val presets = intArrayOf(
+            0,
+            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_VIOLET,
+            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_PINK,
+            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_EMERALD,
+            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_GOLD,
+            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_CRIMSON,
+            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_SKY
+        )
+        val swatchRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+        }
+        for (c in presets) {
+            val dot = View(ctx)
+            val bg = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                val fill = if (c == 0) Theme.getColor(Theme.key_featuredStickers_addButton) else c
+                setColor(fill)
+                setStroke(AndroidUtilities.dp(2f), if (c == 0) 0x80FFFFFF.toInt() else 0x40FFFFFF)
+            }
+            dot.background = bg
+            dot.setOnClickListener {
+                selectedColor = c
+                if (c != 0) {
+                    android.graphics.Color.colorToHSV(c, wheelHsv)
+                }
+                updatePreview()
+            }
+            swatchRow.addView(dot, org.telegram.ui.Components.LayoutHelper.createLinear(32, 32, 4f, 0f, 4f, 0f))
+        }
+        root.addView(swatchRow, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, 36, 0f, 0f, 0f, 12f))
+
+        // Interactive Color Wheel
+        val wheelView = object : View(ctx) {
+            private val wPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private val sPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private val kPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private val kStroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = AndroidUtilities.dpf2(2.2f)
+                color = -0x1
+            }
+            private var lastSz = -1
+
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                val sz = Math.min(width, height)
+                if (sz <= 0) return
+                val cx = width / 2f
+                val cy = height / 2f
+                val r = sz / 2f - AndroidUtilities.dp(8f)
+                if (lastSz != sz) {
+                    lastSz = sz
+                    val cols = intArrayOf(-0x10000, -0x100, -0xff0100, -0xff0001, -0xffff01, -0xff01, -0x10000)
+                    wPaint.shader = android.graphics.SweepGradient(cx, cy, cols, null)
+                    sPaint.shader = android.graphics.RadialGradient(cx, cy, r, -0x1, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP)
+                }
+                canvas.drawCircle(cx, cy, r, wPaint)
+                canvas.drawCircle(cx, cy, r, sPaint)
+
+                val rad = Math.toRadians(wheelHsv[0].toDouble())
+                val kx = cx + (Math.cos(rad) * wheelHsv[1] * r).toFloat()
+                val ky = cy + (Math.sin(rad) * wheelHsv[1] * r).toFloat()
+                kPaint.color = android.graphics.Color.HSVToColor(wheelHsv)
+                canvas.drawCircle(kx, ky, AndroidUtilities.dp(10f).toFloat(), kPaint)
+                canvas.drawCircle(kx, ky, AndroidUtilities.dp(10f).toFloat(), kStroke)
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                val act = event.actionMasked
+                if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_MOVE || act == android.view.MotionEvent.ACTION_UP) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    val r = Math.min(width, height) / 2f - AndroidUtilities.dp(8f)
+                    val dx = event.x - cx
+                    val dy = event.y - cy
+                    val dist = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    var ang = Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble()))
+                    if (ang < 0) ang += 360.0
+                    wheelHsv[0] = ang.toFloat()
+                    wheelHsv[1] = Math.min(1f, dist / Math.max(1f, r))
+                    selectedColor = android.graphics.Color.HSVToColor(wheelHsv)
+                    invalidate()
+                    updatePreview()
+                    return true
+                }
+                return super.onTouchEvent(event)
+            }
+        }
+        root.addView(wheelView, org.telegram.ui.Components.LayoutHelper.createLinear(200, 200, android.view.Gravity.CENTER_HORIZONTAL, 0, 0, 0, 8))
+        updatePreview()
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Цвет записи голосовых")
+            .setView(root)
+            .setPositiveButton("Сохранить") { _, _ ->
+                NexogramConfig.setVoiceRecordColor(selectedColor)
+                listView.adapter?.update(true)
+            }
+            .setNeutralButton("По теме") { _, _ ->
+                NexogramConfig.setVoiceRecordColor(0)
+                listView.adapter?.update(true)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 }
