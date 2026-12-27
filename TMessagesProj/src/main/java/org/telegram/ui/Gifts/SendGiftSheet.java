@@ -491,44 +491,22 @@ public class SendGiftSheet extends BottomSheetWithRecyclerListView implements No
             int pillText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             int pillAccent = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
 
+            int existingScheduled = com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver
+                    .listScheduledForDialog(context, dialogId).size();
+
             TextView timerBtn = new TextView(context);
-            timerBtn.setText("По таймеру");
+            timerBtn.setText(existingScheduled > 0 ? ("По таймеру (" + existingScheduled + ")") : "По таймеру");
             timerBtn.setTextColor(pillText);
             timerBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
             timerBtn.setTypeface(AndroidUtilities.bold());
             timerBtn.setGravity(Gravity.CENTER);
             timerBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
                     dp(12), pillBg, androidx.core.graphics.ColorUtils.blendARGB(pillBg, pillAccent, 0.14f)));
-            timerBtn.setOnClickListener(v -> {
-                java.util.Calendar cal = java.util.Calendar.getInstance();
-                cal.add(java.util.Calendar.MINUTE, 10);
-                new android.app.DatePickerDialog(context, (dpView, y, m, d) -> {
-                    cal.set(y, m, d);
-                    new android.app.TimePickerDialog(context, (tpView, hh, mm) -> {
-                        cal.set(java.util.Calendar.HOUR_OF_DAY, hh);
-                        cal.set(java.util.Calendar.MINUTE, mm);
-                        cal.set(java.util.Calendar.SECOND, 0);
-                        long whenMs = cal.getTimeInMillis();
-                        String err = com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.schedule(
-                                context, currentAccount, starGift.id, dialogId, anonymous, upgrade, getMessage(), whenMs
-                        );
-                        if (err != null) {
-                            android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_SHORT).show();
-                        } else {
-                            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault());
-                            android.widget.Toast.makeText(context,
-                                    "Подарок запланирован на " + sdf.format(new java.util.Date(whenMs)),
-                                    android.widget.Toast.LENGTH_LONG).show();
-                            AndroidUtilities.hideKeyboard(messageEdit);
-                            dismiss();
-                        }
-                    }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show();
-                }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
-            });
+            timerBtn.setOnClickListener(v -> showNexogramTimerDialog(context, timerBtn));
             nexoTimerRow.addView(timerBtn, LayoutHelper.createLinear(0, 38, 1f, 0, 0, 5, 0));
 
             TextView dryRunBtn = new TextView(context);
-            dryRunBtn.setText("Тест (0 зв.)");
+            dryRunBtn.setText("Проверка (0 зв.)");
             dryRunBtn.setTextColor(pillAccent);
             dryRunBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
             dryRunBtn.setTypeface(AndroidUtilities.bold());
@@ -547,7 +525,7 @@ public class SendGiftSheet extends BottomSheetWithRecyclerListView implements No
                         }
                 );
             });
-            nexoTimerRow.addView(dryRunBtn, LayoutHelper.createLinear(0, 38, 0.85f, 5, 0, 0, 0));
+            nexoTimerRow.addView(dryRunBtn, LayoutHelper.createLinear(0, 38, 0.9f, 5, 0, 0, 0));
             buttonContainer.addView(nexoTimerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38, 10, 10, 10, 0));
         }
 
@@ -756,6 +734,198 @@ public class SendGiftSheet extends BottomSheetWithRecyclerListView implements No
     }
 
     private final ColoredImageSpan[] cachedStarSpan = new ColoredImageSpan[1];
+
+    private void showNexogramTimerDialog(Context context, TextView timerBtn) {
+        if (starGift == null) return;
+        final TLRPC.TL_textWithEntities msg = getMessage();
+        final String msgText = msg != null && msg.text != null ? msg.text : "";
+        final int emojiCount = com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.extractEmojiRecords(msg).size();
+
+        int bgColor = Theme.getColor(Theme.key_dialogBackground, resourcesProvider);
+        int textColor = Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider);
+        int subColor = Theme.getColor(Theme.key_dialogTextGray3, resourcesProvider);
+        int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+        int onAccentColor = Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider);
+        int pillBgColor = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(18), dp(20), dp(16));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyLiquidGlassCard(
+                root, bgColor, Theme.multAlpha(accentColor, 0.22f), 26);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText("Отправка подарка по таймеру");
+        titleTv.setTextColor(textColor);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        titleTv.setTypeface(AndroidUtilities.bold());
+        root.addView(titleTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+        // Current gift options preview
+        LinearLayout previewCard = new LinearLayout(context);
+        previewCard.setOrientation(LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable previewBg = new android.graphics.drawable.GradientDrawable();
+        previewBg.setColor(Theme.multAlpha(pillBgColor, 0.72f));
+        previewBg.setStroke(dp(1), Theme.multAlpha(textColor, 0.08f));
+        previewBg.setCornerRadius(dp(14));
+        previewCard.setBackground(previewBg);
+        previewCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        TextView metaTv = new TextView(context);
+        String meta = "Анонимно: " + (anonymous ? "Да" : "Нет")
+                + "  •  Улучшение: " + (upgrade ? "Да" : "Нет")
+                + "\nПремиум-эмодзи: " + emojiCount;
+        if (!TextUtils.isEmpty(msgText)) {
+            String trimmed = msgText.trim();
+            if (trimmed.length() > 48) trimmed = trimmed.substring(0, 45) + "...";
+            meta += "\nТекст: «" + trimmed + "»";
+        } else {
+            meta += "\nТекст: не задан";
+        }
+        metaTv.setText(meta);
+        metaTv.setTextColor(subColor);
+        metaTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        metaTv.setLineSpacing(dp(2), 1f);
+        previewCard.addView(metaTv);
+        root.addView(previewCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 14));
+
+        final org.telegram.ui.ActionBar.AlertDialog[] dlgHolder = new org.telegram.ui.ActionBar.AlertDialog[1];
+        Runnable refreshBadge = () -> {
+            if (timerBtn != null) {
+                int cnt = com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver
+                        .listScheduledForDialog(context, dialogId).size();
+                timerBtn.setText(cnt > 0 ? ("По таймеру (" + cnt + ")") : "По таймеру");
+            }
+        };
+
+        final java.util.function.LongConsumer doSchedule = (whenMs) -> {
+            String err = com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.schedule(
+                    context, currentAccount, starGift.id, dialogId, anonymous, upgrade, msg, whenMs
+            );
+            if (err != null) {
+                android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_SHORT).show();
+            } else {
+                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault());
+                android.widget.Toast.makeText(context,
+                        "Подарок запланирован на " + sdf.format(new java.util.Date(whenMs)),
+                        android.widget.Toast.LENGTH_LONG).show();
+                refreshBadge.run();
+                if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+                AndroidUtilities.hideKeyboard(messageEdit);
+                dismiss();
+            }
+        };
+
+        LinearLayout presetsRow = new LinearLayout(context);
+        presetsRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] labels = new String[]{"+10 мин", "+1 час", "Завтра 09:00"};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView chip = new TextView(context);
+            chip.setText(labels[i]);
+            chip.setTextColor(textColor);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            chip.setTypeface(AndroidUtilities.bold());
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                    dp(12), pillBgColor, Theme.multAlpha(accentColor, 0.22f)));
+            chip.setOnClickListener(v -> {
+                long now = System.currentTimeMillis();
+                long target;
+                if (idx == 0) {
+                    target = com.radolyn.ayugram.nexogram.NexogramScheduledGiftLogic.computePresetMinutes(now, 10);
+                } else if (idx == 1) {
+                    target = com.radolyn.ayugram.nexogram.NexogramScheduledGiftLogic.computePresetMinutes(now, 60);
+                } else {
+                    java.util.Calendar cal = java.util.Calendar.getInstance();
+                    cal.add(java.util.Calendar.DAY_OF_MONTH, 1);
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 9);
+                    cal.set(java.util.Calendar.MINUTE, 0);
+                    cal.set(java.util.Calendar.SECOND, 0);
+                    target = cal.getTimeInMillis();
+                }
+                doSchedule.accept(target);
+            });
+            presetsRow.addView(chip, LayoutHelper.createLinear(0, 38, 1f, idx == 0 ? 0 : 4, 0, idx == 2 ? 0 : 4, 0));
+        }
+        root.addView(presetsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38, 0, 0, 0, 10));
+
+        TextView customTimeBtn = new TextView(context);
+        customTimeBtn.setText("Выбрать дату и время...");
+        customTimeBtn.setTextColor(onAccentColor);
+        customTimeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        customTimeBtn.setTypeface(AndroidUtilities.bold());
+        customTimeBtn.setGravity(Gravity.CENTER);
+        customTimeBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                dp(14), accentColor, androidx.core.graphics.ColorUtils.blendARGB(accentColor, 0xFF000000, 0.16f)));
+        customTimeBtn.setOnClickListener(v -> {
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.add(java.util.Calendar.MINUTE, 10);
+            new android.app.DatePickerDialog(context, (dpView, y, m, d) -> {
+                cal.set(y, m, d);
+                new android.app.TimePickerDialog(context, (tpView, hh, mm) -> {
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, hh);
+                    cal.set(java.util.Calendar.MINUTE, mm);
+                    cal.set(java.util.Calendar.SECOND, 0);
+                    doSchedule.accept(cal.getTimeInMillis());
+                }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show();
+            }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+        });
+        root.addView(customTimeBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 42, 0, 0, 0, 6));
+
+        java.util.List<com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.ScheduledGiftRecord> active =
+                com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.listScheduledForDialog(context, dialogId);
+        if (!active.isEmpty()) {
+            TextView listHeader = new TextView(context);
+            listHeader.setText("Запланировано для этого чата:");
+            listHeader.setTextColor(subColor);
+            listHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            listHeader.setTypeface(AndroidUtilities.bold());
+            listHeader.setPadding(0, dp(10), 0, dp(6));
+            root.addView(listHeader);
+
+            LinearLayout listBox = new LinearLayout(context);
+            listBox.setOrientation(LinearLayout.VERTICAL);
+            long now = System.currentTimeMillis();
+            for (com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.ScheduledGiftRecord rec : active) {
+                LinearLayout row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                android.graphics.drawable.GradientDrawable rowBg = new android.graphics.drawable.GradientDrawable();
+                rowBg.setColor(Theme.multAlpha(pillBgColor, 0.55f));
+                rowBg.setCornerRadius(dp(10));
+                row.setBackground(rowBg);
+
+                TextView recTv = new TextView(context);
+                recTv.setText(com.radolyn.ayugram.nexogram.NexogramScheduledGiftLogic.formatScheduleItemSummary(
+                        rec.anonymous, rec.upgrade, rec.emojiCount, rec.text, rec.triggerAtMs, now));
+                recTv.setTextColor(textColor);
+                recTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+                row.addView(recTv, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 8, 0));
+
+                TextView cancelTv = new TextView(context);
+                cancelTv.setText("Отмена");
+                cancelTv.setTextColor(0xFFE53935);
+                cancelTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+                cancelTv.setTypeface(AndroidUtilities.bold());
+                cancelTv.setPadding(dp(8), dp(6), dp(8), dp(6));
+                cancelTv.setOnClickListener(cv -> {
+                    com.radolyn.ayugram.nexogram.NexogramScheduledGiftReceiver.cancelScheduled(context, rec.id);
+                    listBox.removeView(row);
+                    refreshBadge.run();
+                });
+                row.addView(cancelTv);
+                listBox.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+            }
+            root.addView(listBox);
+        }
+
+        org.telegram.ui.ActionBar.AlertDialog dlg = new org.telegram.ui.ActionBar.AlertDialog.Builder(context).setView(root).create();
+        dlgHolder[0] = dlg;
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyTransparentWindow(dlg);
+        dlg.show();
+    }
 
     private TLRPC.TL_textWithEntities getMessage() {
         final long paidMessagesStarsPrice = MessagesController.getInstance(currentAccount).getSendPaidMessagesStars(dialogId);

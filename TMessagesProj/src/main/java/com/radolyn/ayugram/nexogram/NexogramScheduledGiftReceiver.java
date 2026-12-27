@@ -29,6 +29,88 @@ public class NexogramScheduledGiftReceiver extends BroadcastReceiver {
 
     private static final String PREFS = "nexogram_scheduled_gifts";
 
+    public static final class ScheduledGiftRecord {
+        public final long id;
+        public final int account;
+        public final long giftId;
+        public final long dialogId;
+        public final boolean anonymous;
+        public final boolean upgrade;
+        public final String text;
+        public final int emojiCount;
+        public final long triggerAtMs;
+
+        public ScheduledGiftRecord(long id, int account, long giftId, long dialogId,
+                                   boolean anonymous, boolean upgrade, String text,
+                                   int emojiCount, long triggerAtMs) {
+            this.id = id;
+            this.account = account;
+            this.giftId = giftId;
+            this.dialogId = dialogId;
+            this.anonymous = anonymous;
+            this.upgrade = upgrade;
+            this.text = text;
+            this.emojiCount = emojiCount;
+            this.triggerAtMs = triggerAtMs;
+        }
+    }
+
+    public static List<ScheduledGiftRecord> listScheduledForDialog(Context ctx, long dialogId) {
+        List<ScheduledGiftRecord> out = new ArrayList<>();
+        if (ctx == null) return out;
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        for (String key : sp.getAll().keySet()) {
+            if (!key.startsWith("gift_")) continue;
+            long id;
+            try {
+                id = Long.parseLong(key.substring("gift_".length()));
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            long at = sp.getLong("at_" + id, 0L);
+            if (at <= now - 5 * 60_000L) {
+                continue;
+            }
+            long dlg = sp.getLong("dlg_" + id, 0L);
+            if (dialogId != 0L && dlg != dialogId) {
+                continue;
+            }
+            long giftId = sp.getLong("gift_" + id, 0L);
+            int acc = sp.getInt("acc_" + id, UserConfig.selectedAccount);
+            boolean anon = sp.getBoolean("anon_" + id, false);
+            boolean upg = sp.getBoolean("upg_" + id, false);
+            String txt = sp.getString("txt_" + id, "");
+            int emojiCount = NexogramScheduledGiftLogic.deserializeEntities(sp.getString("ent_" + id, "")).size();
+            out.add(new ScheduledGiftRecord(id, acc, giftId, dlg, anon, upg, txt, emojiCount, at));
+        }
+        out.sort((a, b) -> Long.compare(a.triggerAtMs, b.triggerAtMs));
+        return out;
+    }
+
+    public static void cancelScheduled(Context ctx, long id) {
+        if (ctx == null || id == 0L) return;
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        sp.edit()
+                .remove("acc_" + id)
+                .remove("gift_" + id)
+                .remove("dlg_" + id)
+                .remove("anon_" + id)
+                .remove("upg_" + id)
+                .remove("txt_" + id)
+                .remove("ent_" + id)
+                .remove("at_" + id)
+                .apply();
+        Intent intent = new Intent(ctx, NexogramScheduledGiftReceiver.class);
+        intent.putExtra("id", id);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, (int) (id & 0x7fffffff), intent, flags);
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am != null && pi != null) {
+            am.cancel(pi);
+        }
+    }
+
     public static TLRPC.TL_inputInvoiceStarGift buildInvoice(
             int account,
             long giftId,

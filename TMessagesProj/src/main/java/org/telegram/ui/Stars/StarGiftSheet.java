@@ -4957,6 +4957,32 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                     openValueStats(gift.gift_id, gift.title, getGiftName(), value, gift.getDocument(), gift.slug);
                 });
             }
+            if (gift.gift_id > 0) {
+                final TableRow floorRow = tableView.addRow("Floor-цена", "Проверка...", "Маркет", () -> {
+                    final BaseFragment lastFragment = LaunchActivity.getLastFragment();
+                    if (lastFragment == null) return;
+                    final BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
+                    bottomSheetParams.transitionFromLeft = true;
+                    bottomSheetParams.allowNestedScroll = false;
+                    final ResaleGiftsFragment fragment = new ResaleGiftsFragment(UserConfig.getInstance(currentAccount).getClientUserId(), gift.title, gift.gift_id, resourcesProvider);
+                    fragment.setCloseParentSheet((fragmentsImmediately) -> {
+                        if (closeParentSheet != null) {
+                            closeParentSheet.run(fragmentsImmediately);
+                        }
+                        if (fragmentsImmediately) {
+                            skipDismissAnimation();
+                        }
+                        dismiss();
+                    });
+                    lastFragment.showAsSheet(fragment, bottomSheetParams);
+                });
+                final TextView floorTv = (TextView) ((TableView.TableRowContent) floorRow.getChildAt(1)).getChildAt(0);
+                com.radolyn.ayugram.nexogram.NexogramFloorPriceHelper.fetchGiftFloorPrice(currentAccount, gift.gift_id, floorText -> {
+                    if (floorTv != null) {
+                        floorTv.setText(floorText);
+                    }
+                });
+            }
         }
         final TL_stars.starGiftAttributeOriginalDetails details = findAttribute(gift.attributes, TL_stars.starGiftAttributeOriginalDetails.class);
         if (details != null) {

@@ -99,4 +99,14 @@ public class NexogramCollectibleCardTest {
         assertEquals("#141519", NexogramCollectibleCardFormatter.formatColorHex(0xFF141519));
         assertEquals("#8E24AA", NexogramCollectibleCardFormatter.formatColorHex(0xFF8E24AA));
     }
+
+    @Test
+    public void collectibleStatusColor_overridesDefaultProfileColorWhenPresent() {
+        assertEquals(0xFF3A6B88, NexogramCollectibleCardFormatter.resolveCardBaseColorWithCollectible(
+                true, 0xFF3A6B88, true, 0xFF8E24AA));
+        assertEquals(0xFF8E24AA, NexogramCollectibleCardFormatter.resolveCardBaseColorWithCollectible(
+                false, 0, true, 0xFF8E24AA));
+        assertEquals(0xFF141519, NexogramCollectibleCardFormatter.resolveCardBaseColorWithCollectible(
+                false, 0, false, 0));
+    }
 }

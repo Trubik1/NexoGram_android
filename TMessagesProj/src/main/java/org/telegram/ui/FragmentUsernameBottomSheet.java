@@ -31,6 +31,8 @@ import android.widget.TextView;
 import androidx.core.graphics.ColorUtils;
 
 import com.radolyn.ayugram.nexogram.NexogramCollectibleCardFormatter;
+import com.radolyn.ayugram.nexogram.NexogramFloorPriceHelper;
+import com.radolyn.ayugram.nexogram.NexogramFloorPriceLogic;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AndroidUtilities;
@@ -70,26 +72,44 @@ public class FragmentUsernameBottomSheet {
             return NexogramCollectibleCardFormatter.DEFAULT_CARD_BG;
         }
         int colorId = -1;
+        TLRPC.EmojiStatus emojiStatus = null;
         if (owner instanceof TLRPC.User) {
-            colorId = UserObject.getProfileColorId((TLRPC.User) owner);
+            TLRPC.User u = (TLRPC.User) owner;
+            colorId = UserObject.getProfileColorId(u);
+            emojiStatus = u.emoji_status;
         } else if (owner instanceof TLRPC.Chat) {
-            colorId = ChatObject.getProfileColorId((TLRPC.Chat) owner);
+            TLRPC.Chat c = (TLRPC.Chat) owner;
+            colorId = ChatObject.getProfileColorId(c);
+            emojiStatus = c.emoji_status;
         }
-        if (colorId < 0) {
-            return NexogramCollectibleCardFormatter.DEFAULT_CARD_BG;
-        }
+        int collectibleBg = 0;
+        boolean hasCollectible = false;
         try {
-            MessagesController.PeerColors colors = MessagesController.getInstance(account).profilePeerColors;
-            if (colors != null) {
-                MessagesController.PeerColor pc = colors.getColor(colorId);
-                if (pc != null) {
-                    int bg1 = pc.getBgColor1(true);
-                    return NexogramCollectibleCardFormatter.resolveCardBaseColor(true, bg1);
-                }
+            MessagesController.PeerColor collectibleColor = MessagesController.PeerColor.fromCollectible(emojiStatus);
+            if (collectibleColor != null) {
+                collectibleBg = collectibleColor.getBgColor1(true);
+                hasCollectible = collectibleBg != 0;
             }
         } catch (Throwable ignored) {
         }
-        return NexogramCollectibleCardFormatter.DEFAULT_CARD_BG;
+        int profileBg = 0;
+        boolean hasProfile = false;
+        if (colorId >= 0) {
+            try {
+                MessagesController.PeerColors colors = MessagesController.getInstance(account).profilePeerColors;
+                if (colors != null) {
+                    MessagesController.PeerColor pc = colors.getColor(colorId);
+                    if (pc != null) {
+                        profileBg = pc.getBgColor1(true);
+                        hasProfile = profileBg != 0;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return NexogramCollectibleCardFormatter.resolveCardBaseColorWithCollectible(
+                hasCollectible, collectibleBg, hasProfile, profileBg
+        );
     }
 
     public static void open(
@@ -289,6 +309,15 @@ public class FragmentUsernameBottomSheet {
             priceDisplay = ssb;
         }
         addTableRow(context, table, "Цена покупки", priceDisplay, textPrimary, textSecondary, true, null, dividerColor);
+        addTableDivider(context, table, dividerColor);
+        final String fragmentPageUrl = NexogramFloorPriceLogic.buildFragmentUrl(isUsername, name);
+        final TextView floorValTv = addTableRow(context, table, "Floor-цена", "Проверка...", textPrimary, textSecondary, true,
+                fragmentPageUrl != null ? v -> Browser.openUrl(context, fragmentPageUrl) : null, dividerColor);
+        NexogramFloorPriceHelper.fetchFragmentFloorPrice(isUsername, name, floorText -> {
+            if (floorValTv != null) {
+                floorValTv.setText(floorText);
+            }
+        });
 
         if (info != null && !TextUtils.isEmpty(info.url)) {
             table.setOnClickListener(v -> Browser.openUrl(context, info.url));
@@ -344,7 +373,7 @@ public class FragmentUsernameBottomSheet {
         sheet.show();
     }
 
-    private static void addTableRow(
+    private static TextView addTableRow(
             Context context,
             LinearLayout table,
             String label,
@@ -388,6 +417,7 @@ public class FragmentUsernameBottomSheet {
         row.addView(valueTv, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 0.62f));
 
         table.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        return valueTv;
     }
 
     private static void addTableDivider(Context context, LinearLayout table, int color) {

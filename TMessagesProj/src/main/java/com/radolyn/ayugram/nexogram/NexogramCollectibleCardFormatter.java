@@ -100,6 +100,18 @@ public final class NexogramCollectibleCardFormatter {
         return DEFAULT_CARD_BG;
     }
 
+    public static int resolveCardBaseColorWithCollectible(
+            boolean hasCollectibleColor,
+            int collectibleColor1,
+            boolean hasProfileColor,
+            int profileColor1
+    ) {
+        if (hasCollectibleColor && collectibleColor1 != 0) {
+            return collectibleColor1;
+        }
+        return resolveCardBaseColor(hasProfileColor, profileColor1);
+    }
+
     public static boolean isValidFragmentUrl(String url) {
         if (url == null || url.trim().isEmpty()) return false;
         try {

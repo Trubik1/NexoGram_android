@@ -156,4 +156,16 @@ public class NexogramVoiceAndGiftTest {
     public void dictationNormalize_stripsZeroWidthSpaces() {
         assertEquals("Привет мир", NexogramDictationTextLogic.normalizeTranscriptWhitespace("Привет\u200B  мир\uFEFF"));
     }
+
+    @Test
+    public void giftPresetsAndSummary_computeFutureTimestampsAndLabels() {
+        long now = 1_800_000_000_000L;
+        assertEquals(now + 10 * 60_000L, NexogramScheduledGiftLogic.computePresetMinutes(now, 10));
+        assertEquals(now + 60 * 60_000L, NexogramScheduledGiftLogic.computePresetMinutes(now, 60));
+
+        String line = NexogramScheduledGiftLogic.formatScheduleItemSummary(true, true, 2, "С праздником!", now + 30 * 60_000L, now);
+        assertTrue(line.contains("через 30 мин"));
+        assertTrue(line.contains("Анонимно"));
+        assertTrue(line.contains("эмодзи: 2"));
+    }
 }

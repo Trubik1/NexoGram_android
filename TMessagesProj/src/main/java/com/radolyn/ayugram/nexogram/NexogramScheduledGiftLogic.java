@@ -133,4 +133,34 @@ public final class NexogramScheduledGiftLogic {
         }
         return null;
     }
+
+    public static long computePresetMinutes(long nowMs, int minutes) {
+        return nowMs + Math.max(1, minutes) * 60_000L;
+    }
+
+    public static String formatScheduleItemSummary(
+            boolean anonymous,
+            boolean upgrade,
+            int emojiCount,
+            String text,
+            long triggerAtMs,
+            long nowMs
+    ) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(formatScheduledCountdown(triggerAtMs, nowMs));
+        sb.append(" • ");
+        sb.append(anonymous ? "Анонимно" : "От вашего имени");
+        if (upgrade) {
+            sb.append(" • Улучшение");
+        }
+        if (emojiCount > 0) {
+            sb.append(" • Премиум-эмодзи: ").append(emojiCount);
+        }
+        if (text != null && !text.trim().isEmpty()) {
+            String trimmed = text.trim();
+            if (trimmed.length() > 36) trimmed = trimmed.substring(0, 33) + "...";
+            sb.append("\n«").append(trimmed).append("»");
+        }
+        return sb.toString();
+    }
 }
