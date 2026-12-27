@@ -290,8 +290,10 @@ public class LiteMode {
         if (!preferences.contains("lite_mode6")) {
             if (preferences.contains("lite_mode5")) {
                 defaultValue = preferences.getInt("lite_mode5", defaultValue);
-                defaultValue &=~ FLAG_LIQUID_GLASS;
-                preferences.edit().putInt("lite_mode6", defaultValue).apply();
+                if (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE) {
+                    defaultValue |= FLAG_LIQUID_GLASS;
+                }
+                preferences.edit().putInt("lite_mode6", defaultValue).putBoolean("nexogram_lg_v1", true).apply();
             } else if (preferences.contains("lite_mode4")) {
                 defaultValue = preferences.getInt("lite_mode4", defaultValue);
                 preferences.edit().putInt("lite_mode5", defaultValue).apply();
@@ -355,6 +357,12 @@ public class LiteMode {
 
         int prevValue = value;
         value = preferences.getInt("lite_mode6", defaultValue);
+        if (!preferences.getBoolean("nexogram_lg_v1", false)) {
+            if (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE) {
+                value |= FLAG_LIQUID_GLASS | FLAG_CHAT_BLUR;
+            }
+            preferences.edit().putInt("lite_mode6", value).putBoolean("nexogram_lg_v1", true).apply();
+        }
         if (loaded) {
             onFlagsUpdate(prevValue, value);
         }

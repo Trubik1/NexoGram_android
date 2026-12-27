@@ -4106,7 +4106,7 @@ public class ChatActivity extends BaseFragment implements
             scrimBlur3Factory = parentChatActivity.scrimBlur3Factory;
         }
 
-        blurredBackgroundColorProvider = new BlurredBackgroundColorProviderThemed(themeDelegate, Theme.key_chat_messagePanelBackground) {
+        blurredBackgroundColorProvider = new BlurredBackgroundColorProviderThemed(themeDelegate, Theme.key_chat_messagePanelBackground, LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.56f : 0.64f) {
             @Override
             public int getBackgroundColor() {
                 if (!BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, themeDelegate)) {
@@ -4115,7 +4115,7 @@ public class ChatActivity extends BaseFragment implements
 
                 final boolean isThemeLight = themeDelegate != null && !themeDelegate.isDark();
                 if (isThemeLight) {
-                    return ColorUtils.setAlphaComponent(super.getBackgroundColor(), 216);
+                    return ColorUtils.setAlphaComponent(super.getBackgroundColor(), 164);
                 }
                 return super.getBackgroundColor();
             }
@@ -4123,8 +4123,7 @@ public class ChatActivity extends BaseFragment implements
             @Override
             public int getStrokeColorTop() {
                 final int c = super.getStrokeColorTop();
-                // [INPUT-RIM-SOFT] user 11-24: Night — the input field's top edge softer (16 % → 9 % white)
-                return c != 0 && themeDelegate != null && themeDelegate.isDark() ? 0x16FFFFFF : c;
+                return c != 0 && themeDelegate != null && themeDelegate.isDark() ? 0x28FFFFFF : (c != 0 ? 0x48FFFFFF : c);
             }
         };
         blurredBackgroundColorProvider.setCompactOutlineKey(Theme.key_chat_compact_inputGlassOutline);
