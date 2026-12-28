@@ -400,6 +400,46 @@ public class NexogramCloudClient {
         }
     }
 
+    public String listScheduledOnlineJson() {
+        if (!isConfigured()) return null;
+        try (Response r = http.newCall(authed("/api/v1/scheduled-online").get().build()).execute()) {
+            if (!r.isSuccessful() || r.body() == null) return null;
+            return r.body().string();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    public boolean createScheduledOnline(long executeAtUnixSec, int durationSec, String label) {
+        if (!isConfigured()) return false;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("execute_at_unix", executeAtUnixSec);
+            body.put("duration_sec", durationSec);
+            body.put("label", label == null ? "" : label.trim());
+            Request req = authed("/api/v1/scheduled-online")
+                    .post(RequestBody.create(body.toString(), JSON_MT))
+                    .build();
+            try (Response r = http.newCall(req).execute()) {
+                return r.isSuccessful();
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    public boolean deleteScheduledOnline(long id) {
+        if (!isConfigured() || id <= 0L) return false;
+        try (Response r = http.newCall(authed("/api/v1/scheduled-online?id=" + id).delete().build()).execute()) {
+            return r.isSuccessful();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
     private static int parseIsoUnix(String iso) {
         if (TextUtils.isEmpty(iso)) return (int) (System.currentTimeMillis() / 1000);
         try {

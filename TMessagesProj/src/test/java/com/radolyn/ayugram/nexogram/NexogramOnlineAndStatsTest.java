@@ -260,4 +260,30 @@ public class NexogramOnlineAndStatsTest {
         assertEquals("ожидание сети", NexogramOnlineStatusPolicy.formatKeepaliveDeliveryStatus(now - 90_000L, now, 60_000L));
         assertEquals("подключение...", NexogramOnlineStatusPolicy.formatKeepaliveDeliveryStatus(0L, now, 60_000L));
     }
+
+    @Test
+    public void scheduledOnline_computesNext4amAndValidatesDuration() {
+        java.util.TimeZone utc = java.util.TimeZone.getTimeZone("UTC");
+        java.util.Calendar cal = java.util.Calendar.getInstance(utc);
+        cal.set(2026, java.util.Calendar.DECEMBER, 27, 23, 30, 0);
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        long nightMs = cal.getTimeInMillis();
+
+        // At 23:30, next 04:00 must be Dec 28 04:00 UTC
+        long next4am = NexogramScheduledOnlineLogic.computeNextOccurrenceSec(4, 0, nightMs, utc);
+        cal.set(2026, java.util.Calendar.DECEMBER, 28, 4, 0, 0);
+        assertEquals(cal.getTimeInMillis() / 1000L, next4am);
+
+        // Validation
+        assertNull(NexogramScheduledOnlineLogic.validate(next4am, nightMs / 1000L, 300));
+        assertNotNull(NexogramScheduledOnlineLogic.validate(nightMs / 1000L - 5, nightMs / 1000L, 300));
+        assertNotNull(NexogramScheduledOnlineLogic.validate(next4am, nightMs / 1000L, 5));
+
+        // Summary formatting
+        String summary = NexogramScheduledOnlineLogic.formatTaskSummary(next4am, 300, "pending", "Ночной вход", utc);
+        assertTrue(summary.contains("28.12 04:00"));
+        assertTrue(summary.contains("5 мин"));
+        assertTrue(summary.contains("Ожидает"));
+        assertTrue(summary.contains("Ночной вход"));
+    }
 }

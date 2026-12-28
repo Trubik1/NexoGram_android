@@ -38,6 +38,7 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         CLOUD_TOKEN,
         ALWAYS_ONLINE,
         TIMED_ONLINE,
+        SCHEDULED_ONLINE_CLOUD,
         ONLINE_TRACKER,
         AUTO_REPLIES,
         VAULT_PIN,
@@ -91,6 +92,7 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asButton(ItemId.CLOUD_TOKEN.id, "Токен облака (SYNC_AUTH_TOKEN)", if (hasToken) "Настроен" else "Не задан"))
         items.add(UItem.asCheck(ItemId.ALWAYS_ONLINE.id, "Всегда онлайн (пока не выключу)").setChecked(NexogramConfig.isAlwaysOnlineActiveNow()))
         items.add(UItem.asButton(ItemId.TIMED_ONLINE.id, "Быть в сети по таймеру", NexogramConfig.getAlwaysOnlineStatusSummary()))
+        items.add(UItem.asButton(ItemId.SCHEDULED_ONLINE_CLOUD.id, "Вход по расписанию (24/7 Cloud)", "Выход в сеть в заданное время через сервер"))
         items.add(UItem.asButton(ItemId.ONLINE_TRACKER.id, "Трекер онлайна (24/7 Cloud)", "Отслеживать вход контактов"))
         items.add(UItem.asButton(ItemId.AUTO_REPLIES.id, "Автоответы и триггеры (24/7)", "Одноразовые / Новые чаты"))
         items.add(UItem.asButton(ItemId.VAULT_PIN.id, "Секретный Сейф (ПИН-код)", if (NexogramConfig.hasVaultPin()) "Настроен" else "Не задан"))
@@ -200,6 +202,7 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 listView.adapter?.update(true)
             }
             ItemId.TIMED_ONLINE -> showTimedOnlineDialog()
+            ItemId.SCHEDULED_ONLINE_CLOUD -> showScheduledOnlineCloudDialog()
             ItemId.ONLINE_TRACKER -> showOnlineTrackerDialog()
             ItemId.AUTO_REPLIES -> showAutoRepliesDialog()
             ItemId.VAULT_PIN -> showInputDialog("ПИН-код Секретного Сейфа (мин. 4 цифры)", "", true) { v ->
@@ -904,6 +907,234 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 listView.adapter?.update(true)
             }
             .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showScheduledOnlineCloudDialog() {
+        val ctx = parentActivity ?: return
+        val client = NexogramCloudClient.getInstance(ctx)
+        if (!client.isConfigured) {
+            Toast.makeText(ctx, "Сначала настройте URL и токен облака", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(12f), AndroidUtilities.dp(18f), AndroidUtilities.dp(8f))
+        }
+
+        val infoTv = android.widget.TextView(ctx).apply {
+            text = "Сервер сам выйдет в сеть от вашего аккаунта в нужное время, даже если телефон выключен."
+            textSize = 13f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+            setPadding(0, 0, 0, AndroidUtilities.dp(10f))
+        }
+        root.addView(infoTv)
+
+        var selectedDurationSec = 180
+        val durRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val durButtons = mutableListOf<android.widget.TextView>()
+        val durations = listOf(30 to "30 сек", 180 to "3 мин", 300 to "5 мин", 900 to "15 мин")
+        val refreshDurUi = {
+            for (idx in durations.indices) {
+                val active = durations[idx].first == selectedDurationSec
+                val tv = durButtons[idx]
+                val bg = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = AndroidUtilities.dp(10f).toFloat()
+                    setColor(if (active) Theme.getColor(Theme.key_featuredStickers_addButton) else Theme.getColor(Theme.key_windowBackgroundGray))
+                }
+                tv.background = bg
+                tv.setTextColor(if (active) Theme.getColor(Theme.key_featuredStickers_buttonText) else Theme.getColor(Theme.key_dialogTextBlack))
+            }
+        }
+        for ((sec, label) in durations) {
+            val tv = android.widget.TextView(ctx).apply {
+                text = label
+                textSize = 12.5f
+                typeface = AndroidUtilities.bold()
+                gravity = android.view.Gravity.CENTER
+                setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(8f), AndroidUtilities.dp(8f), AndroidUtilities.dp(8f))
+                setOnClickListener {
+                    selectedDurationSec = sec
+                    refreshDurUi()
+                }
+            }
+            durButtons.add(tv)
+            durRow.addView(tv, org.telegram.ui.Components.LayoutHelper.createLinear(0, 34, 1f, 3, 0, 3, 0))
+        }
+        refreshDurUi()
+        root.addView(durRow, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, 36, 0f, 0f, 0f, 12f))
+
+        val tasksContainer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val statusTv = android.widget.TextView(ctx).apply {
+            text = "Загрузка расписания с сервера..."
+            textSize = 13f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+            setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(6f))
+        }
+        tasksContainer.addView(statusTv)
+        root.addView(tasksContainer)
+
+        lateinit var reloadTasks: () -> Unit
+        reloadTasks = {
+            Thread {
+                val raw = client.listScheduledOnlineJson()
+                AndroidUtilities.runOnUIThread {
+                    tasksContainer.removeAllViews()
+                    if (raw == null) {
+                        val errTv = android.widget.TextView(ctx).apply {
+                            text = "Не удалось загрузить расписание с сервера"
+                            textSize = 13f
+                            setTextColor(0xFFE53935.toInt())
+                        }
+                        tasksContainer.addView(errTv)
+                        return@runOnUIThread
+                    }
+                    try {
+                        val arr = org.json.JSONObject(raw).optJSONArray("tasks")
+                        if (arr == null || arr.length() == 0) {
+                            val emptyTv = android.widget.TextView(ctx).apply {
+                                text = "Запланированных входов пока нет"
+                                textSize = 13f
+                                setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+                            }
+                            tasksContainer.addView(emptyTv)
+                            return@runOnUIThread
+                        }
+                        val tz = java.util.TimeZone.getDefault()
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.getJSONObject(i)
+                            val taskId = obj.optLong("id")
+                            val execAt = obj.optLong("execute_at_unix")
+                            val dur = obj.optLong("duration_sec", 15)
+                            val st = obj.optString("status", "pending")
+                            val lbl = obj.optString("label", "")
+
+                            val row = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = android.view.Gravity.CENTER_VERTICAL
+                                setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(8f), AndroidUtilities.dp(10f), AndroidUtilities.dp(8f))
+                                background = android.graphics.drawable.GradientDrawable().apply {
+                                    cornerRadius = AndroidUtilities.dp(12f).toFloat()
+                                    setColor(Theme.getColor(Theme.key_windowBackgroundGray))
+                                }
+                            }
+                            val textTv = android.widget.TextView(ctx).apply {
+                                text = com.radolyn.ayugram.nexogram.NexogramScheduledOnlineLogic.formatTaskSummary(execAt, dur, st, lbl, tz)
+                                textSize = 12.5f
+                                setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+                            }
+                            row.addView(textTv, org.telegram.ui.Components.LayoutHelper.createLinear(0, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 8, 0))
+                            val delTv = android.widget.TextView(ctx).apply {
+                                text = "Удалить"
+                                textSize = 12.5f
+                                typeface = AndroidUtilities.bold()
+                                setTextColor(0xFFE53935.toInt())
+                                setPadding(AndroidUtilities.dp(6f), AndroidUtilities.dp(4f), AndroidUtilities.dp(6f), AndroidUtilities.dp(4f))
+                                setOnClickListener {
+                                    Thread {
+                                        val ok = client.deleteScheduledOnline(taskId)
+                                        AndroidUtilities.runOnUIThread {
+                                            if (ok) reloadTasks() else Toast.makeText(ctx, "Ошибка удаления", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }.start()
+                                }
+                            }
+                            row.addView(delTv)
+                            tasksContainer.addView(row, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0f, 0f, 0f, 6f))
+                        }
+                    } catch (e: Exception) {
+                        val parseErr = android.widget.TextView(ctx).apply {
+                            text = "Ошибка разбора ответа сервера"
+                            textSize = 13f
+                            setTextColor(0xFFE53935.toInt())
+                        }
+                        tasksContainer.addView(parseErr)
+                    }
+                }
+            }.start()
+        }
+
+        val submitSchedule = { execUnixSec: Long, label: String ->
+            val err = com.radolyn.ayugram.nexogram.NexogramScheduledOnlineLogic.validate(
+                execUnixSec, System.currentTimeMillis() / 1000L, selectedDurationSec
+            )
+            if (err != null) {
+                Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show()
+            } else {
+                Thread {
+                    val ok = client.createScheduledOnline(execUnixSec, selectedDurationSec, label)
+                    AndroidUtilities.runOnUIThread {
+                        if (ok) {
+                            Toast.makeText(ctx, "Запланировано на сервере", Toast.LENGTH_SHORT).show()
+                            reloadTasks()
+                        } else {
+                            Toast.makeText(ctx, "Не удалось запланировать на сервере", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }.start()
+            }
+        }
+
+        val presetsRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val btn4am = android.widget.TextView(ctx).apply {
+            text = "В 04:00"
+            textSize = 13f
+            typeface = AndroidUtilities.bold()
+            gravity = android.view.Gravity.CENTER
+            setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = AndroidUtilities.dp(12f).toFloat()
+                setColor(Theme.getColor(Theme.key_featuredStickers_addButton))
+            }
+            setOnClickListener {
+                val atSec = com.radolyn.ayugram.nexogram.NexogramScheduledOnlineLogic.computeNextOccurrenceSec(
+                    4, 0, System.currentTimeMillis(), java.util.TimeZone.getDefault()
+                )
+                submitSchedule(atSec, "04:00")
+            }
+        }
+        val btnPick = android.widget.TextView(ctx).apply {
+            text = "Выбрать время..."
+            textSize = 13f
+            typeface = AndroidUtilities.bold()
+            gravity = android.view.Gravity.CENTER
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = AndroidUtilities.dp(12f).toFloat()
+                setColor(Theme.getColor(Theme.key_windowBackgroundGray))
+            }
+            setOnClickListener {
+                val cal = java.util.Calendar.getInstance()
+                cal.add(java.util.Calendar.HOUR_OF_DAY, 1)
+                android.app.DatePickerDialog(ctx, { _, y, m, d ->
+                    cal.set(y, m, d)
+                    android.app.TimePickerDialog(ctx, { _, hh, mm ->
+                        cal.set(java.util.Calendar.HOUR_OF_DAY, hh)
+                        cal.set(java.util.Calendar.MINUTE, mm)
+                        cal.set(java.util.Calendar.SECOND, 0)
+                        submitSchedule(cal.timeInMillis / 1000L, String.format(java.util.Locale.US, "%02d:%02d", hh, mm))
+                    }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show()
+                }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        presetsRow.addView(btn4am, org.telegram.ui.Components.LayoutHelper.createLinear(0, 40, 1f, 0, 0, 4, 0))
+        presetsRow.addView(btnPick, org.telegram.ui.Components.LayoutHelper.createLinear(0, 40, 1.3f, 4, 0, 0, 0))
+        root.addView(presetsRow, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, 40, 0f, 12f, 0f, 4f))
+
+        reloadTasks()
+
+        AlertDialog.Builder(ctx)
+            .setTitle("Вход по расписанию (Cloud)")
+            .setView(root)
+            .setPositiveButton("Закрыть", null)
             .show()
     }
 }
