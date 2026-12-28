@@ -542,4 +542,44 @@ public final class NexogramConfig {
     public static void setVoiceRecordColor(int argb) {
         prefs().edit().putInt("voice_record_accent_color", argb).apply();
     }
+
+    // --- Per-chat Ghost Mode (Призрак в конкретном чате) ---
+    public static java.util.Set<Long> getGhostChatIds() {
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        String raw = prefs().getString("ghost_chat_ids", "");
+        if (raw == null || raw.trim().isEmpty()) return out;
+        for (String part : raw.split(",")) {
+            try {
+                long id = Long.parseLong(part.trim());
+                if (id != 0L) out.add(id);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static boolean isChatGhostEnabled(long dialogId) {
+        return dialogId != 0L && getGhostChatIds().contains(dialogId);
+    }
+
+    public static void setChatGhostEnabled(long dialogId, boolean enabled) {
+        if (dialogId == 0L) return;
+        java.util.Set<Long> set = getGhostChatIds();
+        if (enabled) set.add(dialogId);
+        else set.remove(dialogId);
+        StringBuilder sb = new StringBuilder();
+        for (Long id : set) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        prefs().edit().putString("ghost_chat_ids", sb.toString()).apply();
+    }
+
+    public static boolean isSendReadPacketsForDialog(long dialogId) {
+        return NexogramOnlineStatusPolicy.shouldSendReadForDialog(isSendReadPackets(), isChatGhostEnabled(dialogId));
+    }
+
+    public static boolean isSendUploadProgressForDialog(long dialogId) {
+        return NexogramOnlineStatusPolicy.shouldSendTypingForDialog(isSendUploadProgress(), isChatGhostEnabled(dialogId));
+    }
 }

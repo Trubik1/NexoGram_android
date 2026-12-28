@@ -9758,7 +9758,7 @@ public class MessagesController extends BaseController implements NotificationCe
             return false;
         }
         if (!DialogObject.isEncryptedDialog(dialogId)) {
-            if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendUploadProgress()) {
+            if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendUploadProgressForDialog(dialogId)) {
                 return false;
             }
             TLRPC.TL_messages_setTyping req = new TLRPC.TL_messages_setTyping();
@@ -12997,7 +12997,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
-        if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPackets()
+        if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPacketsForDialog(task.dialogId)
                 && !com.radolyn.ayugram.nexogram.NexogramConfig.consumeAllowNextReadPacket()) {
             return;
         }

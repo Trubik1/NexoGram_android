@@ -286,4 +286,15 @@ public class NexogramOnlineAndStatsTest {
         assertTrue(summary.contains("Ожидает"));
         assertTrue(summary.contains("Ночной вход"));
     }
+
+    @Test
+    public void perChatGhost_blocksReadAndTypingOnlyForSelectedDialog() {
+        assertTrue(NexogramOnlineStatusPolicy.shouldSendReadForDialog(true, false));
+        assertFalse(NexogramOnlineStatusPolicy.shouldSendReadForDialog(true, true));
+        assertFalse(NexogramOnlineStatusPolicy.shouldSendReadForDialog(false, false));
+
+        assertTrue(NexogramOnlineStatusPolicy.shouldSendTypingForDialog(true, false));
+        assertFalse(NexogramOnlineStatusPolicy.shouldSendTypingForDialog(true, true));
+        assertFalse(NexogramOnlineStatusPolicy.shouldSendTypingForDialog(false, true));
+    }
 }

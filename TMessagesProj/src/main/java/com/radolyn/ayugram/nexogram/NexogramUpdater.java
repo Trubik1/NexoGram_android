@@ -120,117 +120,173 @@ public final class NexogramUpdater {
         int accentColor = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton);
         int onAccentColor = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_buttonText);
         int pillBgColor = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_windowBackgroundGray);
+        boolean isDark = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) < 0.45;
+        int glassBg = isDark
+                ? androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF1A1E26, 240)
+                : androidx.core.graphics.ColorUtils.setAlphaComponent(bgColor, 245);
+        int borderCol = isDark ? 0x26FFFFFF : org.telegram.ui.ActionBar.Theme.multAlpha(textColor, 0.12f);
 
         android.widget.LinearLayout root = new android.widget.LinearLayout(activity);
         root.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int p = AndroidUtilities.dp(22f);
-        root.setPadding(p, AndroidUtilities.dp(22f), p, AndroidUtilities.dp(18f));
-        NexogramM3Ui.applyLiquidGlassCard(root, bgColor, org.telegram.ui.ActionBar.Theme.multAlpha(accentColor, 0.22f), 28);
+        int p = AndroidUtilities.dp(20f);
+        root.setPadding(p, AndroidUtilities.dp(20f), p, AndroidUtilities.dp(18f));
+        NexogramM3Ui.applyLiquidGlassCard(root, glassBg, borderCol, 26);
 
-        android.widget.LinearLayout headerRow = new android.widget.LinearLayout(activity);
-        headerRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        headerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        // Top row: [• NEXOGRAM • 13.4.6 (#73445)]   [gradient download icon]
+        android.widget.LinearLayout topRow = new android.widget.LinearLayout(activity);
+        topRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
 
-        android.view.View heroIcon = createUpdateHeroIconView(activity, accentColor, bgColor);
-        android.widget.LinearLayout.LayoutParams iconLp = new android.widget.LinearLayout.LayoutParams(
-                AndroidUtilities.dp(54f), AndroidUtilities.dp(54f));
-        iconLp.setMargins(0, 0, AndroidUtilities.dp(14f), 0);
-        headerRow.addView(heroIcon, iconLp);
+        android.widget.LinearLayout badgeWrap = new android.widget.LinearLayout(activity);
+        badgeWrap.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        badgeWrap.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.GradientDrawable badgeBg = new android.graphics.drawable.GradientDrawable();
+        badgeBg.setColor(isDark ? 0x18FFFFFF : org.telegram.ui.ActionBar.Theme.multAlpha(pillBgColor, 0.9f));
+        badgeBg.setStroke(AndroidUtilities.dp(0.8f), isDark ? 0x22FFFFFF : org.telegram.ui.ActionBar.Theme.multAlpha(textColor, 0.10f));
+        badgeBg.setCornerRadius(AndroidUtilities.dp(999f));
+        badgeWrap.setBackground(badgeBg);
+        badgeWrap.setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(5f), AndroidUtilities.dp(12f), AndroidUtilities.dp(5f));
 
-        android.widget.LinearLayout headerText = new android.widget.LinearLayout(activity);
-        headerText.setOrientation(android.widget.LinearLayout.VERTICAL);
-        headerText.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
-                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        android.view.View dot = new android.view.View(activity);
+        android.graphics.drawable.GradientDrawable dotBg = new android.graphics.drawable.GradientDrawable();
+        dotBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        dotBg.setColor(0xFF3390EC);
+        dot.setBackground(dotBg);
+        android.widget.LinearLayout.LayoutParams dotLp = new android.widget.LinearLayout.LayoutParams(
+                AndroidUtilities.dp(7f), AndroidUtilities.dp(7f));
+        dotLp.setMargins(0, 0, AndroidUtilities.dp(7f), 0);
+        badgeWrap.addView(dot, dotLp);
 
         android.widget.TextView badge = new android.widget.TextView(activity);
         badge.setText("NEXOGRAM  •  " + remoteName + " (#" + remoteCode + ")");
         badge.setTextSize(11f);
         badge.setLetterSpacing(0.05f);
         badge.setTypeface(AndroidUtilities.bold());
-        badge.setTextColor(accentColor);
-        android.graphics.drawable.GradientDrawable badgeBg = new android.graphics.drawable.GradientDrawable();
-        badgeBg.setColor(org.telegram.ui.ActionBar.Theme.multAlpha(accentColor, 0.12f));
-        badgeBg.setStroke(AndroidUtilities.dp(1f), org.telegram.ui.ActionBar.Theme.multAlpha(accentColor, 0.24f));
-        badgeBg.setCornerRadius(AndroidUtilities.dp(999f));
-        badge.setBackground(badgeBg);
-        badge.setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(4f), AndroidUtilities.dp(10f), AndroidUtilities.dp(4f));
-        android.widget.LinearLayout.LayoutParams badgeLp = new android.widget.LinearLayout.LayoutParams(
+        badge.setTextColor(isDark ? 0xFFD0D7E2 : subColor);
+        badgeWrap.addView(badge);
+
+        android.widget.LinearLayout.LayoutParams badgeWrapLp = new android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        headerText.addView(badge, badgeLp);
+        topRow.addView(badgeWrap, badgeWrapLp);
 
+        android.view.View spacer = new android.view.View(activity);
+        topRow.addView(spacer, new android.widget.LinearLayout.LayoutParams(0, 1, 1f));
+
+        android.view.View heroIcon = createUpdateHeroIconView(activity);
+        topRow.addView(heroIcon, new android.widget.LinearLayout.LayoutParams(
+                AndroidUtilities.dp(26f), AndroidUtilities.dp(26f)));
+        root.addView(topRow);
+
+        // Big title
         android.widget.TextView title = new android.widget.TextView(activity);
-        title.setText("Доступна новая версия");
-        title.setTextSize(19f);
+        title.setText("Доступно обновление");
+        title.setTextSize(22f);
         title.setTypeface(AndroidUtilities.bold());
-        title.setTextColor(textColor);
-        title.setPadding(0, AndroidUtilities.dp(6f), 0, 0);
-        headerText.addView(title);
+        title.setTextColor(isDark ? 0xFFFFFFFF : textColor);
+        title.setPadding(0, AndroidUtilities.dp(14f), 0, AndroidUtilities.dp(14f));
+        root.addView(title);
 
-        headerRow.addView(headerText);
-        root.addView(headerRow);
+        // Section label: ЧТО НОВОГО
+        android.widget.TextView whatsNewLbl = new android.widget.TextView(activity);
+        whatsNewLbl.setText("ЧТО НОВОГО");
+        whatsNewLbl.setTextSize(11f);
+        whatsNewLbl.setLetterSpacing(0.08f);
+        whatsNewLbl.setTypeface(AndroidUtilities.bold());
+        whatsNewLbl.setTextColor(isDark ? 0xFF8B95A5 : subColor);
+        whatsNewLbl.setPadding(0, 0, 0, AndroidUtilities.dp(8f));
+        root.addView(whatsNewLbl);
 
-        android.widget.LinearLayout changelogCard = new android.widget.LinearLayout(activity);
-        changelogCard.setOrientation(android.widget.LinearLayout.VERTICAL);
-        android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
-        cardBg.setColor(org.telegram.ui.ActionBar.Theme.multAlpha(pillBgColor, 0.72f));
-        cardBg.setStroke(AndroidUtilities.dp(1f), org.telegram.ui.ActionBar.Theme.multAlpha(textColor, 0.08f));
-        cardBg.setCornerRadius(AndroidUtilities.dp(18f));
-        changelogCard.setBackground(cardBg);
-        changelogCard.setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(12f), AndroidUtilities.dp(14f), AndroidUtilities.dp(12f));
-        android.widget.LinearLayout.LayoutParams cardLp = new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        cardLp.setMargins(0, AndroidUtilities.dp(16f), 0, 0);
-
+        // Changelog text
         android.widget.TextView body = new android.widget.TextView(activity);
         body.setText(changelog);
         body.setTextSize(13.5f);
-        body.setTextColor(textColor);
-        body.setLineSpacing(AndroidUtilities.dp(2.5f), 1.0f);
-        changelogCard.addView(body);
-        root.addView(changelogCard, cardLp);
+        body.setTextColor(isDark ? 0xFFE2E8F0 : textColor);
+        body.setLineSpacing(AndroidUtilities.dp(3.5f), 1.0f);
+        root.addView(body);
+
+        // Subtle divider
+        android.view.View div = new android.view.View(activity);
+        div.setBackgroundColor(isDark ? 0x18FFFFFF : org.telegram.ui.ActionBar.Theme.multAlpha(textColor, 0.08f));
+        android.widget.LinearLayout.LayoutParams divLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(1f));
+        divLp.setMargins(0, AndroidUtilities.dp(16f), 0, AndroidUtilities.dp(12f));
+        root.addView(div, divLp);
+
+        // Hint + Size chip row
+        android.widget.LinearLayout metaRow = new android.widget.LinearLayout(activity);
+        metaRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        metaRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
 
         android.widget.TextView hint = new android.widget.TextView(activity);
         hint.setText("Загрузка пойдёт в фоне — вы сможете продолжать пользоваться приложением.");
-        hint.setTextSize(12.5f);
-        hint.setTextColor(org.telegram.ui.ActionBar.Theme.multAlpha(subColor, 0.9f));
-        hint.setPadding(AndroidUtilities.dp(2f), AndroidUtilities.dp(10f), AndroidUtilities.dp(2f), 0);
-        root.addView(hint);
+        hint.setTextSize(12f);
+        hint.setTextColor(isDark ? 0xFF94A3B8 : org.telegram.ui.ActionBar.Theme.multAlpha(subColor, 0.9f));
+        hint.setLineSpacing(AndroidUtilities.dp(1.5f), 1.0f);
+        metaRow.addView(hint, new android.widget.LinearLayout.LayoutParams(
+                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+        android.widget.TextView sizeChip = new android.widget.TextView(activity);
+        sizeChip.setText("Размер: ~88 МБ");
+        sizeChip.setTextSize(11f);
+        sizeChip.setTypeface(AndroidUtilities.bold());
+        sizeChip.setTextColor(isDark ? 0xFFA3B1C6 : subColor);
+        android.graphics.drawable.GradientDrawable sizeBg = new android.graphics.drawable.GradientDrawable();
+        sizeBg.setColor(isDark ? 0x16FFFFFF : org.telegram.ui.ActionBar.Theme.multAlpha(pillBgColor, 0.85f));
+        sizeBg.setCornerRadius(AndroidUtilities.dp(8f));
+        sizeChip.setBackground(sizeBg);
+        sizeChip.setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f), AndroidUtilities.dp(4f));
+        android.widget.LinearLayout.LayoutParams sizeLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        sizeLp.setMargins(AndroidUtilities.dp(10f), 0, 0, 0);
+        metaRow.addView(sizeChip, sizeLp);
+        root.addView(metaRow);
+
+        // 50/50 full-width buttons row
         android.widget.LinearLayout actions = new android.widget.LinearLayout(activity);
         actions.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        actions.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
-        actions.setPadding(0, AndroidUtilities.dp(18f), 0, 0);
+        actions.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, AndroidUtilities.dp(16f), 0, 0);
 
         final AlertDialog[] holder = new AlertDialog[1];
 
         android.widget.TextView btnLater = new android.widget.TextView(activity);
         btnLater.setText("Позже");
-        btnLater.setTextSize(14f);
+        btnLater.setTextSize(14.5f);
         btnLater.setTypeface(AndroidUtilities.bold());
-        btnLater.setTextColor(subColor);
-        NexogramM3Ui.attachButtonMorph(btnLater, pillBgColor, 0, 0, 22, 10);
-        btnLater.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(10f), AndroidUtilities.dp(16f), AndroidUtilities.dp(10f));
-        android.widget.LinearLayout.LayoutParams laterLp = new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        laterLp.setMargins(0, 0, AndroidUtilities.dp(8f), 0);
-        btnLater.setLayoutParams(laterLp);
+        btnLater.setGravity(android.view.Gravity.CENTER);
+        btnLater.setTextColor(isDark ? 0xFFE2E8F0 : subColor);
+        android.graphics.drawable.GradientDrawable laterBg = new android.graphics.drawable.GradientDrawable();
+        laterBg.setColor(isDark ? 0x1CFFFFFF : pillBgColor);
+        laterBg.setStroke(AndroidUtilities.dp(0.8f), isDark ? 0x20FFFFFF : org.telegram.ui.ActionBar.Theme.multAlpha(textColor, 0.08f));
+        laterBg.setCornerRadius(AndroidUtilities.dp(14f));
+        btnLater.setBackground(laterBg);
         btnLater.setOnClickListener(v -> {
             if (holder[0] != null) holder[0].dismiss();
         });
-        actions.addView(btnLater);
+        actions.addView(btnLater, new android.widget.LinearLayout.LayoutParams(
+                0, AndroidUtilities.dp(44f), 1f));
+
+        android.view.View btnGap = new android.view.View(activity);
+        actions.addView(btnGap, new android.widget.LinearLayout.LayoutParams(AndroidUtilities.dp(10f), 1));
 
         android.widget.TextView btnDownload = new android.widget.TextView(activity);
         btnDownload.setText("Обновить");
-        btnDownload.setTextSize(14f);
+        btnDownload.setTextSize(14.5f);
         btnDownload.setTypeface(AndroidUtilities.bold());
-        btnDownload.setTextColor(onAccentColor);
-        NexogramM3Ui.attachButtonMorph(btnDownload, accentColor, 0, 0, 24, 10);
-        btnDownload.setPadding(AndroidUtilities.dp(22f), AndroidUtilities.dp(10f), AndroidUtilities.dp(22f), AndroidUtilities.dp(10f));
+        btnDownload.setGravity(android.view.Gravity.CENTER);
+        btnDownload.setTextColor(0xFFFFFFFF);
+        android.graphics.drawable.GradientDrawable updBg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFF1C8BFF, 0xFF0A66E8}
+        );
+        updBg.setCornerRadius(AndroidUtilities.dp(14f));
+        btnDownload.setBackground(updBg);
         btnDownload.setOnClickListener(v -> {
             if (holder[0] != null) holder[0].dismiss();
             downloadAndInstall(activity, downloadUrl);
         });
-        actions.addView(btnDownload);
+        actions.addView(btnDownload, new android.widget.LinearLayout.LayoutParams(
+                0, AndroidUtilities.dp(44f), 1f));
         root.addView(actions);
 
         AlertDialog dlg = new AlertDialog.Builder(activity)
@@ -241,31 +297,17 @@ public final class NexogramUpdater {
         dlg.show();
     }
 
-    private static android.view.View createUpdateHeroIconView(Context ctx, int accentColor, int surfaceColor) {
+    private static android.view.View createUpdateHeroIconView(Context ctx) {
         return new android.view.View(ctx) {
-            private final android.graphics.Paint fillPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Paint strokePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.Paint glyphPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Paint dotPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.RectF rect = new android.graphics.RectF();
             private final android.graphics.Path path = new android.graphics.Path();
+            private int lastW = -1;
 
             {
-                fillPaint.setStyle(android.graphics.Paint.Style.FILL);
-                fillPaint.setColor(org.telegram.ui.ActionBar.Theme.multAlpha(accentColor, 0.12f));
-
-                strokePaint.setStyle(android.graphics.Paint.Style.STROKE);
-                strokePaint.setStrokeWidth(AndroidUtilities.dpf2(1.2f));
-                strokePaint.setColor(org.telegram.ui.ActionBar.Theme.multAlpha(accentColor, 0.30f));
-
                 glyphPaint.setStyle(android.graphics.Paint.Style.STROKE);
-                glyphPaint.setStrokeWidth(AndroidUtilities.dpf2(2.4f));
+                glyphPaint.setStrokeWidth(AndroidUtilities.dpf2(2.1f));
                 glyphPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
                 glyphPaint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-                glyphPaint.setColor(accentColor);
-
-                dotPaint.setStyle(android.graphics.Paint.Style.FILL);
-                dotPaint.setColor(accentColor);
             }
 
             @Override
@@ -273,19 +315,22 @@ public final class NexogramUpdater {
                 super.onDraw(canvas);
                 float w = getWidth();
                 float h = getHeight();
-                float inset = AndroidUtilities.dpf2(2.5f);
-                float r = AndroidUtilities.dpf2(15f);
-                rect.set(inset, inset, w - inset, h - inset);
-                canvas.drawRoundRect(rect, r, r, fillPaint);
-                canvas.drawRoundRect(rect, r, r, strokePaint);
-
+                if (w <= 0 || h <= 0) return;
+                if (lastW != (int) w) {
+                    lastW = (int) w;
+                    glyphPaint.setShader(new android.graphics.LinearGradient(
+                            0f, 0f, w, h,
+                            new int[]{0xFF42A5FF, 0xFF9E7BFF},
+                            null,
+                            android.graphics.Shader.TileMode.CLAMP
+                    ));
+                }
                 float cx = w * 0.5f;
                 float cy = h * 0.5f;
-                float arrowHalf = AndroidUtilities.dpf2(6.5f);
-                float arrowTop = cy - AndroidUtilities.dpf2(7.5f);
-                float arrowBottom = cy + AndroidUtilities.dpf2(2.5f);
+                float arrowHalf = AndroidUtilities.dpf2(5.2f);
+                float arrowTop = cy - AndroidUtilities.dpf2(6.5f);
+                float arrowBottom = cy + AndroidUtilities.dpf2(2.0f);
 
-                // Downward architectural arrow
                 path.reset();
                 path.moveTo(cx, arrowTop);
                 path.lineTo(cx, arrowBottom);
@@ -293,23 +338,13 @@ public final class NexogramUpdater {
                 path.lineTo(cx, arrowBottom);
                 path.lineTo(cx + arrowHalf, arrowBottom - arrowHalf * 0.85f);
 
-                // Minimalist tray baseline
-                float trayY = cy + AndroidUtilities.dpf2(8.0f);
-                float trayHalf = AndroidUtilities.dpf2(8.5f);
-                path.moveTo(cx - trayHalf, trayY - AndroidUtilities.dpf2(2.5f));
+                float trayY = cy + AndroidUtilities.dpf2(6.8f);
+                float trayHalf = AndroidUtilities.dpf2(7.5f);
+                path.moveTo(cx - trayHalf, trayY - AndroidUtilities.dpf2(2.2f));
                 path.lineTo(cx - trayHalf, trayY);
                 path.lineTo(cx + trayHalf, trayY);
-                path.lineTo(cx + trayHalf, trayY - AndroidUtilities.dpf2(2.5f));
+                path.lineTo(cx + trayHalf, trayY - AndroidUtilities.dpf2(2.2f));
                 canvas.drawPath(path, glyphPaint);
-
-                // Subtle status indicator dot with surface ring
-                float dotR = AndroidUtilities.dpf2(4.0f);
-                float dotCx = w - AndroidUtilities.dpf2(7.5f);
-                float dotCy = AndroidUtilities.dpf2(7.5f);
-                dotPaint.setColor(surfaceColor);
-                canvas.drawCircle(dotCx, dotCy, dotR + AndroidUtilities.dpf2(1.8f), dotPaint);
-                dotPaint.setColor(accentColor);
-                canvas.drawCircle(dotCx, dotCy, dotR, dotPaint);
             }
         };
     }

@@ -8147,7 +8147,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
         if (!scheduled && msgObj != null && !(req instanceof TLRPC.TL_messages_editMessage)
                 && com.radolyn.ayugram.nexogram.NexogramConfig.isMarkReadAfterSend()
-                && !com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPackets()) {
+                && !com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPacketsForDialog(msgObj.getDialogId())) {
             long did = msgObj.getDialogId();
             TLRPC.Dialog d = getMessagesController().dialogs_dict.get(did);
             if (d != null && d.top_message > 0) {

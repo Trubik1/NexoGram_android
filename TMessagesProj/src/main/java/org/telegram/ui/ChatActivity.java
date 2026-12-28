@@ -1958,6 +1958,8 @@ public class ChatActivity extends BaseFragment implements
     private final static int nexogram_ai_summary = 169;
     private final static int nexogram_auto_reply = 170;
     private final static int nexogram_toggle_vault = 171;
+    private final static int nexogram_chat_ghost = 172;
+    private ActionBarMenuItem.Item chatGhostMenuItem;
     private final static int rename_business_link = 67;
     private final static int delete_business_link = 68;
 
@@ -4307,6 +4309,15 @@ public class ChatActivity extends BaseFragment implements
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                     android.widget.Toast.makeText(getParentActivity(), next ? "Чат убран в Секретный Сейф" : "Чат возвращён из Сейфа", android.widget.Toast.LENGTH_SHORT).show();
                     if (next) finishFragment();
+                } else if (id == nexogram_chat_ghost) {
+                    boolean next = !com.radolyn.ayugram.nexogram.NexogramConfig.isChatGhostEnabled(dialog_id);
+                    com.radolyn.ayugram.nexogram.NexogramConfig.setChatGhostEnabled(dialog_id, next);
+                    if (chatGhostMenuItem != null) {
+                        chatGhostMenuItem.setText(next ? "Призрак в чате: Вкл" : "Призрак в чате: Выкл");
+                    }
+                    android.widget.Toast.makeText(getParentActivity(),
+                            next ? "Призрак включён для этого чата (не читаете и не печатаете)" : "Призрак для этого чата выключен",
+                            android.widget.Toast.LENGTH_SHORT).show();
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -5019,6 +5030,8 @@ public class ChatActivity extends BaseFragment implements
             headerItem.lazilyAddSubItem(nexogram_auto_reply, R.drawable.msg_autodelete, "Автоответчик 24/7 (Триггер)");
             boolean inVault = com.radolyn.ayugram.nexogram.NexogramConfig.isChatInVault(dialog_id);
             headerItem.lazilyAddSubItem(nexogram_toggle_vault, R.drawable.msg_secret, inVault ? "Достать из Сейфа" : "Убрать в Сейф");
+            boolean chatGhost = com.radolyn.ayugram.nexogram.NexogramConfig.isChatGhostEnabled(dialog_id);
+            chatGhostMenuItem = headerItem.lazilyAddSubItem(nexogram_chat_ghost, R.drawable.msg_secret, chatGhost ? "Призрак в чате: Вкл" : "Призрак в чате: Выкл");
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));

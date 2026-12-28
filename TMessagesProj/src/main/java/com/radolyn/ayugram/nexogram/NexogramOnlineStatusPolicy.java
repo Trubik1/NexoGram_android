@@ -99,4 +99,12 @@ public final class NexogramOnlineStatusPolicy {
         }
         return "подтверждено";
     }
+
+    public static boolean shouldSendReadForDialog(boolean globalSendRead, boolean chatGhostEnabled) {
+        return globalSendRead && !chatGhostEnabled;
+    }
+
+    public static boolean shouldSendTypingForDialog(boolean globalSendTyping, boolean chatGhostEnabled) {
+        return globalSendTyping && !chatGhostEnabled;
+    }
 }
