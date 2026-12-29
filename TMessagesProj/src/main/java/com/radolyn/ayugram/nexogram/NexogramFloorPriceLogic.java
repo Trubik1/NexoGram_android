@@ -12,6 +12,11 @@ import java.util.regex.Pattern;
  */
 public final class NexogramFloorPriceLogic {
 
+    // Keep the action as a CharSequence so TextUtils.concat preserves its ButtonSpan.
+    public static CharSequence[] giftRow(String price, CharSequence market) {
+        return new CharSequence[]{price, " ", market};
+    }
+
     public static final long CACHE_TTL_MS = 5 * 60_000L;
 
     private static final Pattern STATUS_PATTERN = Pattern.compile(

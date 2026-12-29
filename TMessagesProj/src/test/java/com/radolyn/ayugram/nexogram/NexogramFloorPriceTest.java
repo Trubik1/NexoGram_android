@@ -11,6 +11,17 @@ import static org.junit.Assert.*;
 public class NexogramFloorPriceTest {
 
     @Test
+    public void giftPriceUpdatesRetainTheSameClickableMarketSpan() {
+        CharSequence market = new StringBuilder("Маркет");
+        for (String price : new String[]{"Проверка...", "125 TON", "Не удалось проверить"}) {
+            CharSequence[] parts = NexogramFloorPriceLogic.giftRow(price, market);
+            assertEquals(price + " Маркет", String.join("", parts));
+            assertSame(market, parts[2]);
+        }
+    }
+
+
+    @Test
     public void parseFragmentHtml_extractsForSaleTonAndUsdPrice() {
         String html = "<div class=\"tm-section-header-status tm-status-avail\">For sale</div>"
                 + "<div class=\"table-cell-value tm-value icon-before icon-ton\">125</div>"

@@ -141,6 +141,7 @@ import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
+import com.radolyn.ayugram.nexogram.NexogramFloorPriceLogic;
 import org.telegram.ui.Components.ButtonSpan;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.ColoredImageSpan;
@@ -5071,7 +5072,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         }
 
         if (!refunded && gift.gift_id > 0) {
-            final TableRow floorRow = tableView.addRow("Floor-цена", "Проверка...", "Маркет", () -> {
+            final CharSequence market = ButtonSpan.make("Маркет", () -> {
                 final BaseFragment lastFragment = LaunchActivity.getLastFragment();
                 if (lastFragment == null) return;
                 final BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
@@ -5088,13 +5089,11 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                     dismiss();
                 });
                 lastFragment.showAsSheet(fragment, bottomSheetParams);
-            });
-            final TextView floorTv = (TextView) ((TableView.TableRowContent) floorRow.getChildAt(1)).getChildAt(0);
-            com.radolyn.ayugram.nexogram.NexogramFloorPriceHelper.fetchGiftFloorPrice(currentAccount, gift.gift_id, floorText -> {
-                if (floorTv != null) {
-                    floorTv.setText(floorText);
-                }
-            });
+            }, resourcesProvider);
+            final ButtonSpan.TextViewButtons[] priceView = new ButtonSpan.TextViewButtons[1];
+            tableView.addRow("Floor-цена", TextUtils.concat(NexogramFloorPriceLogic.giftRow("Проверка...", market)), priceView);
+            com.radolyn.ayugram.nexogram.NexogramFloorPriceHelper.fetchGiftFloorPrice(currentAccount, gift.gift_id,
+                    price -> priceView[0].setText(TextUtils.concat(NexogramFloorPriceLogic.giftRow(price, market))));
         }
 
         if (walletTransaction != null) {
