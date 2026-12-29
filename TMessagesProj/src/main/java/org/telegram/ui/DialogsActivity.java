@@ -3439,7 +3439,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
 
             ghostItem = menu.addItem(77, new com.radolyn.ayugram.nexogram.NexogramGhostDrawable());
-            ghostItem.setContentDescription("Режим призрака");
             ghostItem.setOnLongClickListener(v -> {
                 showQuickGhostMenu();
                 return true;
@@ -7468,6 +7467,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        updateGhostButton();
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -15417,12 +15417,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (ghostItem == null) return;
         boolean on = com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled();
         int inactiveColor = getThemedColor(Theme.key_actionBarDefaultIcon);
-        int activeColor = 0xFF2EE59D;
+        int activeColor = 0xFF43EDB0;
+        ghostItem.setContentDescription(com.radolyn.ayugram.nexogram.NexogramGhostDrawable.description(on));
         if (ghostItem.getIconView() != null && ghostItem.getIconView().getDrawable() instanceof com.radolyn.ayugram.nexogram.NexogramGhostDrawable) {
             com.radolyn.ayugram.nexogram.NexogramGhostDrawable d =
                     (com.radolyn.ayugram.nexogram.NexogramGhostDrawable) ghostItem.getIconView().getDrawable();
             d.setColors(inactiveColor, activeColor);
-            d.setEnabledState(on, true);
+            d.setEnabledState(on, ghostItem.isLaidOut());
             ghostItem.getIconView().setColorFilter(null);
             ghostItem.getIconView().invalidate();
         } else {

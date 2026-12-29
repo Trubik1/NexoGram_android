@@ -19,109 +19,46 @@ import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.PathInterpolator;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.OvershootInterpolator;
 
 import androidx.annotation.NonNull;
 
-/**
- * Full-screen Liquid Glass shockwave overlay triggered when toggling Ghost Mode.
- * Combines a physical UI mini-collapse/rebound toward the anchor button with a
- * PixelCopy-backed AGSL convex glass lens wave on API 33+.
- */
+/** A traveling lens centered on the ghost toggle. */
 public class NexogramShockwaveOverlay extends View {
-
     private static final String AGSL_SRC =
-            "uniform shader u_tex;\n" +
-            "uniform float2 u_res;\n" +
-            "uniform float2 u_center;\n" +
-            "uniform float u_radius;\n" +
-            "uniform float u_progress;\n" +
-            "uniform float3 u_tint;\n" +
-            "uniform float3 u_rim;\n" +
-            "half4 main(float2 fragCoord) {\n" +
-            "    float minDim = min(u_res.x, u_res.y);\n" +
-            "    float2 uv = fragCoord / u_res;\n" +
-            "    float2 delta = (fragCoord - u_center) / minDim;\n" +
-            "    float dist = length(delta);\n" +
-            "    float thickness = 0.42;\n" +
-            "    float band = dist - u_radius;\n" +
-            "    float norm = band / thickness;\n" +
-            "    float fadeIn = smoothstep(0.0, 0.09, u_progress);\n" +
-            "    float fadeOut = 1.0 - smoothstep(0.72, 1.0, u_progress);\n" +
-            "    float fade = fadeIn * fadeOut;\n" +
-            "    if (norm >= 1.0 || fade <= 0.001) {\n" +
-            "        return half4(0.0);\n" +
-            "    }\n" +
-            "    if (norm <= -1.0) {\n" +
-            "        float trail = 0.07 * fade * (1.0 - smoothstep(-1.0, -2.5, norm));\n" +
-            "        if (trail <= 0.002) return half4(0.0);\n" +
-            "        return half4(half3(u_tint) * half(trail), half(trail));\n" +
-            "    }\n" +
-            "    float env = cos(norm * 1.5707963);\n" +
-            "    env = env * env;\n" +
-            "    float alpha = env * fade;\n" +
-            "    float centerSoft = smoothstep(0.0, 0.06, dist);\n" +
-            "    float2 dir = dist > 0.0001 ? delta / dist : float2(0.0, 0.0);\n" +
-            "    float slope = sin(norm * 3.1415926);\n" +
-            "    float2 lensShift = dir * ((slope * 0.11 + env * 0.055) * fade * centerSoft);\n" +
-            "    float2 ca = dir * (0.022 * abs(slope) * env * fade * centerSoft);\n" +
-            "    float2 baseUv = clamp(uv - lensShift, 0.001, 0.999);\n" +
-            "    float2 rUv = clamp(baseUv + ca, 0.001, 0.999);\n" +
-            "    float2 bUv = clamp(baseUv - ca, 0.001, 0.999);\n" +
-            "    float2 px = baseUv * u_res;\n" +
-            "    half3 c0 = u_tex.eval(px).rgb;\n" +
-            "    half3 c1 = u_tex.eval(clamp(px + float2(3.0, 0.0), float2(1.0), u_res - 1.0)).rgb;\n" +
-            "    half3 c2 = u_tex.eval(clamp(px - float2(3.0, 0.0), float2(1.0), u_res - 1.0)).rgb;\n" +
-            "    half3 c3 = u_tex.eval(clamp(px + float2(0.0, 3.0), float2(1.0), u_res - 1.0)).rgb;\n" +
-            "    half3 c4 = u_tex.eval(clamp(px - float2(0.0, 3.0), float2(1.0), u_res - 1.0)).rgb;\n" +
-            "    half3 soft = (c0 * 4.0 + c1 + c2 + c3 + c4) / 8.0;\n" +
-            "    half r = mix(soft.r, u_tex.eval(rUv * u_res).r, 0.80);\n" +
-            "    half b = mix(soft.b, u_tex.eval(bUv * u_res).b, 0.80);\n" +
-            "    half3 refracted = half3(r, soft.g, b);\n" +
-            "    float outerSpec = pow(max(0.0, slope), 3.0) * 0.42 * fade * centerSoft;\n" +
-            "    float innerSpec = pow(max(0.0, -slope), 3.0) * 0.20 * fade * centerSoft;\n" +
-            "    half3 glass = refracted * 1.08 + half3(u_tint) * half(0.10 * alpha) + half3(u_rim) * half(outerSpec + innerSpec);\n" +
-            "    float outAlpha = clamp(alpha * 0.96 + outerSpec * 0.55, 0.0, 1.0);\n" +
-            "    return half4(glass * half(outAlpha), half(outAlpha));\n" +
-            "}\n";
+            "uniform shader u_tex;" +
+            "uniform float2 u_center;" +
+            "uniform float u_radius, u_width, u_fade;" +
+            "uniform float3 u_tint;" +
+            "half4 main(float2 p) {" +
+            "    float2 delta = p - u_center;" +
+            "    float d = length(delta);" +
+            "    float x = (d - u_radius) / u_width;" +
+            "    if (abs(x) >= 1.0) return half4(0.0);" +
+            "    float envelope = 1.0 - smoothstep(0.0, 1.0, abs(x));" +
+            "    float a = envelope * u_fade * smoothstep(0.0, 0.55 * u_width, d);" +
+            "    float shift = sin(x * 3.141593) * u_width * 0.17 * a;" +
+            "    half3 color = u_tex.eval(p - delta * (shift / max(d, 1.0))).rgb;" +
+            "    float rim = 1.0 - smoothstep(0.0, 0.20, abs(x - 0.24));" +
+            "    color = mix(color, half3(u_tint), half(0.045 + 0.16 * rim));" +
+            "    return half4(color * half(a), half(a));" +
+            "}";
 
     private final float centerX;
     private final float centerY;
     private final boolean activating;
-    private final Bitmap snapshot;
-    private final View targetView;
     private final Paint agslPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
+    private final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
     private RuntimeShader runtimeShader;
-    private ValueAnimator animator;
-    private float progress = 0f;
+    private float progress;
 
-    private NexogramShockwaveOverlay(Context context, float cx, float cy, boolean activating, Bitmap snapshot, View targetView, int viewW, int viewH) {
+    private NexogramShockwaveOverlay(Context context, float cx, float cy, boolean activating) {
         super(context);
-        this.centerX = cx;
-        this.centerY = cy;
+        centerX = cx;
+        centerY = cy;
         this.activating = activating;
-        this.snapshot = snapshot;
-        this.targetView = targetView;
-        setLayerType(LAYER_TYPE_HARDWARE, null);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && snapshot != null) {
-            try {
-                runtimeShader = new RuntimeShader(AGSL_SRC);
-                BitmapShader bs = new BitmapShader(snapshot, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                if (snapshot.getWidth() != viewW || snapshot.getHeight() != viewH) {
-                    Matrix matrix = new Matrix();
-                    matrix.setScale((float) viewW / snapshot.getWidth(), (float) viewH / snapshot.getHeight());
-                    bs.setLocalMatrix(matrix);
-                }
-                runtimeShader.setInputShader("u_tex", bs);
-                agslPaint.setShader(runtimeShader);
-            } catch (Throwable ignored) {
-                runtimeShader = null;
-            }
-        }
-
         ringPaint.setStyle(Paint.Style.STROKE);
     }
 
@@ -132,7 +69,12 @@ public class NexogramShockwaveOverlay extends View {
 
         int w = root.getWidth();
         int h = root.getHeight();
-        View contentChild = root.getChildCount() > 0 ? root.getChildAt(0) : null;
+        for (int i = root.getChildCount() - 1; i >= 0; i--) {
+            View child = root.getChildAt(i);
+            if (child instanceof NexogramShockwaveOverlay) {
+                root.removeView(child);
+            }
+        }
 
         float cx = w * 0.85f;
         float cy = h * 0.08f;
@@ -144,181 +86,108 @@ public class NexogramShockwaveOverlay extends View {
             cx = (loc[0] - rootLoc[0]) + anchor.getWidth() * 0.5f;
             cy = (loc[1] - rootLoc[1]) + anchor.getHeight() * 0.5f;
         }
-        final float finalCx = cx;
-        final float finalCy = cy;
-
-        int sw = Math.max(1, w / 2);
-        int sh = Math.max(1, h / 2);
-        Bitmap snapshot = null;
-        try {
-            snapshot = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
-        } catch (Throwable ignored) {
-            snapshot = null;
+        NexogramShockwaveOverlay overlay = new NexogramShockwaveOverlay(activity, cx, cy, activating);
+        root.addView(overlay, new ViewGroup.LayoutParams(w, h));
+        if (anchor != null) {
+            anchor.animate().cancel();
+            anchor.setScaleX(0.86f);
+            anchor.setScaleY(0.86f);
+            anchor.animate().scaleX(1f).scaleY(1f).setDuration(320)
+                    .setInterpolator(new OvershootInterpolator(1.6f)).start();
         }
-
-        if (snapshot != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            final Bitmap finalSnap = snapshot;
-            try {
-                PixelCopy.request(activity.getWindow(), finalSnap, copyResult -> {
-                    if (activity.isFinishing() || activity.isDestroyed()) {
-                        finalSnap.recycle();
-                        return;
-                    }
-                    if (copyResult != PixelCopy.SUCCESS) {
-                        drawFallback(root, finalSnap, sw, sh, w, h);
-                    }
-                    attachAndStart(root, contentChild, finalCx, finalCy, activating, finalSnap, w, h);
-                }, new Handler(Looper.getMainLooper()));
-                return;
-            } catch (Throwable ignored) {
-                drawFallback(root, finalSnap, sw, sh, w, h);
-            }
-        } else if (snapshot != null) {
-            drawFallback(root, snapshot, sw, sh, w, h);
+        if (Build.VERSION.SDK_INT >= 33 && root.isHardwareAccelerated()) {
+            overlay.capture(activity, w, h);
         }
-
-        attachAndStart(root, contentChild, finalCx, finalCy, activating, snapshot, w, h);
-    }
-
-    private static void drawFallback(ViewGroup root, Bitmap snapshot, int sw, int sh, int w, int h) {
-        try {
-            Canvas c = new Canvas(snapshot);
-            c.scale((float) sw / w, (float) sh / h);
-            root.draw(c);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void attachAndStart(ViewGroup root, View contentChild, float cx, float cy, boolean activating, Bitmap snapshot, int w, int h) {
-        NexogramShockwaveOverlay overlay = new NexogramShockwaveOverlay(
-                root.getContext(), cx, cy, activating, snapshot, contentChild, w, h
-        );
-        root.addView(overlay, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        ));
         overlay.start();
     }
 
-    private void start() {
-        if (targetView != null) {
-            targetView.setPivotX(centerX);
-            targetView.setPivotY(centerY);
+    @android.annotation.TargetApi(33)
+    private void capture(Activity activity, int w, int h) {
+        // Keep the first frame transparent. The fallback ring can run while PixelCopy finishes.
+        try {
+            Bitmap bitmap = Bitmap.createBitmap(Math.max(1, w / 2), Math.max(1, h / 2), Bitmap.Config.ARGB_8888);
+            PixelCopy.request(activity.getWindow(), bitmap, result -> {
+                if (result != PixelCopy.SUCCESS || getParent() == null) {
+                    bitmap.recycle();
+                    return;
+                }
+                try {
+                    BitmapShader source = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                    Matrix matrix = new Matrix();
+                    matrix.setScale((float) w / bitmap.getWidth(), (float) h / bitmap.getHeight());
+                    source.setLocalMatrix(matrix);
+                    source.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
+                    RuntimeShader lens = new RuntimeShader(AGSL_SRC);
+                    lens.setInputShader("u_tex", source);
+                    lens.setFloatUniform("u_center", centerX, centerY);
+                    if (activating) {
+                        lens.setFloatUniform("u_tint", 0.26f, 0.93f, 0.69f);
+                    } else {
+                        lens.setFloatUniform("u_tint", 0.72f, 0.80f, 1f);
+                    }
+                    agslPaint.setShader(lens);
+                    runtimeShader = lens;
+                } catch (IllegalArgumentException ignored) {
+                    bitmap.recycle();
+                }
+            }, new Handler(Looper.getMainLooper()));
+        } catch (IllegalArgumentException | OutOfMemoryError ignored) {
+            // The gradient ring needs no snapshot.
         }
+    }
 
-        animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(1200);
-        animator.setInterpolator(new PathInterpolator(0.28f, 0.05f, 0.22f, 1.0f));
+    private void start() {
+        animator.setDuration(780);
+        animator.setInterpolator(new LinearInterpolator());
         animator.addUpdateListener(anim -> {
             progress = (float) anim.getAnimatedValue();
-            applyCollapseScale(progress);
             invalidate();
         });
         animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                cleanup();
-            }
-
-            @Override
-            public void onAnimationCancel(Animator animation) {
-                cleanup();
+                post(() -> {
+                    if (getParent() instanceof ViewGroup parent) parent.removeView(NexogramShockwaveOverlay.this);
+                });
             }
         });
         animator.start();
     }
 
-    private void applyCollapseScale(float p) {
-        if (targetView == null) return;
-        float scale;
-        if (p < 0.16f) {
-            // Pull UI slightly inward toward the button (mini collapse)
-            float t = p / 0.16f;
-            float ease = 1f - (1f - t) * (1f - t);
-            scale = 1.0f - 0.032f * ease;
-        } else if (p < 0.58f) {
-            // Elastic rebound outward as the shockwave expands through the UI
-            float t = (p - 0.16f) / 0.42f;
-            float rebound = (float) Math.sin(t * Math.PI);
-            scale = 0.968f + 0.032f * t + 0.008f * rebound;
-        } else {
-            // Settle cleanly back to 1.0
-            float t = Math.min(1f, (p - 0.58f) / 0.22f);
-            scale = 1.005f * (1f - t) + 1.0f * t;
-            if (p >= 0.80f) scale = 1.0f;
-        }
-        targetView.setScaleX(scale);
-        targetView.setScaleY(scale);
-    }
-
-    private void cleanup() {
-        if (targetView != null) {
-            targetView.setScaleX(1f);
-            targetView.setScaleY(1f);
-        }
-        ViewGroup parent = (ViewGroup) getParent();
-        if (parent != null) {
-            parent.removeView(this);
-        }
-        if (snapshot != null && !snapshot.isRecycled()) {
-            snapshot.recycle();
-        }
+    @Override
+    protected void onDetachedFromWindow() {
+        animator.removeAllListeners();
+        animator.cancel();
+        super.onDetachedFromWindow();
     }
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        super.onDraw(canvas);
-        int w = getWidth();
-        int h = getHeight();
-        if (w <= 0 || h <= 0) return;
+        float distance = (float) Math.hypot(Math.max(centerX, getWidth() - centerX),
+                Math.max(centerY, getHeight() - centerY));
+        float width = Math.min(Math.min(getWidth(), getHeight()) * 0.22f,
+                92f * getResources().getDisplayMetrics().density);
+        float radius = NexogramGhostMotion.radius(progress, distance, width);
+        float fade = NexogramGhostMotion.opacity(progress);
+        if (fade <= 0f || width <= 0f) return;
 
-        float minDim = Math.min(w, h);
-        float maxDist = (float) Math.hypot(Math.max(centerX, w - centerX), Math.max(centerY, h - centerY));
-        float maxRadiusNorm = (maxDist / minDim) + 0.42f;
-        float radiusNorm = progress * maxRadiusNorm;
-        float radiusPx = radiusNorm * minDim;
-
-        if (runtimeShader != null) {
-            runtimeShader.setFloatUniform("u_res", (float) w, (float) h);
-            runtimeShader.setFloatUniform("u_center", centerX, centerY);
-            runtimeShader.setFloatUniform("u_radius", radiusNorm);
-            runtimeShader.setFloatUniform("u_progress", progress);
-            if (activating) {
-                runtimeShader.setFloatUniform("u_tint", 0.35f, 0.65f, 1.0f);
-                runtimeShader.setFloatUniform("u_rim", 0.65f, 0.92f, 1.0f);
-            } else {
-                runtimeShader.setFloatUniform("u_tint", 0.25f, 0.92f, 0.68f);
-                runtimeShader.setFloatUniform("u_rim", 0.55f, 1.0f, 0.85f);
-            }
-            canvas.drawRect(0, 0, w, h, agslPaint);
+        if (runtimeShader != null && canvas.isHardwareAccelerated()) {
+            runtimeShader.setFloatUniform("u_radius", radius);
+            runtimeShader.setFloatUniform("u_width", width);
+            runtimeShader.setFloatUniform("u_fade", fade);
+            canvas.drawRect(0, 0, getWidth(), getHeight(), agslPaint);
+            return;
         }
 
-        // Subtle outer specular edge (main fallback on API < 33)
-        float fadeIn = Math.min(1f, progress / 0.09f);
-        float fadeOut = 1f - Math.max(0f, (progress - 0.70f) / 0.30f);
-        float alphaFade = fadeIn * fadeOut;
-        float ringWidth = minDim * (runtimeShader != null ? 0.045f : 0.16f);
-        if (radiusPx > 4f && alphaFade > 0.01f) {
-            int baseColor = activating ? 0xFF7DD3FC : 0xFF4ADE80;
-            int outerColor = activating ? 0xFFA78BFA : 0xFF38BDF8;
-            int rimA = Math.min(255, (int) (alphaFade * (runtimeShader != null ? 45 : 175)));
-            int midA = Math.min(255, (int) (alphaFade * (runtimeShader != null ? 16 : 85)));
-            int cCore = (baseColor & 0x00FFFFFF) | (rimA << 24);
-            int cMid = (outerColor & 0x00FFFFFF) | (midA << 24);
-            int cEdge = (outerColor & 0x00FFFFFF);
-
-            float rOuter = radiusPx + ringWidth * 0.55f;
-            float rInnerStop = Math.max(0f, (radiusPx - ringWidth * 0.55f) / rOuter);
-            float rMidStop = Math.min(0.99f, Math.max(rInnerStop + 0.01f, radiusPx / rOuter));
-            RadialGradient rg = new RadialGradient(
-                    centerX, centerY, rOuter,
-                    new int[]{cEdge, cCore, cMid, cEdge},
-                    new float[]{rInnerStop, rMidStop, Math.min(0.995f, rMidStop + 0.15f * (1f - rMidStop)), 1f},
-                    Shader.TileMode.CLAMP
-            );
-            ringPaint.setShader(rg);
-            ringPaint.setStrokeWidth(ringWidth);
-            canvas.drawCircle(centerX, centerY, radiusPx, ringPaint);
-        }
+        float outer = radius + width;
+        float inner = Math.max(0, radius - width);
+        float peak = radius / outer;
+        int rgb = activating ? 0x0043EDB0 : 0x00B8CCFF;
+        ringPaint.setAlpha(Math.round(100 * fade));
+        ringPaint.setStrokeWidth(outer - inner);
+        ringPaint.setShader(new RadialGradient(centerX, centerY, outer,
+                new int[]{rgb, rgb | 0xFF000000, rgb},
+                new float[]{inner / outer, peak, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawCircle(centerX, centerY, (inner + outer) / 2f, ringPaint);
     }
 }
