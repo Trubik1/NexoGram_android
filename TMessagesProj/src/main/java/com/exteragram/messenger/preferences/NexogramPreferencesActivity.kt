@@ -5,7 +5,11 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import com.exteragram.messenger.preferences.NexogramSetting as ItemId
+import com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper
 import com.radolyn.ayugram.nexogram.NexogramArchiveDb
+import com.radolyn.ayugram.nexogram.NexogramDictationSettingsSheet
+import com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic
 import com.radolyn.ayugram.nexogram.NexogramCloudClient
 import com.radolyn.ayugram.nexogram.NexogramConfig
 import com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper
@@ -19,121 +23,137 @@ import org.telegram.ui.Components.UItem
 import org.telegram.ui.Components.UniversalAdapter
 import java.util.ArrayList
 
-class NexogramPreferencesActivity : BasePreferencesActivity() {
+class NexogramPreferencesActivity private constructor(
+    private val section: NexogramSection?
+) : BasePreferencesActivity() {
 
-    private enum class ItemId {
-        GHOST_MASTER,
-        SEND_READ,
-        SEND_TYPING,
-        SEND_ONLINE,
-        STORY_GHOST,
-        MARK_READ_AFTER_SEND,
-        SCHEDULED_SEND,
-        SAVE_DELETED,
-        SAVE_EDITED,
-        HIDE_FORWARD_AUTHOR,
-        DISABLE_ADS,
-        VIEW_ARCHIVE,
-        CLEAR_ARCHIVE,
-        CLOUD_URL,
-        CLOUD_TOKEN,
-        ALWAYS_ONLINE,
-        TIMED_ONLINE,
-        SCHEDULED_ONLINE_CLOUD,
-        ONLINE_TRACKER,
-        AUTO_REPLIES,
-        VAULT_PIN,
-        FAKE_NOTIFY,
-        AI_PROVIDER,
-        AI_KEY,
-        AUTO_TRANSCRIBE,
-        SHOW_GIFT_CAPTIONS,
-        BLACK_HOLE_DELETE,
-        DELETE_SHATTER_COUNT,
-        BUBBLE_INPUT,
-        SQUIRCLE_BUBBLES,
-        MUSIC_ISLAND,
-        LOCAL_PREMIUM,
-        YANDEX_MUSIC_TOKEN,
-        ANTI_TTL,
-        ANTI_TTL_ARCHIVE,
-        VOICE_RECORD_COLOR,
-        CHECK_UPDATES,
-        ELAPSED_TIME;
+    constructor() : this(null)
 
-        val id: Int = ordinal + 100
-    }
-
-    override fun getTitle(): String = "Nexogram & AyuGram"
+    override fun getTitle(): String = section?.title ?: "Nexogram & AyuGram"
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
-        items.add(UItem.asHeader("Режим призрака (Ghost Mode)"))
-        items.add(UItem.asCheck(ItemId.GHOST_MASTER.id, "Включить режим призрака").setChecked(NexogramConfig.isGhostModeEnabled()))
-        items.add(UItem.asCheck(ItemId.SEND_READ.id, "Отправлять статус прочтения").setChecked(NexogramConfig.isSendReadPackets()))
-        items.add(UItem.asCheck(ItemId.SEND_TYPING.id, "Показывать статус набора / записи").setChecked(NexogramConfig.isSendUploadProgress()))
-        items.add(UItem.asCheck(ItemId.SEND_ONLINE.id, "Отправлять статус «В сети»").setChecked(NexogramConfig.isSendOnlinePackets()))
-        items.add(UItem.asCheck(ItemId.STORY_GHOST.id, "Режим призрака для историй").setChecked(NexogramConfig.isStoryGhostMode()))
-        items.add(UItem.asCheck(ItemId.MARK_READ_AFTER_SEND.id, "Читать чат после отправки сообщения").setChecked(NexogramConfig.isMarkReadAfterSend()))
-        items.add(UItem.asCheck(ItemId.SCHEDULED_SEND.id, "Отложенная отправка (~10 сек)").setChecked(NexogramConfig.isUseScheduledMessages()))
-        items.add(UItem.asShadow("В режиме призрака вы не читаете сообщения, не показываете набор текста и остаётесь офлайн."))
-
-        items.add(UItem.asHeader("Шпион и пересылка"))
-        items.add(UItem.asCheck(ItemId.SAVE_DELETED.id, "Сохранять удалённые сообщения").setChecked(NexogramConfig.isSaveDeletedMessages()))
-        items.add(UItem.asCheck(ItemId.SAVE_EDITED.id, "Сохранять историю правок").setChecked(NexogramConfig.isSaveEditedMessages()))
-        items.add(UItem.asCheck(ItemId.HIDE_FORWARD_AUTHOR.id, "Пересылать без автора по умолчанию").setChecked(NexogramConfig.isHideAuthorOnForward()))
-        items.add(UItem.asCheck(ItemId.DISABLE_ADS.id, "Отключить рекламу в каналах").setChecked(NexogramConfig.isDisableAds()))
-        val archiveCount = NexogramArchiveDb.getInstance().getTotalCount()
-        items.add(UItem.asButton(ItemId.VIEW_ARCHIVE.id, "Архив удалённых и правок", "Записей: $archiveCount"))
-        items.add(UItem.asButton(ItemId.CLEAR_ARCHIVE.id, "Очистить локальный архив удалёнок"))
-        items.add(UItem.asShadow())
-
-        items.add(UItem.asHeader("Nexogram Cloud 24/7"))
-        val cloudUrl = NexogramConfig.getCloudUrl()
-        items.add(UItem.asButton(ItemId.CLOUD_URL.id, "URL облачного сервера", cloudUrl))
-        val hasToken = NexogramConfig.getCloudToken().isNotEmpty()
-        items.add(UItem.asButton(ItemId.CLOUD_TOKEN.id, "Токен облака (SYNC_AUTH_TOKEN)", if (hasToken) "Настроен" else "Не задан"))
-        items.add(UItem.asCheck(ItemId.ALWAYS_ONLINE.id, "Всегда онлайн (пока не выключу)").setChecked(NexogramConfig.isAlwaysOnlineActiveNow()))
-        items.add(UItem.asButton(ItemId.TIMED_ONLINE.id, "Быть в сети по таймеру", NexogramConfig.getAlwaysOnlineStatusSummary()))
-        items.add(UItem.asButton(ItemId.SCHEDULED_ONLINE_CLOUD.id, "Вход по расписанию (24/7 Cloud)", "Выход в сеть в заданное время через сервер"))
-        items.add(UItem.asButton(ItemId.ONLINE_TRACKER.id, "Трекер онлайна (24/7 Cloud)", "Отслеживать вход контактов"))
-        items.add(UItem.asButton(ItemId.AUTO_REPLIES.id, "Автоответы и триггеры (24/7)", "Одноразовые / Новые чаты"))
-        items.add(UItem.asButton(ItemId.VAULT_PIN.id, "Секретный Сейф (ПИН-код)", if (NexogramConfig.hasVaultPin()) "Настроен" else "Не задан"))
-        items.add(UItem.asButton(ItemId.FAKE_NOTIFY.id, "Искусственное уведомление", "Запланировать"))
-        items.add(UItem.asShadow())
-
-        items.add(UItem.asHeader("ИИ-анализ чата и расшифровка ГС"))
-        items.add(UItem.asButton(ItemId.AI_PROVIDER.id, "Провайдер ИИ", NexogramConfig.getAiProvider()))
-        val hasKey = NexogramConfig.getAiApiKey().isNotEmpty()
-        items.add(UItem.asButton(ItemId.AI_KEY.id, "API-ключ ИИ", if (hasKey) "Настроен" else "Не задан"))
-        items.add(UItem.asCheck(ItemId.AUTO_TRANSCRIBE.id, "Авторасшифровка ГС через ИИ").setChecked(NexogramConfig.isAutoTranscribeVoice()))
-        items.add(UItem.asShadow("При заданном API-ключе входящие голосовые сообщения и кружки расшифровываются без Telegram Premium, а лайв-диктовка при записи работает нативно через встроенный движок Telegram."))
-
-        items.add(UItem.asHeader("Интерфейс и эффекты"))
-        items.add(UItem.asCheck(ItemId.ELAPSED_TIME.id, getString(R.string.NexogramElapsedTime),
-            getString(R.string.NexogramElapsedTimeHint), true).setChecked(NexogramConfig.isElapsedTimeEnabled()))
-        items.add(UItem.asCheck(ItemId.SHOW_GIFT_CAPTIONS.id, "Подписи под подарками").setChecked(NexogramConfig.isShowGiftCaptions()))
-        items.add(UItem.asButton(ItemId.VOICE_RECORD_COLOR.id, "Цвет записи голосовых и диктовки", com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.formatVoiceColorLabel(NexogramConfig.getVoiceRecordColor())))
-        items.add(UItem.asButton(ItemId.BLACK_HOLE_DELETE.id, "Анимация удаления сообщений", getDeleteAnimationLabel(NexogramConfig.getDeleteAnimationStyle())))
-        if (NexogramConfig.getDeleteAnimationStyle() == NexogramConfig.DELETE_ANIM_SHATTER) {
-            items.add(UItem.asButton(ItemId.DELETE_SHATTER_COUNT.id, "Количество осколков", "${NexogramConfig.getDeleteShatterCount()} шт."))
+        if (section == null) {
+            items.add(UItem.asHeader("Приложение"))
+            for (page in NexogramSection.entries) {
+                if (page == NexogramSection.ONLINE) {
+                    items.add(UItem.asShadow())
+                    items.add(UItem.asHeader("Сервисы"))
+                }
+                val icon = when (page) {
+                    NexogramSection.PRIVACY -> R.drawable.msg_secret
+                    NexogramSection.APPEARANCE -> R.drawable.msg_palette
+                    NexogramSection.CHATS -> R.drawable.msg_message
+                    NexogramSection.ARCHIVE -> R.drawable.msg_archive
+                    NexogramSection.ONLINE -> R.drawable.msg_recent
+                    NexogramSection.VOICE -> R.drawable.msg_voicechat
+                    NexogramSection.MUSIC -> R.drawable.msg_filled_data_music
+                    NexogramSection.CLOUD -> R.drawable.msg_link
+                }
+                items.add(uButton(page.id, page.title, icon, subtext = page.hint))
+            }
+            items.add(UItem.asShadow())
+            items.add(settingRow(ItemId.CHECK_UPDATES))
+            items.add(UItem.asShadow())
+            return
         }
-        items.add(UItem.asCheck(ItemId.BUBBLE_INPUT.id, "Поле ввода пузырём").setChecked(NexogramConfig.isBubbleInputEnabled()))
-        items.add(UItem.asCheck(ItemId.SQUIRCLE_BUBBLES.id, "Squircle-пузыри сообщений").setChecked(NexogramConfig.isSquircleBubblesEnabled()))
-        items.add(UItem.asCheck(ItemId.MUSIC_ISLAND.id, "Музыкальный островок сверху").setChecked(NexogramConfig.isMusicIslandEnabled()))
-        items.add(UItem.asCheck(ItemId.LOCAL_PREMIUM.id, "Локальный Telegram Premium (staticGram)").setChecked(NexogramConfig.isLocalPremiumEnabled()))
-        val hasYmToken = NexogramConfig.getYandexMusicToken().isNotEmpty()
-        items.add(UItem.asButton(ItemId.YANDEX_MUSIC_TOKEN.id, "Яндекс Музыка (OAuth-токен)", if (hasYmToken) "Подключено" else "Не задан"))
-        items.add(UItem.asCheck(ItemId.ANTI_TTL.id, "Анти-TTL (сохранять секретные медиа)").setChecked(NexogramConfig.isAntiTtlEnabled()))
-        val ttlCount = com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.getSavedCount()
-        items.add(UItem.asButton(ItemId.ANTI_TTL_ARCHIVE.id, "Анти-TTL архив", "Файлов: $ttlCount"))
-        items.add(UItem.asShadow("Подписи отображают текст подарка мелким шрифтом. Локальный Premium разблокирует клиентские иконки, темы и отключает рекламу без подписки."))
 
-        items.add(UItem.asHeader("Обновления"))
-        items.add(UItem.asButton(ItemId.CHECK_UPDATES.id, "Проверить обновления Nexogram", "Скачать и установить APK"))
+        for (setting in section.settings) {
+            if (setting == ItemId.DELETE_SHATTER_COUNT && NexogramConfig.getDeleteAnimationStyle() != NexogramConfig.DELETE_ANIM_SHATTER) continue
+            when (setting) {
+                ItemId.SEND_READ -> items.add(UItem.asShadow("Режим призрака временно скрывает прочтение, набор текста и статус в сети. После выключения вернутся ваши настройки."))
+                ItemId.BLACK_HOLE_DELETE -> startGroup(items, "Удаление сообщений")
+                ItemId.LOCAL_PREMIUM -> startGroup(items, "Оформление")
+                ItemId.AUTO_REPLIES -> startGroup(items, "Автоматизация")
+                ItemId.ANTI_TTL -> startGroup(items, "Исчезающие медиа")
+                ItemId.VAULT_PIN -> startGroup(items, "Сейф")
+                ItemId.CLEAR_ARCHIVE -> items.add(UItem.asShadow())
+                ItemId.SCHEDULED_ONLINE_CLOUD -> startGroup(items, "Nexogram Cloud")
+                ItemId.AUTO_TRANSCRIBE -> startGroup(items, "Расшифровка и ИИ")
+                else -> Unit
+            }
+            items.add(settingRow(setting))
+        }
+        val hint = when (section) {
+            NexogramSection.APPEARANCE -> "Локальный Premium меняет доступное на устройстве оформление. Подписка Telegram остаётся прежней."
+            NexogramSection.ONLINE -> "При включении постоянного онлайна режим призрака выключится."
+            NexogramSection.CLOUD -> "Адрес и токен нужны для подключения к серверу Nexogram."
+            else -> null
+        }
+        items.add(if (hint == null) UItem.asShadow() else UItem.asShadow(hint))
+    }
+
+    private fun startGroup(items: ArrayList<UItem>, title: String) {
         items.add(UItem.asShadow())
+        items.add(UItem.asHeader(title))
+    }
+
+    private fun settingRow(setting: ItemId): UItem {
+        val id = setting.id
+        fun toggle(title: String, on: Boolean) = UItem.asCheck(id, title).setChecked(on)
+        fun action(title: String, value: String) = UItem.asButton(id, title, value)
+        fun configured(present: Boolean) = if (present) "Настроен" else "Не задан"
+        return when (setting) {
+            ItemId.GHOST_MASTER -> toggle("Режим призрака", NexogramConfig.isGhostModeEnabled())
+            ItemId.SEND_READ -> toggle("Отправлять отметки о прочтении", NexogramConfig.isSendReadPackets())
+                .setEnabled(!NexogramConfig.isGhostModeEnabled())
+            ItemId.SEND_TYPING -> toggle("Показывать набор текста и запись", NexogramConfig.isSendUploadProgress())
+                .setEnabled(!NexogramConfig.isGhostModeEnabled())
+            ItemId.SEND_ONLINE -> toggle("Показывать статус «В сети»", NexogramConfig.isSendOnlinePackets())
+                .setEnabled(!NexogramConfig.isGhostModeEnabled() && !NexogramConfig.isAlwaysOnlineActiveNow())
+            ItemId.STORY_GHOST -> toggle("Скрывать просмотр историй", NexogramConfig.isStoryGhostMode())
+            ItemId.MARK_READ_AFTER_SEND -> toggle("Отмечать чат прочитанным после ответа", NexogramConfig.isMarkReadAfterSend())
+
+            ItemId.ELAPSED_TIME -> UItem.asCheck(id, getString(R.string.NexogramElapsedTime),
+                getString(R.string.NexogramElapsedTimeHint), true).setChecked(NexogramConfig.isElapsedTimeEnabled())
+            ItemId.SHOW_GIFT_CAPTIONS -> toggle("Подписи под подарками", NexogramConfig.isShowGiftCaptions())
+            ItemId.BUBBLE_INPUT -> toggle("Поле ввода пузырём", NexogramConfig.isBubbleInputEnabled())
+            ItemId.SQUIRCLE_BUBBLES -> toggle("Сглаженные углы сообщений", NexogramConfig.isSquircleBubblesEnabled())
+            ItemId.BLACK_HOLE_DELETE -> action("Анимация удаления", getDeleteAnimationLabel(NexogramConfig.getDeleteAnimationStyle()))
+            ItemId.DELETE_SHATTER_COUNT -> action("Количество осколков", NexogramConfig.getDeleteShatterCount().toString())
+            ItemId.LOCAL_PREMIUM -> toggle("Локальный Premium", NexogramConfig.isLocalPremiumEnabled())
+
+            ItemId.HIDE_FORWARD_AUTHOR -> toggle("Пересылать без автора по умолчанию", NexogramConfig.isHideAuthorOnForward())
+            ItemId.SCHEDULED_SEND -> toggle("Задерживать отправку на 10 секунд", NexogramConfig.isUseScheduledMessages())
+            ItemId.DISABLE_ADS -> toggle("Отключить рекламу в каналах", NexogramConfig.isDisableAds())
+            ItemId.AUTO_REPLIES -> UItem.asButton(id, "Автоответы и триггеры")
+            ItemId.FAKE_NOTIFY -> UItem.asButton(id, "Запланировать тестовое уведомление")
+
+            ItemId.SAVE_DELETED -> toggle("Сохранять удалённые сообщения", NexogramConfig.isSaveDeletedMessages())
+            ItemId.SAVE_EDITED -> toggle("Сохранять историю правок", NexogramConfig.isSaveEditedMessages())
+            ItemId.VIEW_ARCHIVE -> action("Открыть архив", NexogramArchiveDb.getInstance().getTotalCount().toString())
+            ItemId.ANTI_TTL -> toggle("Сохранять исчезающие медиа", NexogramConfig.isAntiTtlEnabled())
+            ItemId.ANTI_TTL_ARCHIVE -> action("Сохранённые медиа", NexogramAntiTtlHelper.getSavedCount().toString())
+            ItemId.VAULT_PIN -> action("ПИН-код сейфа", configured(NexogramConfig.hasVaultPin()))
+            ItemId.CLEAR_ARCHIVE -> UItem.asButton(id, R.drawable.msg_delete, "Очистить локальный архив").red()
+
+            ItemId.ALWAYS_ONLINE -> toggle("Всегда онлайн", NexogramConfig.isAlwaysOnlineActiveNow())
+            ItemId.TIMED_ONLINE -> action("Таймер онлайна", NexogramConfig.getAlwaysOnlineStatusSummary())
+            ItemId.SCHEDULED_ONLINE_CLOUD -> UItem.asButton(id, "Вход по расписанию")
+            ItemId.ONLINE_TRACKER -> UItem.asButton(id, "Трекер онлайна")
+
+            ItemId.DICTATION -> UItem.asButton(id, "Диктовка и язык распознавания")
+            ItemId.VOICE_RECORD_COLOR -> action("Цвет записи", NexogramVoiceColorLogic.formatVoiceColorLabel(NexogramConfig.getVoiceRecordColor()))
+            ItemId.AUTO_TRANSCRIBE -> toggle("Расшифровывать голосовые через ИИ", NexogramConfig.isAutoTranscribeVoice())
+            ItemId.AI_PROVIDER -> action("Провайдер ИИ", NexogramConfig.getAiProvider())
+            ItemId.AI_KEY -> action("API-ключ", configured(NexogramConfig.getAiApiKey().isNotEmpty()))
+
+            ItemId.MUSIC_ISLAND -> toggle("Музыкальный островок", NexogramConfig.isMusicIslandEnabled())
+            ItemId.YANDEX_MUSIC_TOKEN -> action("Яндекс Музыка", if (NexogramConfig.getYandexMusicToken().isNotEmpty()) "Подключено" else "Подключить")
+            ItemId.CLOUD_URL -> action("Адрес сервера", NexogramConfig.getCloudUrl())
+            ItemId.CLOUD_TOKEN -> action("Токен облака", configured(NexogramConfig.getCloudToken().isNotEmpty()))
+            ItemId.CHECK_UPDATES -> UItem.asButton(id, R.drawable.msg_download, "Проверить обновления")
+        }
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
+        if (!item.enabled) return
+        if (section == null) {
+            val page = NexogramSection.entries.firstOrNull { it.id == item.id }
+            if (page != null) {
+                presentFragment(NexogramPreferencesActivity(page))
+                return
+            }
+        }
         val itemId = ItemId.entries.firstOrNull { it.id == item.id } ?: return
         when (itemId) {
             ItemId.GHOST_MASTER -> {
@@ -182,9 +202,17 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.VIEW_ARCHIVE -> showArchiveDialog()
             ItemId.CLEAR_ARCHIVE -> {
-                NexogramArchiveDb.getInstance().clearAll()
-                Toast.makeText(parentActivity, "Локальный архив очищен", Toast.LENGTH_SHORT).show()
-                listView.adapter?.update(true)
+                val activity = parentActivity ?: return
+                AlertDialog.Builder(activity)
+                    .setTitle("Очистить локальный архив?")
+                    .setMessage("С этого устройства будут удалены сохранённые сообщения и история правок. Отменить это действие нельзя.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Очистить") { _, _ ->
+                        NexogramArchiveDb.getInstance().clearAll()
+                        Toast.makeText(activity, "Локальный архив очищен", Toast.LENGTH_SHORT).show()
+                        listView.adapter?.update(true)
+                    }
+                    .show()
             }
             ItemId.CLOUD_URL -> showInputDialog("URL облачного сервера", NexogramConfig.getCloudUrl(), false) { v ->
                 NexogramConfig.setCloudUrl(v)
@@ -311,7 +339,10 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
                 listView.adapter?.update(true)
             }
             ItemId.ANTI_TTL_ARCHIVE -> {
-                com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.showSavedTtlDialog(parentActivity)
+                NexogramAntiTtlHelper.showSavedTtlDialog(parentActivity)
+            }
+            ItemId.DICTATION -> NexogramDictationSettingsSheet.show(parentActivity ?: return, resourceProvider) {
+                listView.adapter?.update(true)
             }
             ItemId.VOICE_RECORD_COLOR -> {
                 showVoiceRecordColorDialog()
@@ -806,18 +837,18 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             val active = if (selectedColor == 0) Theme.getColor(Theme.key_featuredStickers_addButton) else (selectedColor or -0x1000000)
             previewBg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(active, 38))
             previewBg.setStroke(AndroidUtilities.dp(1.8f), active)
-            statusTv.text = com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.formatVoiceColorLabel(selectedColor)
+            statusTv.text = NexogramVoiceColorLogic.formatVoiceColorLabel(selectedColor)
         }
 
         // Preset color swatches
         val presets = intArrayOf(
             0,
-            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_VIOLET,
-            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_PINK,
-            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_EMERALD,
-            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_GOLD,
-            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_CRIMSON,
-            com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.COLOR_SKY
+            NexogramVoiceColorLogic.COLOR_VIOLET,
+            NexogramVoiceColorLogic.COLOR_PINK,
+            NexogramVoiceColorLogic.COLOR_EMERALD,
+            NexogramVoiceColorLogic.COLOR_GOLD,
+            NexogramVoiceColorLogic.COLOR_CRIMSON,
+            NexogramVoiceColorLogic.COLOR_SKY
         )
         val swatchRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
