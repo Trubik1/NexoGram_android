@@ -316,6 +316,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                         if (gift != null) {
                             firstSet = true;
                             set(gift, giftsList);
+                            loadProfileDescription();
                         } else {
                             final TL_stars.TL_starGiftUnique giftUnique = getNeighbourSlugGift(r);
                             if (giftUnique != null) {
@@ -929,6 +930,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
     @Override
     public void onAttachedToWindow() {
         super.onAttachedToWindow();
+        loadProfileDescription();
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starUserGiftsLoaded);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.walletUpdate);
     }
@@ -4957,32 +4959,6 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                     openValueStats(gift.gift_id, gift.title, getGiftName(), value, gift.getDocument(), gift.slug);
                 });
             }
-            if (gift.gift_id > 0) {
-                final TableRow floorRow = tableView.addRow("Floor-цена", "Проверка...", "Маркет", () -> {
-                    final BaseFragment lastFragment = LaunchActivity.getLastFragment();
-                    if (lastFragment == null) return;
-                    final BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
-                    bottomSheetParams.transitionFromLeft = true;
-                    bottomSheetParams.allowNestedScroll = false;
-                    final ResaleGiftsFragment fragment = new ResaleGiftsFragment(UserConfig.getInstance(currentAccount).getClientUserId(), gift.title, gift.gift_id, resourcesProvider);
-                    fragment.setCloseParentSheet((fragmentsImmediately) -> {
-                        if (closeParentSheet != null) {
-                            closeParentSheet.run(fragmentsImmediately);
-                        }
-                        if (fragmentsImmediately) {
-                            skipDismissAnimation();
-                        }
-                        dismiss();
-                    });
-                    lastFragment.showAsSheet(fragment, bottomSheetParams);
-                });
-                final TextView floorTv = (TextView) ((TableView.TableRowContent) floorRow.getChildAt(1)).getChildAt(0);
-                com.radolyn.ayugram.nexogram.NexogramFloorPriceHelper.fetchGiftFloorPrice(currentAccount, gift.gift_id, floorText -> {
-                    if (floorTv != null) {
-                        floorTv.setText(floorText);
-                    }
-                });
-            }
         }
         final TL_stars.starGiftAttributeOriginalDetails details = findAttribute(gift.attributes, TL_stars.starGiftAttributeOriginalDetails.class);
         if (details != null) {
@@ -5092,6 +5068,33 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 textView.setGravity(Gravity.CENTER);
             }
+        }
+
+        if (!refunded && gift.gift_id > 0) {
+            final TableRow floorRow = tableView.addRow("Floor-цена", "Проверка...", "Маркет", () -> {
+                final BaseFragment lastFragment = LaunchActivity.getLastFragment();
+                if (lastFragment == null) return;
+                final BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
+                bottomSheetParams.transitionFromLeft = true;
+                bottomSheetParams.allowNestedScroll = false;
+                final ResaleGiftsFragment fragment = new ResaleGiftsFragment(UserConfig.getInstance(currentAccount).getClientUserId(), gift.title, gift.gift_id, resourcesProvider);
+                fragment.setCloseParentSheet((fragmentsImmediately) -> {
+                    if (closeParentSheet != null) {
+                        closeParentSheet.run(fragmentsImmediately);
+                    }
+                    if (fragmentsImmediately) {
+                        skipDismissAnimation();
+                    }
+                    dismiss();
+                });
+                lastFragment.showAsSheet(fragment, bottomSheetParams);
+            });
+            final TextView floorTv = (TextView) ((TableView.TableRowContent) floorRow.getChildAt(1)).getChildAt(0);
+            com.radolyn.ayugram.nexogram.NexogramFloorPriceHelper.fetchGiftFloorPrice(currentAccount, gift.gift_id, floorText -> {
+                if (floorTv != null) {
+                    floorTv.setText(floorText);
+                }
+            });
         }
 
         if (walletTransaction != null) {
@@ -5348,6 +5351,26 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
     public StarGiftSheet setOnGiftUpdatedListener(Runnable listener) {
         onGiftUpdatedListener = listener;
         return this;
+    }
+
+    // A profile list can contain a compact collectible. Resolve only the visible card.
+    private void loadProfileDescription() {
+        final TL_stars.SavedStarGift saved = savedStarGift;
+        if (!ProfileGiftDescription.needsDetails(saved)) return;
+        final TL_stars.StarGift gift = saved.gift;
+        final TL_stars.getUniqueStarGift request = new TL_stars.getUniqueStarGift();
+        request.slug = gift.slug;
+        ConnectionsManager.getInstance(currentAccount).sendRequest(request, (result, error) -> {
+            if (!(result instanceof TL_stars.TL_payments_uniqueStarGift response)) return;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!isShowing() || savedStarGift != saved || saved.gift != gift ||
+                        !ProfileGiftDescription.merge(saved, response.gift)) return;
+                MessagesController controller = MessagesController.getInstance(currentAccount);
+                controller.putUsers(response.users, false);
+                controller.putChats(response.chats, false);
+                set(saved, giftsList);
+            });
+        });
     }
 
     public StarGiftSheet set(TL_stars.SavedStarGift savedStarGift, StarsController.IGiftsList list) {
