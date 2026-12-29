@@ -357,7 +357,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private View findSelectedTab() {
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
-            if (child.getVisibility() != View.VISIBLE) {
+            if (!isViewVisible(child) || child.getVisibility() != View.VISIBLE) {
                 continue;
             }
 
@@ -433,6 +433,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private float dropletLastH = -1f;
     private boolean dropletLastDark;
     private boolean dropletGestureActive;
+    private float dropletDestinationLeft;
+    private float dropletDestinationRight;
 
     private final SpringAnimation dropletLeftSpring = new SpringAnimation(this, new FloatPropertyCompat<MainTabsLayout>("dropletLeft") {
         @Override
@@ -479,7 +481,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     }
 
     public void setDropletTarget(@Nullable View target, boolean animated) {
-        if (target == null) {
+        if (target == null || !isViewVisible(target)) {
             return;
         }
         dropletTargetView = target;
@@ -495,8 +497,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         if (!animated || !dropletInitialized) {
             dropletLeftSpring.cancel();
             dropletRightSpring.cancel();
-            dropletLeft = tLeft;
-            dropletRight = tRight;
+            dropletLeft = dropletDestinationLeft = tLeft;
+            dropletRight = dropletDestinationRight = tRight;
             dropletInitialized = true;
             invalidate();
             return;
@@ -504,20 +506,19 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
         final float curLeft = dropletLeft;
         final float curRight = dropletRight;
-        final boolean alreadyAtTarget = Math.abs(curLeft - tLeft) < 1f && Math.abs(curRight - tRight) < 1f;
-        final boolean springsAlreadyTargeting = dropletLeftSpring.isRunning()
-                && dropletRightSpring.isRunning()
-                && Math.abs(dropletLeftSpring.getSpring().getFinalPosition() - tLeft) < 1f
-                && Math.abs(dropletRightSpring.getSpring().getFinalPosition() - tRight) < 1f;
-        if (alreadyAtTarget || springsAlreadyTargeting) {
+        final boolean moving = dropletLeftSpring.isRunning() || dropletRightSpring.isRunning();
+        if (!MainTabOrder.needsMotion(moving, curLeft, curRight, dropletDestinationLeft, dropletDestinationRight, tLeft, tRight)) {
             return;
         }
+        // SpringAnimation applies a new final position on the next frame. Remember the pending
+        // destination too, so another tap or scroll-end callback cannot cancel a quick reversal.
+        dropletDestinationLeft = tLeft;
+        dropletDestinationRight = tRight;
 
         final float curCenter = (curLeft + curRight) * 0.5f;
         final float newCenter = (tLeft + tRight) * 0.5f;
         final boolean movingRight = newCenter >= curCenter;
         final float dist = Math.abs(newCenter - curCenter);
-        // Uniform crisp liquid bounce across ALL tab pairs (Contacts <-> Settings == Chats <-> Profile)
         dropletLeftSpring.getSpring()
                 .setStiffness(movingRight ? 460f : 760f)
                 .setDampingRatio(movingRight ? 0.68f : 0.58f);
@@ -525,13 +526,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
                 .setStiffness(movingRight ? 760f : 460f)
                 .setDampingRatio(movingRight ? 0.58f : 0.68f);
 
-        final float kick = Math.max(dp(420), Math.min(dp(820), dist * 5.2f));
-        if (movingRight) {
-            dropletRightSpring.setStartVelocity(kick);
-            dropletLeftSpring.setStartVelocity(kick * 0.25f);
-        } else {
-            dropletLeftSpring.setStartVelocity(-kick);
-            dropletRightSpring.setStartVelocity(-kick * 0.25f);
+        if (!moving) {
+            final float kick = Math.min(dp(820), dist * 5.2f);
+            dropletRightSpring.setStartVelocity(movingRight ? kick : -kick * 0.25f);
+            dropletLeftSpring.setStartVelocity(movingRight ? kick * 0.25f : -kick);
         }
 
         dropletLeftSpring.animateToFinalPosition(tLeft);
@@ -566,45 +564,18 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     }
 
     private void syncDropletAfterLayout() {
-        if (drawTopDivider) {
-            return;
-        }
-        View target = dropletTargetView != null && dropletTargetView.getVisibility() == View.VISIBLE
-                ? dropletTargetView
-                : findSelectedTab();
-        if (target != null && target.getWidth() > 0) {
-            if (!dropletInitialized) {
-                setDropletTarget(target, false);
-            } else if (!dropletGestureActive && !isInLongPress && !dropletLeftSpring.isRunning() && !dropletRightSpring.isRunning()) {
-                dropletLeft = target.getX();
-                dropletRight = dropletLeft + target.getWidth();
-                dropletTargetWidth = Math.max(dp(44), dropletRight - dropletLeft);
-            }
+        if (drawTopDivider || dropletGestureActive || isInLongPress) return;
+        View target = findSelectedTab();
+        if (target == null) target = dropletTargetView;
+        if (target != null && isViewVisible(target) && target.getWidth() > 0) {
+            setDropletTarget(target, dropletInitialized);
         }
     }
 
     private void drawDroplet(@NonNull Canvas canvas) {
         if (!dropletInitialized) {
             syncDropletAfterLayout();
-        }
-        if (!dropletInitialized) {
-            return;
-        }
-        if (!dropletGestureActive && !isInLongPress && !dropletLeftSpring.isRunning() && !dropletRightSpring.isRunning()) {
-            View actual = findSelectedTab();
-            if (actual == null) {
-                actual = dropletTargetView;
-            }
-            if (actual != null && actual.getVisibility() == View.VISIBLE && actual.getWidth() > 0) {
-                final float expectedL = actual.getX();
-                final float expectedR = expectedL + actual.getWidth();
-                if (Math.abs(dropletLeft - expectedL) > 2f || Math.abs(dropletRight - expectedR) > 2f) {
-                    dropletTargetView = actual;
-                    dropletLeft = expectedL;
-                    dropletRight = expectedR;
-                    dropletTargetWidth = Math.max(dp(44), expectedR - expectedL);
-                }
-            }
+            if (!dropletInitialized) return;
         }
         final float minX = getPaddingLeft();
         final float maxX = getWidth() - getPaddingRight();

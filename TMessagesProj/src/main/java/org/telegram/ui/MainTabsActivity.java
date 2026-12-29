@@ -3,6 +3,13 @@ package org.telegram.ui;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.getString;
+import static org.telegram.ui.MainTabOrder.INDEX_CALLS;
+import static org.telegram.ui.MainTabOrder.INDEX_CHATS;
+import static org.telegram.ui.MainTabOrder.INDEX_CONTACTS;
+import static org.telegram.ui.MainTabOrder.INDEX_FEED;
+import static org.telegram.ui.MainTabOrder.INDEX_NEWS;
+import static org.telegram.ui.MainTabOrder.INDEX_PROFILE;
+import static org.telegram.ui.MainTabOrder.INDEX_SETTINGS;
 
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
@@ -107,7 +114,7 @@ import me.vkryl.android.animator.FactorAnimator;
 
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
-    public static final int TABS_COUNT = 4;
+    public static final int TABS_COUNT = MainTabOrder.COUNT;
     /**
      * The first two pages follow the news_feed app config: News, Chats when it lets this user have News; Chats, Contacts
      * when it doesn't. The app starts at Chats either way ({@link #getStartPosition}).
@@ -123,12 +130,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int POSITION_PROFILE = 3;
 
     private static final String ARG_DRAWER_ACCOUNT_PREVIEW = "drawer_account_preview";
-    private static final int INDEX_CHATS = 0;
-    private static final int INDEX_NEWS = 1;
-    private static final int INDEX_CONTACTS = 2;
-    private static final int INDEX_SETTINGS = 3;
-    private static final int INDEX_CALLS = 4;
-    private static final int INDEX_FEED = 6;
 
     private int getPositionContacts() {
         return positionNewsOrContacts();
@@ -141,20 +142,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean isFeedTabEnabled() {
         return ExteraConfig.getShowFeedTab();
     }
-    private static final int INDEX_PROFILE = 5;
 
     /** The tabs left to right: News before Chats, Contacts after it (only one of the two is shown). */
     private static final int[] TABS_ORDER = {INDEX_NEWS, INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE};
 
     private int indexToPosition(int index) {
-        switch (index) {
-            case INDEX_CHATS: return positionChats();
-            case INDEX_NEWS:
-            case INDEX_CONTACTS: return positionNewsOrContacts();
-            case INDEX_SETTINGS:
-            case INDEX_CALLS: return POSITION_CALLS_OR_SETTINGS;
-            default: return POSITION_PROFILE;
-        }
+        return MainTabOrder.positionOf(index, newsTabShown, callsTabShown);
     }
 
     /**
@@ -492,6 +485,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
                 final int position = indexToPosition(index); // News moves Chats: the position is the one now
 
+                if (position < 0) return; // A fading-out optional tab can still receive a tap.
                 if (viewPager.getCurrentPosition() == position) {
                     final BaseFragment fragment = getCurrentVisibleFragment();
                     if (fragment instanceof MainTabsActivity.TabFragmentDelegate) {
@@ -1151,7 +1145,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         GlassTabView selectedView = null;
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
-            final boolean isSel = indexToPosition(a) == position;
+            final boolean isSel = position >= 0 && indexToPosition(a) == position;
             tab.setSkipDrawSelector(useDroplet);
             tab.setSelected(isSel, animated);
             if (isSel) {
@@ -1171,11 +1165,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         int rightPos = (int) Math.ceil(animatedPosition);
         for (int index = 0; index < tabs.length; index++) {
             final int position = indexToPosition(index);
-            final float visibility = Math.max(0, 1f - Math.abs(position - animatedPosition));
+            final float visibility = position < 0 ? 0f : Math.max(0, 1f - Math.abs(position - animatedPosition));
             tabs[index].setSkipDrawSelector(useDroplet);
             tabs[index].setGestureSelectedOverride(visibility, allow);
-            if (position == leftPos) leftTab = tabs[index];
-            if (position == rightPos) rightTab = tabs[index];
+            if (position >= 0 && position == leftPos) leftTab = tabs[index];
+            if (position >= 0 && position == rightPos) rightTab = tabs[index];
         }
         if (useDroplet && tabsView != null) {
             if (allow && leftTab != null && rightTab != null) {
@@ -1429,7 +1423,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (fragmentView != null && tabsView != null) {
             checkUi_optionalTabsVisible(fragmentView.isAttachedToWindow());
             checkContactsTabBadge();
-            if (newsChanged) selectTab(viewPager.getCurrentPosition(), false);
+            selectTab(viewPager.getCurrentPosition(), fragmentView.isAttachedToWindow());
         }
         checkReplacedFragments(false);
     }
