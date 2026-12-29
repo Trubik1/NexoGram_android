@@ -677,6 +677,11 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             return;
         }
         int id = sharedMediaLayout.getClosestTab();
+        String filteredCount = sharedMediaLayout.senderMediaCounter(id);
+        if (filteredCount != null) {
+            setSubtitle(filteredCount);
+            return;
+        }
         if (type == TYPE_STORIES_SEARCH && id != SharedMediaLayout.TAB_STORIES) {
             return;
         }

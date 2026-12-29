@@ -4324,6 +4324,10 @@ public class MediaDataController extends BaseController {
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("load media did " + dialogId + " count = " + count + " max_id " + max_id + " type = " + type + " cache = " + fromCache + " classGuid = " + classGuid);
         }
+        if (fromPeerId != 0 && DialogObject.isEncryptedDialog(dialogId)) {
+            notifySenderMediaError(dialogId, classGuid, type, min_id, requestIndex);
+            return;
+        }
         if ((fromCache != 0 && TextUtils.isEmpty(query) && fromPeerId == 0) || DialogObject.isEncryptedDialog(dialogId)) {
             loadMediaDatabase(dialogId, count, max_id, min_id, type, topicId, tag, classGuid, isChannel, fromCache, requestIndex);
         } else {
@@ -4339,12 +4343,9 @@ public class MediaDataController extends BaseController {
                 req.flags |= 8;
                 req.saved_reaction.add(tag.toTLReaction());
             }
-            if (fromPeerId != 0) {
-                TLRPC.InputPeer fromPeer = getMessagesController().getInputPeer(fromPeerId);
-                if (fromPeer != null) {
-                    req.from_id = fromPeer;
-                    req.flags |= 1;
-                }
+            if (fromPeerId != 0 && !SharedMediaSender.applyTo(req, fromPeerId, getMessagesController().getInputPeer(fromPeerId))) {
+                notifySenderMediaError(dialogId, classGuid, type, min_id, requestIndex);
+                return;
             }
 
             if (type == MEDIA_PHOTOVIDEO) {
@@ -4382,11 +4383,13 @@ public class MediaDataController extends BaseController {
                 }
             }
             if (req.peer == null) {
+                if (fromPeerId != 0) {
+                    notifySenderMediaError(dialogId, classGuid, type, min_id, requestIndex);
+                }
                 return;
             }
             int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (error == null) {
-                    TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                if (error == null && response instanceof TLRPC.messages_Messages res) {
                     getMessagesController().removeDeletedMessagesFromArray(dialogId, res.messages);
                     boolean topReached;
                     if (min_id != 0) {
@@ -4395,11 +4398,25 @@ public class MediaDataController extends BaseController {
                         topReached = res.messages.size() == 0;
                     }
 
+                    if (fromPeerId != 0) {
+                        // Never populate the shared, unfiltered media cache with this result.
+                        final long selfId = getUserConfig().getClientUserId();
+                        res.messages.removeIf(message -> !SharedMediaSender.matches(fromPeerId, message, dialogId, selfId));
+                        topReached |= res.messages.isEmpty() || res instanceof TLRPC.TL_messages_messages;
+                    }
                     processLoadedMedia(res, dialogId, count, max_id, min_id, type, topicId, fromPeerId != 0 ? 3 : 0, classGuid, isChannel, topReached, requestIndex);
+                } else if (fromPeerId != 0) {
+                    notifySenderMediaError(dialogId, classGuid, type, min_id, requestIndex);
                 }
             });
             getConnectionsManager().bindRequestToGuid(reqId, classGuid);
         }
+    }
+
+    private void notifySenderMediaError(long dialogId, int guid, int type, int minId, int requestIndex) {
+        AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(
+                NotificationCenter.mediaDidLoad, dialogId, 0, new ArrayList<MessageObject>(), guid, type,
+                false, minId != 0, requestIndex, true));
     }
 
     public void getMediaCounts(long dialogId, long topicId, int classGuid) {

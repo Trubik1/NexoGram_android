@@ -9508,6 +9508,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         int id = sharedMediaLayout.getClosestTab();
+        String filteredCount = sharedMediaLayout.senderMediaCounter(id);
+        if (filteredCount != null) {
+            setMediaCounterText(filteredCount);
+            return;
+        }
         int[] mediaCount = sharedMediaPreloader.getLastMediaCount();
         if (id == SharedMediaLayout.TAB_PHOTOVIDEO) {
             if (mediaCount[MediaDataController.MEDIA_VIDEOS_ONLY] <= 0 && mediaCount[MediaDataController.MEDIA_PHOTOS_ONLY] <= 0) {

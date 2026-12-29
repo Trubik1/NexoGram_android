@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="SharedMediaFrom">Filter by sender</string>
+    <string name="SharedMediaResetSender">Clear sender filter</string>
+    <string name="SharedMediaFromName">From %1$s</string>
+    <string name="SharedMediaSenderEmpty">No matching messages from this sender</string>
+    <string name="SharedMediaSenderError">Could not load messages</string>
+</resources>

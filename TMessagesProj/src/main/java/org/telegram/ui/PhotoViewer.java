@@ -2244,6 +2244,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private long topicId;
     private long currentDialogId;
     private ReactionsLayoutInBubble.VisibleReaction currentFilterTag;
+    private long currentMediaSenderId;
     private String currentFilterQuery;
     private boolean currentFiltered;
     private long mergeDialogId;
@@ -3298,6 +3299,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         boolean canCaptureMorePhotos();
         void openPhotoForEdit(String file, String thumb, boolean isVideo);
         int getTotalImageCount();
+        default long getMediaSenderId() { return 0; }
+        default int getSenderMediaType() { return MediaDataController.MEDIA_PHOTOVIDEO; }
         boolean loadMore();
         CharSequence getTitleFor(int index);
         CharSequence getSubtitleFor(int index);
@@ -4670,6 +4673,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             }
         } else if (id == NotificationCenter.mediaCountDidLoad) {
+            // Profile preloaders publish counts for the whole dialog, without a sender.
+            if (currentMediaSenderId != 0) return;
             long uid = (Long) args[0];
             long topicId = (Long) args[1];
             if (this.topicId == topicId && (uid == currentDialogId || uid == mergeDialogId)) {
@@ -4682,7 +4687,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (needSearchImageInArr && isFirstLoading) {
                         isFirstLoading = false;
                         loadingMoreImages = true;
-                        MediaDataController.getInstance(currentAccount).loadMedia(currentDialogId, 20, 0, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null);
+                        MediaDataController.getInstance(currentAccount).loadMedia(currentDialogId, 20, 0, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null, currentMediaSenderId);
                     } else if (!imagesArr.isEmpty()) {
                         setIsAboutToSwitchToIndex(switchingToIndex, true, true);
                     }
@@ -4693,6 +4698,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             int guid = (Integer) args[3];
             if ((uid == currentDialogId || uid == mergeDialogId) && guid == classGuid) {
                 loadingMoreImages = false;
+                if (currentMediaSenderId != 0 && args.length > 8 && Boolean.TRUE.equals(args[8])) return;
                 int loadIndex = uid == currentDialogId ? 0 : 1;
                 ArrayList<MessageObject> arr = (ArrayList<MessageObject>) args[2];
                 endReached[loadIndex] = (Boolean) args[5];
@@ -4769,7 +4775,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
                         if (!endReached[loadIndex]) {
                             loadingMoreImages = true;
-                            MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 40, loadFromMaxId, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null);
+                            MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 40, loadFromMaxId, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null, currentMediaSenderId);
                         }
                     }
                 } else {
@@ -15336,6 +15342,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             } else {
                 totalImagesCount = imagesArr.size();
             }
+            if (currentMediaSenderId != 0) {
+                sharedMediaType = placeProvider.getSenderMediaType();
+                totalImagesCount = Math.max(totalImagesCount, imagesArr.size());
+            }
             setImageIndex(index);
         } else if (photos != null) {
             if (sendPhotoType != SELECT_TYPE_NO_SELECT && !sendPhotoTypeIsGif && !sendPhotoTypeIsPollMedia && (sendPhotoType == 0 || sendPhotoType == 4 || (sendPhotoType == 2 || sendPhotoType == 5) && photos.size() > 1) && !disableSelection) {
@@ -15463,7 +15473,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     if (needSearchImageInArr && isFirstLoading) {
                         isFirstLoading = false;
                         loadingMoreImages = true;
-                        MediaDataController.getInstance(currentAccount).loadMedia(currentDialogId, 50, 0, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null);
+                        MediaDataController.getInstance(currentAccount).loadMedia(currentDialogId, 50, 0, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null, currentMediaSenderId);
                     }
                 } else */if (currentFiltered && parentChatActivity != null) {
                     ArrayList<MessageObject> messageObjects = parentChatActivity.getFilteredMessages();
@@ -15820,7 +15830,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         }
 
                         if (!placeProvider.loadMore()) {
-                            MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 40, loadFromMaxId, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null);
+                            MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 40, loadFromMaxId, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null, currentMediaSenderId);
                             loadingMoreImages = true;
                         }
                     }
@@ -15829,7 +15839,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         int loadFromMinId = imagesArr.get(0).getFeedRealId();
                         int loadIndex = 0;
                         if (!placeProvider.loadMore()) {
-                            MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 40, 0, loadFromMinId, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null);
+                            MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 40, 0, loadFromMinId, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null, currentMediaSenderId);
                             loadingMoreImages = true;
                         }
                     }
@@ -15848,7 +15858,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             }
                         }
 
-                        MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 80, loadFromMaxId, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null);
+                        MediaDataController.getInstance(currentAccount).loadMedia(loadIndex == 0 ? currentDialogId : mergeDialogId, 80, loadFromMaxId, 0, sharedMediaType, topicId, 1, classGuid, 0, currentFilterTag, null, currentMediaSenderId);
                         loadingMoreImages = true;
                     }
                     if (countView != null) {
@@ -18820,6 +18830,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         placeProvider = provider;
         mergeDialogId = mDialogId;
         currentDialogId = dialogId;
+        currentMediaSenderId = provider != null && dialogId != 0 ? provider.getMediaSenderId() : 0;
         currentFilterTag = chatActivity != null ? chatActivity.getFilterTag() : null;
         currentFilterQuery = chatActivity != null ? chatActivity.getFilterQuery() : null;
         currentFiltered = chatActivity != null && chatActivity.isFiltered();

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="SharedMediaFrom">От кого</string>
+    <string name="SharedMediaResetSender">Сбросить фильтр отправителя</string>
+    <string name="SharedMediaFromName">От кого — %1$s</string>
+    <string name="SharedMediaSenderEmpty">У этого отправителя здесь пока ничего нет</string>
+    <string name="SharedMediaSenderError">Не удалось загрузить сообщения</string>
+</resources>
