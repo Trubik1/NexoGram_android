@@ -142,6 +142,7 @@ import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import com.radolyn.ayugram.nexogram.NexogramFloorPriceLogic;
+import com.radolyn.ayugram.nexogram.NexogramGiftCaptionLogic;
 import org.telegram.ui.Components.ButtonSpan;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.ColoredImageSpan;
@@ -4993,12 +4994,10 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             CharSequence comment = null;
             if (details.message != null) {
                 TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                textPaint.setTextSize(dp(14));
-
-                comment = new SpannableStringBuilder(details.message.text);
-                MessageObject.addEntitiesToText(comment, details.message.entities, false, false, false, false);
-                comment = Emoji.replaceEmoji(comment, textPaint.getFontMetricsInt(), false);
-                comment = MessageObject.replaceAnimatedEmoji(comment, details.message.entities, textPaint.getFontMetricsInt());
+                textPaint.setTextSize(dp(12));
+                TLRPC.TL_textWithEntities original = NexogramGiftCaptionLogic.withMatchingEmoji(details.message,
+                        savedStarGift != null && savedStarGift.gift == gift ? savedStarGift.message : null);
+                comment = MessageObject.formatTextWithEntities(original, false, textPaint);
             }
             CharSequence date = LocaleController.getInstance().getFormatterYear().format(details.date * 1000L).replaceAll("\\.", "/");
             TableView.TableRowFullContent tableRow;
@@ -5483,7 +5482,8 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 //                tableView.addRow(getString(R.string.Gift2Status), getString(R.string.Gift2StatusNonUnique), getString(R.string.Gift2StatusUpgrade), this::openUpgrade);
 //            }
             if (savedStarGift.message != null && !TextUtils.isEmpty(savedStarGift.message.text) && !refunded) {
-                tableView.addFullRow(savedStarGift.message.text, savedStarGift.message.entities);
+                TLRPC.TL_textWithEntities caption = NexogramGiftCaptionLogic.message(savedStarGift);
+                if (caption != null) tableView.addFullRow(caption.text, caption.entities);
             }
 
             if (myProfile && savedStarGift.can_upgrade) {

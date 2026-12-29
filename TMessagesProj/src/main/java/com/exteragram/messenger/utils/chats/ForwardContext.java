@@ -51,5 +51,22 @@ public interface ForwardContext {
 
     class ForwardParams {
         public boolean noQuote;
+        private Boolean override;
+
+        public void set(boolean noQuote) {
+            this.noQuote = noQuote;
+            this.override = noQuote;
+        }
+
+        public boolean resolve(boolean defaultNoQuote) {
+            return override != null ? override : defaultNoQuote;
+        }
+
+        public boolean consume(boolean defaultNoQuote) {
+            boolean result = resolve(defaultNoQuote);
+            this.override = null;
+            this.noQuote = false;
+            return result;
+        }
     }
 }

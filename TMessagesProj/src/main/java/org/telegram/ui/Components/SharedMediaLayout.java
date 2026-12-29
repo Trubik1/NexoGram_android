@@ -88,7 +88,9 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.SharedMediaSearch;
 import org.telegram.messenger.SharedMediaSender;
+import org.telegram.messenger.SharedVoiceFilter;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -653,10 +655,39 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 senderFilter.id(), this::setMediaSender, resourcesProvider));
     }
 
+    private MediaSenderFilter scopeFor(int type) {
+        return type == MediaDataController.MEDIA_AUDIO ? voiceScope : senderFilter;
+    }
+
+    private void cancelVoiceRequests() {
+        if (voiceScope != senderFilter) profileActivity.getConnectionsManager().cancelRequestsForGuid(voiceScope.guid);
+    }
+
     private void cancelSenderRequests() {
+        cancelVoiceRequests();
         if (senderFilter.active()) {
             profileActivity.getConnectionsManager().cancelRequestsForGuid(senderFilter.guid);
         }
+    }
+
+    private MediaSenderFilter voiceScopeFor(SharedVoiceFilter filter) {
+        return senderFilter.forVoice(filter, filter == SharedVoiceFilter.BOTH ? senderFilter.guid : ConnectionsManager.generateClassGuid());
+    }
+
+    private void setVoiceFilter(SharedVoiceFilter filter) {
+        if (voiceScope.voiceFilter == filter || profileActivity.getParentActivity() == null) return;
+        cancelVoiceRequests();
+        closeActionMode(false);
+        voiceScope = voiceScopeFor(filter);
+        resetMediaBucket(MediaDataController.MEDIA_AUDIO);
+        MediaPage page = getMediaPage(TAB_VOICE);
+        if (page != null) {
+            page.listView.stopScroll();
+            page.layoutManager.scrollToPositionWithOffset(0, 0);
+        }
+        switchToCurrentSelectedMode(false);
+        if (!voiceScope.active()) loadFastScrollData(false);
+        delegate.updateSelectedMediaTabText();
     }
 
     private void setMediaSender(TLRPC.User user) {
@@ -669,6 +700,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         // Keep the profile preloader on its own guid, so filtered pages never populate it.
         senderFilter = new MediaSenderFilter(user, user == null ? profileActivity.getClassGuid() : ConnectionsManager.generateClassGuid());
+        voiceScope = voiceScopeFor(voiceScope.voiceFilter);
         for (int type = 0; type < sharedMediaData.length; type++) {
             if (MediaSenderFilter.dataForRequest(type) == type) {
                 resetMediaBucket(type);
@@ -696,7 +728,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         data.requestIndex = old.requestIndex + 1;
         data.filterType = old.filterType;
         data.max_id[0] = data.max_id[1] = Integer.MAX_VALUE;
-        if (!senderFilter.active()) fillMediaData(type);
+        if (!scopeFor(type).active()) fillMediaData(type);
         if (mergeDialogId != 0 && data.messagesDict[1].size() == 0) {
             data.max_id[1] = info != null ? info.migrated_from_max_id : 0;
             data.endReached[1] = false;
@@ -723,8 +755,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         data.loading = true;
         data.senderLoadFailed = false;
         int requestType = MediaSenderFilter.requestType(type, data.filterType);
+        MediaSenderFilter scope = scopeFor(type);
         profileActivity.getMediaDataController().loadMedia(loadIndex == 0 ? dialog_id : mergeDialogId, 50, maxId, minId,
-                requestType, topicId, 1, senderFilter.guid, data.requestIndex, null, null, senderFilter.id());
+                requestType, topicId, 1, scope.guid, data.requestIndex, null, null, scope.id(), scope.voiceFilter);
     }
 
     private void retrySenderPage(int type, SharedMediaData data) {
@@ -735,19 +768,24 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     private void updateSenderResults(int type) {
-        if (!senderFilter.active()) return;
+        if (!scopeFor(type).active()) return;
+        boolean byType = scopeFor(type).voiceFilter != SharedVoiceFilter.BOTH;
         SharedMediaData data = sharedMediaData[type];
         for (MediaPage page : mediaPages) {
             if (!MediaSenderFilter.supportsTab(page.selectedType) || MediaSenderFilter.dataForTab(page.selectedType) != type
                     || page.listView.getAdapter() != mediaAdapter(type)) continue;
             if (data.messages.isEmpty()) {
                 StickerEmptyView empty = page.emptyView;
-                empty.title.setText(getString(data.senderLoadFailed ? R.string.SharedMediaSenderError : R.string.SharedMediaSenderEmpty));
+                empty.title.setText(getString(data.senderLoadFailed ? R.string.SharedMediaSenderError
+                        : byType ? R.string.SharedMediaVoiceEmpty : R.string.SharedMediaSenderEmpty));
                 empty.subtitle.setText("");
                 empty.button.setVisibility(data.loading ? GONE : VISIBLE);
-                empty.button.setText(getString(data.senderLoadFailed ? R.string.Retry : R.string.SharedMediaResetSender), false);
+                empty.button.setText(getString(data.senderLoadFailed ? R.string.Retry
+                        : byType ? R.string.SharedMediaVoiceReset : R.string.SharedMediaResetSender), false);
                 empty.button.setOnClickListener(v -> {
+                    if (sharedMediaData[type] != data) return;
                     if (data.senderLoadFailed) retrySenderPage(type, data);
+                    else if (byType) setVoiceFilter(SharedVoiceFilter.BOTH);
                     else setMediaSender(null);
                 });
                 empty.showProgress(data.loading, false);
@@ -757,31 +795,38 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     public String senderMediaCounter(int tab) {
-        if (!senderFilter.active() || !MediaSenderFilter.supportsTab(tab)) return null;
+        if (!MediaSenderFilter.supportsTab(tab)) return null;
         int type = MediaSenderFilter.dataForTab(tab);
+        if (!scopeFor(type).active()) return null;
         SharedMediaData data = sharedMediaData[type];
         if (data.messages.isEmpty()) {
             if (data.senderLoadFailed) return getString(R.string.SharedMediaSenderError);
             return getString(data.endReached[0] && data.endReached[1] ? R.string.NoResult : R.string.Loading);
         }
         int count = Math.max(data.messages.size(), data.getTotalCount());
+        boolean partial = data.getTotalCount() == 0 && (!data.endReached[0] || !data.endReached[1]);
+        if (type == MediaDataController.MEDIA_AUDIO) {
+            int label = voiceScope.voiceFilter == SharedVoiceFilter.ROUND ? R.string.SharedMediaRoundVideos
+                    : voiceScope.voiceFilter == SharedVoiceFilter.VOICE ? R.string.SharedMediaVoiceNotes : R.string.SharedMediaVoiceBoth;
+            return getString(label) + " · " + (partial ? "≥ " : "") + count;
+        }
         String key;
         switch (MediaSenderFilter.requestType(type, data.filterType)) {
             case MediaDataController.MEDIA_PHOTOS_ONLY: key = "Photos"; break;
             case MediaDataController.MEDIA_VIDEOS_ONLY: key = "Videos"; break;
             case MediaDataController.MEDIA_FILE: key = "Files"; break;
-            case MediaDataController.MEDIA_AUDIO: key = "Voice"; break;
             case MediaDataController.MEDIA_URL: key = "Links"; break;
             case MediaDataController.MEDIA_MUSIC: key = "MusicFiles"; break;
             case MediaDataController.MEDIA_GIF: key = "GIFs"; break;
             case MEDIA_POLL: key = "ProfilePollsCount"; break;
             default: key = "Media";
         }
-        return LocaleController.formatPluralString(key, count);
+        String amount = LocaleController.formatPluralString(key, count);
+        return partial ? "≥ " + amount : amount;
     }
 
     private int senderPadding(int tab) {
-        return senderFilter.active() && MediaSenderFilter.supportsTab(tab) ? dp(MediaSenderChip.HEIGHT + 4) : 0;
+        return senderFilter.showsSender(tab) ? dp(MediaSenderChip.HEIGHT + 4) : 0;
     }
 
     private void updateSenderChip(MediaPage page) {
@@ -799,7 +844,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         setTopMargin(page.senderChip, pagesTabsTop + topLayoutPadding + dp(48 + 4));
     }
 
+    private boolean canFilterVoice(int type) {
+        return type == TAB_VOICE && dialog_id != 0 && !DialogObject.isEncryptedDialog(dialog_id);
+    }
+
     private boolean hasPhotoVideoOptions(int type) {
+        if (canFilterVoice(type)) return true;
         return canFilterBySender(type) && (simpleActionBar != null || !isSearchItemVisible(type)) || type == TAB_PHOTOVIDEO || (type == TAB_STORIES || isStoryAlbumPageType(type)) && TextUtils.isEmpty(getStoriesHashtag()) || type == TAB_ARCHIVED_STORIES || type == TAB_SAVED_DIALOGS || type == TAB_BOT_PREVIEWS || type == TAB_GIFTS && giftsContainer != null && giftsContainer.canFilter();
     }
 
@@ -1779,6 +1829,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     private SharedMediaData[] sharedMediaData = new SharedMediaData[9];
     private MediaSenderFilter senderFilter;
+    private MediaSenderFilter voiceScope;
     private SharedMediaPreloader sharedMediaPreloader;
 
     private final static int forward = 100;
@@ -1892,6 +1943,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         dialog_id = did;
         senderFilter = new MediaSenderFilter(null, parent.getClassGuid());
+        voiceScope = senderFilter;
 
         for (int a = 0; a < sharedMediaData.length; a++) {
             sharedMediaData[a] = new SharedMediaData();
@@ -4701,7 +4753,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
 
     private boolean fillMediaData(int type) {
-        if (senderFilter.active() || type == MEDIA_PHOTOVIDEO && sharedMediaData[type].filterType != FILTER_PHOTOS_AND_VIDEOS) {
+        if (scopeFor(type).active() || type == MEDIA_PHOTOVIDEO && sharedMediaData[type].filterType != FILTER_PHOTOS_AND_VIDEOS) {
             return false;
         }
         SharedMediaData[] mediaData = sharedMediaPreloader.getSharedMediaData();
@@ -5141,9 +5193,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         for (int k = 0; k < supportedFastScrollTypes.length; k++) {
             int type = supportedFastScrollTypes[k];
-            if ((sharedMediaData[type].fastScrollDataLoaded && !force) || DialogObject.isEncryptedDialog(dialog_id)) {
-                return;
-            }
+            if (DialogObject.isEncryptedDialog(dialog_id)) return;
+            if (scopeFor(type).active() || sharedMediaData[type].fastScrollDataLoaded && !force) continue;
             sharedMediaData[type].fastScrollDataLoaded = false;
             TLRPC.TL_messages_getSearchResultsPositions req = new TLRPC.TL_messages_getSearchResultsPositions();
             if (type == 0) {
@@ -6200,8 +6251,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             boolean fromStart = (boolean) args[6];
             if (type < 0 || type >= sharedMediaData.length || (uid != dialog_id && uid != mergeDialogId)) return;
 
-            if (senderFilter.accepts(guid, requestIndex, sharedMediaData[type].requestIndex)) {
-                if (senderFilter.active() && args.length > 8 && Boolean.TRUE.equals(args[8])) {
+            if (scopeFor(type).accepts(guid, requestIndex, sharedMediaData[type].requestIndex)) {
+                if (scopeFor(type).active() && args.length > 8 && Boolean.TRUE.equals(args[8])) {
                     SharedMediaData data = sharedMediaData[type];
                     data.loading = false;
                     data.senderLoadFailed = true;
@@ -6216,7 +6267,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
                 boolean enc = DialogObject.isEncryptedDialog(dialog_id);
                 int loadIndex = uid == dialog_id ? 0 : 1;
-                if (senderFilter.active() || type != 0 && type != 1 && type != 2 && type != 4) {
+                if (scopeFor(type).active() || type != 0 && type != 1 && type != 2 && type != 4) {
                     sharedMediaData[type].setTotalCount(loadIndex, (Integer) args[1]);
                 }
 
@@ -6331,7 +6382,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
                 updateSenderResults(type);
                 scrolling = true;
-            } else if (!senderFilter.active() && sharedMediaPreloader != null && sharedMediaData[type].messages.isEmpty() && !sharedMediaData[type].loadingAfterFastScroll) {
+            } else if (!scopeFor(type).active() && sharedMediaPreloader != null && sharedMediaData[type].messages.isEmpty() && !sharedMediaData[type].loadingAfterFastScroll) {
                 if (fillMediaData(type)) {
                     RecyclerListView.Adapter adapter = mediaAdapter(type);
                     if (adapter != null) {
@@ -6426,11 +6477,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     if (type < 0 || type >= sharedMediaData.length) continue;
                     if (type == MEDIA_PHOTOVIDEO && (sharedMediaData[type].filterType == FILTER_PHOTOS_ONLY && !obj.isPhoto()
                             || sharedMediaData[type].filterType == FILTER_VIDEOS_ONLY && obj.isPhoto())) continue;
+                    if (type == MediaDataController.MEDIA_AUDIO && !voiceScope.voiceFilter.includes(obj.isRoundVideo())) continue;
                     // Do not turn a live update into an incomplete first page on an unopened tab.
-                    if (senderFilter.active() && sharedMediaData[type].messages.isEmpty() && !sharedMediaData[type].endReached[0]) continue;
+                    if (scopeFor(type).active() && sharedMediaData[type].messages.isEmpty() && !sharedMediaData[type].endReached[0]) continue;
                     if (sharedMediaData[type].startReached && sharedMediaData[type].addMessage(obj, obj.getDialogId() == dialog_id ? 0 : 1, true, enc)) {
                         updated = true;
-                        if (senderFilter.active()) {
+                        if (scopeFor(type).active()) {
                             sharedMediaData[type].totalCount[0]++;
                             updateSenderResults(type);
                         }
@@ -7208,6 +7260,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
         int a = animated ? 1 : 0;
         updateSenderChip(mediaPages[a]);
+        // The sender can change while the search adapter stays attached.
+        mediaPages[a].listView.setPadding(
+            mediaPages[a].listView.getPaddingLeft(),
+            (mediaPages[a].listView.hintPaddingTop = getPagePaddingTop(mediaPages[a].selectedType)),
+            mediaPages[a].listView.getPaddingRight(),
+            (mediaPages[a].listView.hintPaddingBottom = getPagePaddingBottom(isStoriesView()))
+        );
         FrameLayout.LayoutParams layoutParams = (LayoutParams) mediaPages[a].getLayoutParams();
         layoutParams.topMargin = dp(mediaPageTopMargin());
         // only the photos page goes past the sides by its -1dp margins, the page keeps them after it otherwise
@@ -7342,12 +7401,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (mediaPages[a].selectedType == TAB_STORIES || isStoryAlbumPageType(mediaPages[a].selectedType)) {
                 layoutParams.topMargin = dp(mediaPageTopMargin());
             }
-            mediaPages[a].listView.setPadding(
-                mediaPages[a].listView.getPaddingLeft(),
-                (mediaPages[a].listView.hintPaddingTop = getPagePaddingTop(mediaPages[a].selectedType)),
-                mediaPages[a].listView.getPaddingRight(),
-                (mediaPages[a].listView.hintPaddingBottom = getPagePaddingBottom(isStoriesView()))
-            );
 
             if (mediaPages[a].selectedType == TAB_PHOTOVIDEO) {
                 if (currentAdapter != photoVideoAdapter) {
@@ -8218,7 +8271,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
         @Override
         public int getItemCount() {
-            if (senderFilter.active() && sharedMediaData[currentType].messages.isEmpty()) return 0;
+            if (scopeFor(currentType).active() && sharedMediaData[currentType].messages.isEmpty()) return 0;
             if (sharedMediaData[currentType].loadingAfterFastScroll) {
                 return sharedMediaData[currentType].getTotalCount();
             }
@@ -9322,8 +9375,15 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         private ArrayList<MessageObject> searchResult = new ArrayList<>();
         private Runnable searchRunnable;
         protected ArrayList<MessageObject> globalSearch = new ArrayList<>();
-        private int reqId = 0;
+        private SharedMediaSearch pendingSearch;
         private int lastReqId;
+
+        private void cancelPendingSearch() {
+            if (pendingSearch == null) return;
+            int requestId = pendingSearch.cancel();
+            pendingSearch = null;
+            if (requestId != 0) profileActivity.getConnectionsManager().cancelRequest(requestId, true);
+        }
         private int currentType;
         private int searchesInProgress;
         private int searchGeneration;
@@ -9337,9 +9397,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             if (DialogObject.isEncryptedDialog(did)) {
                 return;
             }
-            if (reqId != 0) {
-                profileActivity.getConnectionsManager().cancelRequest(reqId, true);
-                reqId = 0;
+            if (pendingSearch != null) {
+                cancelPendingSearch();
                 searchesInProgress--;
             }
             if (query == null || query.length() == 0) {
@@ -9351,11 +9410,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
             req.limit = 50;
             req.offset_id = max_id;
-            if (currentType == 1) {
+            if (currentType == TAB_FILES) {
                 req.filter = new TLRPC.TL_inputMessagesFilterDocument();
-            } else if (currentType == 3) {
+            } else if (currentType == TAB_LINKS) {
                 req.filter = new TLRPC.TL_inputMessagesFilterUrl();
-            } else if (currentType == 4) {
+            } else if (currentType == TAB_AUDIO) {
                 req.filter = new TLRPC.TL_inputMessagesFilterMusic();
             }
             req.q = query;
@@ -9370,27 +9429,20 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
             }
             final MediaSenderFilter scope = senderFilter;
-            if (req.peer == null || scope.active() && !SharedMediaSender.applyTo(req, scope.id(),
-                    profileActivity.getMessagesController().getInputPeer(scope.id()))) {
-                return;
-            }
-            final long selfId = profileActivity.getUserConfig().getClientUserId();
+            if (req.peer == null) return;
             final int currentReqId = ++lastReqId;
             searchesInProgress++;
-            reqId = profileActivity.getConnectionsManager().sendRequest(req, (response, error) -> {
+            pendingSearch = profileActivity.getMediaDataController().searchMedia(req, did, scope.id(), scope.guid,
+                    ConnectionsManager.RequestFlagFailOnServerErrors, (response, error) -> {
                 final ArrayList<MessageObject> messageObjects = new ArrayList<>();
-                if (error == null) {
-                    TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
-                    for (int a = 0; a < res.messages.size(); a++) {
-                        TLRPC.Message message = res.messages.get(a);
-                        if (!SharedMediaSender.matches(scope.id(), message, did, selfId) || max_id != 0 && message.id > max_id) {
-                            continue;
-                        }
+                if (error == null && response instanceof TLRPC.messages_Messages res) {
+                    for (TLRPC.Message message : res.messages) {
+                        if (max_id != 0 && message.id >= max_id) continue;
                         messageObjects.add(new MessageObject(profileActivity.getCurrentAccount(), message, false, true));
                     }
                 }
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (reqId != 0 && currentReqId == lastReqId && scope == senderFilter) {
+                    if (pendingSearch != null && currentReqId == lastReqId && scope == senderFilter) {
                         int oldItemCounts = getItemCount();
                         globalSearch = messageObjects;
                         searchesInProgress--;
@@ -9411,11 +9463,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                         }
                         notifyDataSetChanged();
-                        reqId = 0;
+                        pendingSearch = null;
                     }
                 });
-            }, ConnectionsManager.RequestFlagFailOnServerErrors);
-            profileActivity.getConnectionsManager().bindRequestToGuid(reqId, scope.guid);
+            });
         }
 
         private void cancelSearch() {
@@ -9425,10 +9476,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 AndroidUtilities.cancelRunOnUIThread(searchRunnable);
                 searchRunnable = null;
             }
-            if (reqId != 0) {
-                profileActivity.getConnectionsManager().cancelRequest(reqId, true);
-                reqId = 0;
-            }
+            cancelPendingSearch();
             searchesInProgress = 0;
         }
 
@@ -9451,13 +9499,16 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
                 AndroidUtilities.runOnUIThread(searchRunnable = () -> {
                     if (generation != searchGeneration) return;
-                    if (!sharedMediaData[currentType].messages.isEmpty() && (currentType == 1 || currentType == 4)) {
-                        MessageObject messageObject = sharedMediaData[currentType].messages.get(sharedMediaData[currentType].messages.size() - 1);
-                        queryServerSearch(query, messageObject.getId(), messageObject.getDialogId(), dialog_id == profileActivity.getUserConfig().getClientUserId() ? messageObject.getSavedDialogId() : topicId);
-                    } else if (currentType == TAB_LINKS || senderFilter.active()) {
+                    ArrayList<MessageObject> loaded = sharedMediaData[currentType].messages;
+                    MessageObject last = loaded.isEmpty() ? null : loaded.get(loaded.size() - 1);
+                    int offset = MediaSenderFilter.searchOffset(currentType, last == null ? 0 : last.getId());
+                    if (offset > 0) {
+                        long topic = dialog_id == profileActivity.getUserConfig().getClientUserId() ? last.getSavedDialogId() : topicId;
+                        queryServerSearch(query, offset, last.getDialogId(), topic);
+                    } else {
                         queryServerSearch(query, 0, dialog_id, topicId);
                     }
-                    if (currentType == 1 || currentType == 4) {
+                    if (currentType == TAB_FILES || currentType == TAB_AUDIO) {
                         final ArrayList<MessageObject> copy = new ArrayList<>(sharedMediaData[currentType].messages);
                         searchesInProgress++;
                         Utilities.searchQueue.postRunnable(() -> {
@@ -13237,8 +13288,19 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     private boolean fillOptions(int tab, OptionsSink o) {
         if (canFilterBySender(tab)) {
             o.add(R.drawable.msg_usersearch, getString(R.string.SharedMediaFrom), false, true, this::showSenderPicker);
-            if (tab != TAB_PHOTOVIDEO) return true;
+            if (tab != TAB_PHOTOVIDEO && !canFilterVoice(tab)) return true;
             o.addGap();
+        }
+        if (canFilterVoice(tab)) {
+            ActionBarMenuSubItem voices = o.addChecked(getString(R.string.SharedMediaVoiceNotes));
+            ActionBarMenuSubItem rounds = o.addChecked(getString(R.string.SharedMediaRoundVideos));
+            voices.setChecked(voiceScope.voiceFilter.voice);
+            rounds.setChecked(voiceScope.voiceFilter.round);
+            Runnable apply = () -> setVoiceFilter(SharedVoiceFilter.of(
+                    voices.getCheckView().isChecked(), rounds.getCheckView().isChecked()));
+            voices.setOnClickListener(v -> toggleMediaTypeOption(voices, rounds, apply));
+            rounds.setOnClickListener(v -> toggleMediaTypeOption(rounds, voices, apply));
+            return true;
         }
         final boolean isStories = isAnyStoryPageType(tab);
         final int currentAccount = profileActivity.getCurrentAccount();
@@ -13387,7 +13449,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         return true;
     }
 
-    /** Photos or videos: one of them stays checked, an attempt to uncheck the last one shakes it. */
+    /** Keep at least one of the two media types selected. */
     private void toggleMediaTypeOption(ActionBarMenuSubItem item, ActionBarMenuSubItem other, Runnable apply) {
         if (changeTypeAnimation) {
             return;

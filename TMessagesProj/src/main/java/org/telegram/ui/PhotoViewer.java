@@ -206,6 +206,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SecureDocument;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.SharedMediaSender;
 import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
@@ -4802,6 +4803,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                     }
                     if (opennedFromMedia) {
+                        if (currentMediaSenderId != 0) {
+                            totalImagesCount = Math.max(totalImagesCount, startOffset + imagesArr.size());
+                        }
                         if (added == 0 && !fromStart) {
                             totalImagesCount = startOffset + imagesArr.size();
                             totalImagesCountMerge = 0;
@@ -15819,7 +15823,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             } else if (totalImagesCount + totalImagesCountMerge != 0 && !needSearchImageInArr) {
                 if (opennedFromMedia) {
-                    if (startOffset + imagesArr.size() < totalImagesCount + totalImagesCountMerge && !loadingMoreImages && switchingToIndex > imagesArr.size() - 5) {
+                    boolean moreFromSender = SharedMediaSender.hasMore(currentMediaSenderId, endReached[0], endReached[1]);
+                    if ((moreFromSender || startOffset + imagesArr.size() < totalImagesCount + totalImagesCountMerge)
+                            && !loadingMoreImages && switchingToIndex > imagesArr.size() - 5) {
                         int loadFromMaxId = imagesArr.isEmpty() ? 0 : imagesArr.get(imagesArr.size() - 1).getFeedRealId();
                         int loadIndex = 0;
                         if (endReached[loadIndex] && mergeDialogId != 0) {

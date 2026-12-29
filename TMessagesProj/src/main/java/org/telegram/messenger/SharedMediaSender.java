@@ -26,6 +26,11 @@ public final class SharedMediaSender {
         return dialogId > 0 ? (message.out ? selfId : dialogId) : 0;
     }
 
+    /** A locally filtered page has no server total. The gallery must still allow paging. */
+    public static boolean hasMore(long senderId, boolean dialogDone, boolean migratedDialogDone) {
+        return senderId != 0 && (!dialogDone || !migratedDialogDone);
+    }
+
     public static boolean matches(long senderId, TLRPC.Message message, long dialogId, long selfId) {
         return senderId == 0 || senderId == userId(message, dialogId, selfId);
     }

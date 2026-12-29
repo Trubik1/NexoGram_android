@@ -2,6 +2,7 @@ package org.telegram.ui.Components;
 
 import org.junit.Test;
 import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.SharedVoiceFilter;
 import org.telegram.tgnet.TLRPC;
 
 import static org.junit.Assert.*;
@@ -34,6 +35,54 @@ public class MediaSenderFilterTest {
         assertEquals(0, MediaSenderFilter.dataForRequest(videos));
         assertEquals(MediaDataController.MEDIA_FILE,
                 MediaSenderFilter.requestType(SharedMediaLayout.TAB_FILES, SharedMediaLayout.FILTER_PHOTOS_ONLY));
+    }
+
+    @Test public void voiceScopeHasIndependentRequestsAndRetainsSender() {
+        TLRPC.User user = new TLRPC.TL_user();
+        user.id = 7_000_000_000L;
+        MediaSenderFilter sender = new MediaSenderFilter(user, 12);
+        MediaSenderFilter rounds = sender.forVoice(SharedVoiceFilter.ROUND, 13);
+        assertEquals(user.id, rounds.id());
+        assertTrue(rounds.active());
+        assertTrue(rounds.accepts(13, 1, 1));
+        assertFalse(rounds.accepts(12, 1, 1));
+        assertFalse(sender.accepts(13, 1, 1));
+        assertSame(SharedVoiceFilter.BOTH, sender.voiceFilter);
+        assertSame(sender, sender.forVoice(SharedVoiceFilter.BOTH, 14));
+    }
+
+    @Test public void voiceTypeCanRemainActiveWhenAuthorIsCleared() {
+        MediaSenderFilter all = new MediaSenderFilter(null, 25);
+        MediaSenderFilter voices = all.forVoice(SharedVoiceFilter.VOICE, 26);
+        assertEquals(0, voices.id());
+        assertTrue(voices.active());
+        assertFalse(all.active());
+        assertFalse(voices.accepts(25, 1, 1));
+        assertTrue(voices.voiceFilter.includes(false));
+        assertFalse(voices.voiceFilter.includes(true));
+    }
+
+    @Test public void onlyUserSelectionsReserveSpaceForTheSenderChip() {
+        TLRPC.User user = new TLRPC.TL_user();
+        user.id = 129L;
+        MediaSenderFilter sender = new MediaSenderFilter(user, 31);
+        MediaSenderFilter cleared = new MediaSenderFilter(null, 32);
+        assertTrue(sender.showsSender(SharedMediaLayout.TAB_FILES));
+        assertTrue(sender.showsSender(SharedMediaLayout.TAB_LINKS));
+        assertTrue(sender.showsSender(SharedMediaLayout.TAB_AUDIO));
+        assertFalse(sender.showsSender(SharedMediaLayout.TAB_GIFTS));
+        assertFalse(cleared.showsSender(SharedMediaLayout.TAB_FILES));
+        assertFalse(cleared.forVoice(SharedVoiceFilter.ROUND, 33).showsSender(SharedMediaLayout.TAB_VOICE));
+    }
+
+    @Test public void senderChangesRestartTextSearchWithoutUsingInvalidCursors() {
+        for (int type : new int[]{SharedMediaLayout.TAB_FILES, SharedMediaLayout.TAB_AUDIO}) {
+            assertEquals(507, MediaSenderFilter.searchOffset(type, 507));
+            assertEquals(0, MediaSenderFilter.searchOffset(type, 0));
+            assertEquals(0, MediaSenderFilter.searchOffset(type, -2));
+            assertEquals(0, MediaSenderFilter.searchOffset(type, Integer.MAX_VALUE));
+        }
+        assertEquals(0, MediaSenderFilter.searchOffset(SharedMediaLayout.TAB_LINKS, 507));
     }
 
     @Test public void staleResponsesCannotReplaceTheNextSelection() {

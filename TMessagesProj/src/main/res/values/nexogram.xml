@@ -5,4 +5,9 @@
     <string name="SharedMediaFromName">From %1$s</string>
     <string name="SharedMediaSenderEmpty">No matching messages from this sender</string>
     <string name="SharedMediaSenderError">Could not load messages</string>
+    <string name="SharedMediaVoiceNotes">Voice messages</string>
+    <string name="SharedMediaRoundVideos">Video notes</string>
+    <string name="SharedMediaVoiceEmpty">No messages of this type</string>
+    <string name="SharedMediaVoiceReset">Show both types</string>
+    <string name="SharedMediaVoiceBoth">Voice and video notes</string>
 </resources>

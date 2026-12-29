@@ -5,4 +5,9 @@
     <string name="SharedMediaFromName">От кого — %1$s</string>
     <string name="SharedMediaSenderEmpty">У этого отправителя здесь пока ничего нет</string>
     <string name="SharedMediaSenderError">Не удалось загрузить сообщения</string>
+    <string name="SharedMediaVoiceNotes">Голосовые</string>
+    <string name="SharedMediaRoundVideos">Кружки</string>
+    <string name="SharedMediaVoiceEmpty">Сообщений этого типа нет</string>
+    <string name="SharedMediaVoiceReset">Показать оба типа</string>
+    <string name="SharedMediaVoiceBoth">Голосовые и кружки</string>
 </resources>

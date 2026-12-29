@@ -62,6 +62,8 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.QueryProductDetailsParams;
+import com.radolyn.ayugram.nexogram.NexogramConfig;
+import com.radolyn.ayugram.nexogram.NexogramGiftCaptionLogic;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BillingController;
@@ -1358,7 +1360,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
         private final StarsBackgroundView priceBackground;
         private final TextView priceView;
         private final TextView starsPriceView;
-        private final TextView giftCaptionView;
+        private final AnimatedEmojiSpan.TextViewEmojis giftCaptionView;
 
         private Runnable cancel;
 
@@ -1432,14 +1434,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
 
             priceBackground.setBackground(new StarsBackground(Theme.isCurrentThemeDark() ? 0x1EEBA52D : 0x40E8AB02));
 
-            giftCaptionView = new TextView(context);
+            giftCaptionView = new AnimatedEmojiSpan.TextViewEmojis(context);
             giftCaptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f);
             giftCaptionView.setTypeface(AndroidUtilities.bold());
-            giftCaptionView.setSingleLine(true);
+            giftCaptionView.setMaxLines(1);
             giftCaptionView.setEllipsize(TextUtils.TruncateAt.END);
             giftCaptionView.setGravity(Gravity.CENTER);
             giftCaptionView.setPadding(dp(6), dp(1), dp(6), dp(1));
-            giftCaptionView.setVisibility(View.GONE);
+            hideGiftCaption();
             card.addView(giftCaptionView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 5, 0, 5, 5));
 
             starsPriceView = new TextView(context);
@@ -1891,7 +1893,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             imageView.setLayoutParams(imageViewLayoutParams);
 
             priceLayout.setVisibility(View.VISIBLE);
-            giftCaptionView.setVisibility(View.GONE);
+            hideGiftCaption();
             priceView.setPadding(dp(10), 0, dp(10), 0);
             priceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             priceView.setText(tier.getFormattedPrice());
@@ -2006,7 +2008,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
 
             priceLayout.setVisibility(inCrafting && !inResalePage ? View.GONE : View.VISIBLE);
             priceView.setVisibility(inCrafting && !inResalePage ? View.GONE : View.VISIBLE);
-            giftCaptionView.setVisibility(View.GONE);
+            hideGiftCaption();
             priceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             if (mine) {
                 priceView.setPadding(dp(10), 0, dp(10), 0);
@@ -2103,6 +2105,11 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             return 0;
         }
 
+        private void hideGiftCaption() {
+            if (giftCaptionView.getText().length() > 0) giftCaptionView.setText(null);
+            giftCaptionView.setVisibility(View.GONE);
+        }
+
         private TL_stars.SavedStarGift lastUserGift;
 
         public boolean setStarsGift(TL_stars.SavedStarGift userGift, boolean noprice, boolean inCollection) {
@@ -2188,14 +2195,13 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                 }
             }
 
-            final String nexogramCaption = com.radolyn.ayugram.nexogram.NexogramGiftCaptionLogic.resolveCaption(
-                    userGift, com.radolyn.ayugram.nexogram.NexogramConfig.isShowGiftCaptions());
-            final boolean showCaption = !TextUtils.isEmpty(nexogramCaption);
+            final TLRPC.TL_textWithEntities caption = noprice
+                    ? NexogramGiftCaptionLogic.preview(userGift, NexogramConfig.isShowGiftCaptions()) : null;
 
             if (backdrop != null && userGift.gift.resell_amount != null && !isLotWithoutWallet(userGift.gift)) {
                 priceLayout.setVisibility(View.VISIBLE);
                 priceView.setVisibility(View.VISIBLE);
-                giftCaptionView.setVisibility(View.GONE);
+                hideGiftCaption();
                 imageViewLayoutParams.topMargin = 0;
                 imageViewLayoutParams.bottomMargin = 0;
                 priceView.setPadding(dp(8), 0, dp(10), 0);
@@ -2225,10 +2231,10 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                 if (noprice) {
                     priceLayout.setVisibility(View.GONE);
                     priceView.setVisibility(View.GONE);
-                    if (showCaption) {
+                    if (caption != null) {
                         imageViewLayoutParams.topMargin = dp(4);
                         imageViewLayoutParams.bottomMargin = dp(20);
-                        giftCaptionView.setText(nexogramCaption);
+                        giftCaptionView.setText(MessageObject.formatTextWithEntities(caption, false, giftCaptionView.getPaint()));
                         giftCaptionView.setTextColor(backdrop != null
                                 ? 0xEEFFFFFF
                                 : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
@@ -2239,14 +2245,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                     } else {
                         imageViewLayoutParams.topMargin = dp(12);
                         imageViewLayoutParams.bottomMargin = dp(12);
-                        giftCaptionView.setVisibility(View.GONE);
+                        hideGiftCaption();
                     }
                 } else {
                     priceLayout.setVisibility(View.VISIBLE);
                     priceView.setVisibility(View.VISIBLE);
                     imageViewLayoutParams.topMargin = 0;
                     imageViewLayoutParams.bottomMargin = 0;
-                    giftCaptionView.setVisibility(View.GONE);
+                    hideGiftCaption();
                 }
                 if (unique) {
                     priceView.setPadding(dp(8), 0, dp(8), 0);

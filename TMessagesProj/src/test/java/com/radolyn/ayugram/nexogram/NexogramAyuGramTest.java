@@ -169,6 +169,24 @@ public class NexogramAyuGramTest {
     }
 
     @Test
+    public void elapsedTimeIsOptInAndIndependentOfGiftCaptions() {
+        assertFalse(NexogramConfig.isElapsedTimeEnabled());
+        assertTrue(NexogramConfig.isShowGiftCaptions());
+
+        NexogramConfig.setElapsedTimeEnabled(true);
+        assertTrue(NexogramConfig.isElapsedTimeEnabled());
+        assertTrue(NexogramConfig.isShowGiftCaptions());
+
+        NexogramConfig.setShowGiftCaptions(false);
+        assertTrue(NexogramConfig.isElapsedTimeEnabled());
+        assertFalse(NexogramConfig.isShowGiftCaptions());
+
+        NexogramConfig.setElapsedTimeEnabled(false);
+        assertFalse(NexogramConfig.isElapsedTimeEnabled());
+        assertFalse(NexogramConfig.isShowGiftCaptions());
+    }
+
+    @Test
     public void layoutConverter_convertsEnRuAndRuEn() {
         assertEquals("привет", NexogramLayoutConverter.convert("ghbdtn"));
         assertEquals("Привет", NexogramLayoutConverter.convert("Ghbdtn"));
