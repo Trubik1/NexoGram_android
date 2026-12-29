@@ -431,6 +431,14 @@ public final class NexogramConfig {
         prefs().edit().putString("vault_chat_ids", sb.toString()).apply();
     }
 
+    public static boolean isElapsedTimeEnabled() {
+        return prefs().getBoolean("show_elapsed_time", false);
+    }
+
+    public static void setElapsedTimeEnabled(boolean enabled) {
+        prefs().edit().putBoolean("show_elapsed_time", enabled).apply();
+    }
+
     public static boolean isShowGiftCaptions() {
         return prefs().getBoolean("show_gift_captions", true);
     }

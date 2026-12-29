@@ -292,6 +292,7 @@ import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.CrossfadeDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.DotDividerSpan;
+import org.telegram.ui.Components.ElapsedTimeLabels;
 import org.telegram.ui.Components.EmojiPacksAlert;
 import org.telegram.ui.Components.FiltersListBottomSheet;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
@@ -3039,6 +3040,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(refreshLastSeen);
         if (viewPositionWatcher != null) {
             viewPositionWatcher.shutdown();
             viewPositionWatcher = null;
@@ -10987,6 +10989,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onPause() {
+        AndroidUtilities.cancelRunOnUIThread(refreshLastSeen);
         super.onPause();
         if (undoView != null) {
             undoView.hide(true, 0);
@@ -12882,7 +12885,26 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private MessagesController.PeerColor peerColor;
 
+    private final Runnable refreshLastSeen = this::refreshProfileLastSeen;
+
+    private String formatProfileLastSeen(TLRPC.User user, boolean shortStatus) {
+        int width = onlineTextView == null ? 0 : onlineTextView.getMeasuredWidth()
+                - onlineTextView.getPaddingLeft() - onlineTextView.getPaddingRight();
+        return ElapsedTimeLabels.status(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null, null,
+                onlineTextView == null ? null : onlineTextView.getTextPaint(), width, refreshLastSeen);
+    }
+
+    private void refreshProfileLastSeen() {
+        if (isPaused() || onlineTextView == null || userId == 0) return;
+        TLRPC.User user = getMessagesController().getUser(userId);
+        if (user == null) return;
+        isOnline[0] = false;
+        profileStatusText = formatProfileLastSeen(user, user.photo != null && user.photo.personal);
+        updateOnlineText(false);
+    }
+
     private void updateProfileData(boolean reload) {
+        AndroidUtilities.cancelRunOnUIThread(refreshLastSeen);
         if (avatarContainer == null || nameTextView == null || getParentActivity() == null) {
             return;
         }
@@ -12995,7 +13017,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
                         isOnline[0] = false;
-                        newString2 = LocaleController.formatUserStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                        newString2 = formatProfileLastSeen(user, shortStatus);
                         if (onlineTextView != null && !mediaHeaderVisible) {
                             int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
                             onlineTextView.setTag(key);
@@ -13019,7 +13041,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             } else {
                 isOnline[0] = false;
-                newString2 = LocaleController.formatUserStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                newString2 = formatProfileLastSeen(user, shortStatus);
                 hiddenStatusButton = user != null && !isOnline[0] && !getUserConfig().isPremium() && user.status != null && (user.status instanceof TLRPC.TL_userStatusRecently || user.status instanceof TLRPC.TL_userStatusLastMonth || user.status instanceof TLRPC.TL_userStatusLastWeek) && user.status.by_me;
                 if (onlineTextView != null && !mediaHeaderVisible) {
                     int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
@@ -13225,7 +13247,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         newString2 = getString(R.string.StarRatingLevelNegative).toLowerCase(Locale.ROOT);
                     } else {
                         isOnline[0] = false;
-                        newString2 = LocaleController.formatUserStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                        newString2 = formatProfileLastSeen(user, shortStatus);
                         if (onlineTextView != null && !mediaHeaderVisible) {
                             int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
                             onlineTextView.setTag(key);

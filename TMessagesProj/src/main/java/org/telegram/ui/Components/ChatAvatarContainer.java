@@ -1202,6 +1202,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     public void onDestroy(boolean force) {
+        AndroidUtilities.cancelRunOnUIThread(refreshLastSeen);
         if (sharedMediaPreloader != null) {
             sharedMediaPreloader.onDestroy(parentFragment);
         }
@@ -1254,7 +1255,14 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     private boolean showingSavedMessagesHint;
 
+    private final Runnable refreshLastSeen = () -> {
+        if (isAttachedToWindow() && isShown() && parentFragment != null && !parentFragment.isPaused()) {
+            updateSubtitle(false);
+        }
+    };
+
     public void updateSubtitle(boolean animated) {
+        AndroidUtilities.cancelRunOnUIThread(refreshLastSeen);
         if (parentFragment == null) {
             return;
         }
@@ -1412,7 +1420,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     newStatus = UserObject.getBotStatus(user);
                 } else {
                     isOnline[0] = false;
-                    newStatus = LocaleController.formatUserStatus(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null, new boolean[1]);
+                    int available = getMeasuredWidth() - dp((avatarImageView.getVisibility() == VISIBLE ? avatarSizeInDp + 12 : 0) + 26);
+                    newStatus = ElapsedTimeLabels.status(currentAccount, user, isOnline,
+                            allowShorterStatus ? statusMadeShorter : null, new boolean[1], getSubtitlePaint(), available, refreshLastSeen);
                     useOnlineColor = isOnline[0];
                 }
                 newSubtitle = newStatus;
@@ -1705,6 +1715,11 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (parentFragment != null && parentFragment.getCurrentUser() != null
+                && com.radolyn.ayugram.nexogram.NexogramConfig.isElapsedTimeEnabled()) {
+            AndroidUtilities.cancelRunOnUIThread(refreshLastSeen);
+            AndroidUtilities.runOnUIThread(refreshLastSeen);
+        }
         if (parentFragment != null) {
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdateConnectionState);
             NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
@@ -1727,6 +1742,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     @Override
     protected void onDetachedFromWindow() {
+        AndroidUtilities.cancelRunOnUIThread(refreshLastSeen);
         super.onDetachedFromWindow();
         if (parentFragment != null) {
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);

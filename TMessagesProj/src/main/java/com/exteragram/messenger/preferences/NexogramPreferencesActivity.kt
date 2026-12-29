@@ -11,6 +11,7 @@ import com.radolyn.ayugram.nexogram.NexogramConfig
 import com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper
 import com.radolyn.ayugram.nexogram.NexogramUpdater
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.Theme
@@ -57,7 +58,8 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         ANTI_TTL,
         ANTI_TTL_ARCHIVE,
         VOICE_RECORD_COLOR,
-        CHECK_UPDATES;
+        CHECK_UPDATES,
+        ELAPSED_TIME;
 
         val id: Int = ordinal + 100
     }
@@ -107,6 +109,8 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
         items.add(UItem.asShadow("При заданном API-ключе входящие голосовые сообщения и кружки расшифровываются без Telegram Premium, а лайв-диктовка при записи работает нативно через встроенный движок Telegram."))
 
         items.add(UItem.asHeader("Интерфейс и эффекты"))
+        items.add(UItem.asCheck(ItemId.ELAPSED_TIME.id, getString(R.string.NexogramElapsedTime),
+            getString(R.string.NexogramElapsedTimeHint), true).setChecked(NexogramConfig.isElapsedTimeEnabled()))
         items.add(UItem.asCheck(ItemId.SHOW_GIFT_CAPTIONS.id, "Подписи под подарками").setChecked(NexogramConfig.isShowGiftCaptions()))
         items.add(UItem.asButton(ItemId.VOICE_RECORD_COLOR.id, "Цвет записи голосовых и диктовки", com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.formatVoiceColorLabel(NexogramConfig.getVoiceRecordColor())))
         items.add(UItem.asButton(ItemId.BLACK_HOLE_DELETE.id, "Анимация удаления сообщений", getDeleteAnimationLabel(NexogramConfig.getDeleteAnimationStyle())))
@@ -263,6 +267,10 @@ class NexogramPreferencesActivity : BasePreferencesActivity() {
             }
             ItemId.AUTO_TRANSCRIBE -> {
                 NexogramConfig.setAutoTranscribeVoice(!NexogramConfig.isAutoTranscribeVoice())
+                listView.adapter?.update(true)
+            }
+            ItemId.ELAPSED_TIME -> {
+                NexogramConfig.setElapsedTimeEnabled(!NexogramConfig.isElapsedTimeEnabled())
                 listView.adapter?.update(true)
             }
             ItemId.SHOW_GIFT_CAPTIONS -> {
