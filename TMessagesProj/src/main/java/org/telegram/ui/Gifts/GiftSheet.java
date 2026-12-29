@@ -1358,6 +1358,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
         private final StarsBackgroundView priceBackground;
         private final TextView priceView;
         private final TextView starsPriceView;
+        private final TextView giftCaptionView;
 
         private Runnable cancel;
 
@@ -1426,11 +1427,20 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             card.addView(priceLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 0, 0, 0, 11));
 
             priceBackground = new StarsBackgroundView(context);
-            priceBackground.setBackgroundColor(0xFF0000FF);
             priceLayout.addView(priceBackground, LayoutHelper.createFrame(0, 0));
             priceLayout.addView(priceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 26, Gravity.CENTER));
 
             priceBackground.setBackground(new StarsBackground(Theme.isCurrentThemeDark() ? 0x1EEBA52D : 0x40E8AB02));
+
+            giftCaptionView = new TextView(context);
+            giftCaptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f);
+            giftCaptionView.setTypeface(AndroidUtilities.bold());
+            giftCaptionView.setSingleLine(true);
+            giftCaptionView.setEllipsize(TextUtils.TruncateAt.END);
+            giftCaptionView.setGravity(Gravity.CENTER);
+            giftCaptionView.setPadding(dp(6), dp(1), dp(6), dp(1));
+            giftCaptionView.setVisibility(View.GONE);
+            card.addView(giftCaptionView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 5, 0, 5, 5));
 
             starsPriceView = new TextView(context);
             starsPriceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.66f);
@@ -1880,6 +1890,8 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             imageViewLayoutParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             imageView.setLayoutParams(imageViewLayoutParams);
 
+            priceLayout.setVisibility(View.VISIBLE);
+            giftCaptionView.setVisibility(View.GONE);
             priceView.setPadding(dp(10), 0, dp(10), 0);
             priceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             priceView.setText(tier.getFormattedPrice());
@@ -1992,7 +2004,9 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                 avatarView.setVisibility(View.GONE);
             }
 
+            priceLayout.setVisibility(inCrafting && !inResalePage ? View.GONE : View.VISIBLE);
             priceView.setVisibility(inCrafting && !inResalePage ? View.GONE : View.VISIBLE);
+            giftCaptionView.setVisibility(View.GONE);
             priceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             if (mine) {
                 priceView.setPadding(dp(10), 0, dp(10), 0);
@@ -2174,8 +2188,14 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                 }
             }
 
+            final String nexogramCaption = com.radolyn.ayugram.nexogram.NexogramGiftCaptionLogic.resolveCaption(
+                    userGift, com.radolyn.ayugram.nexogram.NexogramConfig.isShowGiftCaptions());
+            final boolean showCaption = !TextUtils.isEmpty(nexogramCaption);
+
             if (backdrop != null && userGift.gift.resell_amount != null && !isLotWithoutWallet(userGift.gift)) {
+                priceLayout.setVisibility(View.VISIBLE);
                 priceView.setVisibility(View.VISIBLE);
+                giftCaptionView.setVisibility(View.GONE);
                 imageViewLayoutParams.topMargin = 0;
                 imageViewLayoutParams.bottomMargin = 0;
                 priceView.setPadding(dp(8), 0, dp(10), 0);
@@ -2203,13 +2223,30 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                 ((MarginLayoutParams) priceLayout.getLayoutParams()).topMargin = dp(79);
             } else {
                 if (noprice) {
+                    priceLayout.setVisibility(View.GONE);
                     priceView.setVisibility(View.GONE);
-                    imageViewLayoutParams.topMargin = dp(12);
-                    imageViewLayoutParams.bottomMargin = dp(12);
+                    if (showCaption) {
+                        imageViewLayoutParams.topMargin = dp(4);
+                        imageViewLayoutParams.bottomMargin = dp(20);
+                        giftCaptionView.setText(nexogramCaption);
+                        giftCaptionView.setTextColor(backdrop != null
+                                ? 0xEEFFFFFF
+                                : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
+                        giftCaptionView.setBackground(backdrop != null
+                                ? Theme.createRoundRectDrawable(dp(6), 0x44000000)
+                                : null);
+                        giftCaptionView.setVisibility(View.VISIBLE);
+                    } else {
+                        imageViewLayoutParams.topMargin = dp(12);
+                        imageViewLayoutParams.bottomMargin = dp(12);
+                        giftCaptionView.setVisibility(View.GONE);
+                    }
                 } else {
+                    priceLayout.setVisibility(View.VISIBLE);
                     priceView.setVisibility(View.VISIBLE);
                     imageViewLayoutParams.topMargin = 0;
                     imageViewLayoutParams.bottomMargin = 0;
+                    giftCaptionView.setVisibility(View.GONE);
                 }
                 if (unique) {
                     priceView.setPadding(dp(8), 0, dp(8), 0);
@@ -2234,6 +2271,7 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                 ((FrameLayout.LayoutParams) priceLayout.getLayoutParams()).gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
                 ((MarginLayoutParams) priceLayout.getLayoutParams()).topMargin = dp(103);
             }
+            imageView.setLayoutParams(imageViewLayoutParams);
             starsPriceView.setVisibility(View.GONE);
 
             lastUserGift = userGift;

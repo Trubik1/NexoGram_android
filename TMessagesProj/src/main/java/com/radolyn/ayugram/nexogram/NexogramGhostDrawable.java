@@ -32,10 +32,7 @@ public class NexogramGhostDrawable extends Drawable {
 
     private int baseColor = 0xFFFFFFFF;
     private int activeColor = 0xFF2EE59D;
-    public static String description(boolean enabled) {
-        return NexogramGhostMotion.description(enabled);
-    }
-
+    private boolean enabled = false;
     private float progress = 0f;
     private float target = 0f;
     private long lastFrameMs = 0L;
@@ -56,7 +53,7 @@ public class NexogramGhostDrawable extends Drawable {
     }
 
     public void setEnabledState(boolean enabled, boolean animated) {
-        if (animated && target == (enabled ? 1f : 0f)) return;
+        this.enabled = enabled;
         this.target = enabled ? 1f : 0f;
         if (!animated) {
             this.progress = this.target;
@@ -106,9 +103,6 @@ public class NexogramGhostDrawable extends Drawable {
         float cy = b.exactCenterY();
         float s = Math.min(w, h) / 24f;
 
-        ColorFilter tint = t == 0f ? baseColorFilter : null;
-        hoodPaint.setColorFilter(tint);
-        eyePaint.setColorFilter(tint);
         int strokeColor = ColorUtils.blendARGB(baseColor, activeColor, t);
         hoodPaint.setColor(strokeColor);
         hoodPaint.setStrokeWidth(1.85f * s);
@@ -125,7 +119,7 @@ public class NexogramGhostDrawable extends Drawable {
 
         // Subtle filled hood + active halo when ghost mode is active
         if (t > 0.02f) {
-            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(activeColor, (int) (255 * t)));
+            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(activeColor, (int) (88 * t)));
             canvas.drawPath(hoodPath, hoodFillPaint);
         }
         canvas.drawPath(hoodPath, hoodPaint);
@@ -141,11 +135,11 @@ public class NexogramGhostDrawable extends Drawable {
         innerFacePath.close();
 
         if (t > 0.02f) {
-            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (245 * t)));
+            hoodFillPaint.setColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (155 * t)));
             canvas.drawPath(innerFacePath, hoodFillPaint);
         }
         hoodPaint.setStrokeWidth(1.35f * s);
-        hoodPaint.setColor(ColorUtils.blendARGB(baseColor, 0xFF082A24, t));
+        hoodPaint.setColor(ColorUtils.setAlphaComponent(strokeColor, (int) (185 + 70 * t)));
         canvas.drawPath(innerFacePath, hoodPaint);
 
         // Expressive eyes under the hood (calm dots -> sharp glowing stealth slits)
@@ -160,17 +154,13 @@ public class NexogramGhostDrawable extends Drawable {
         ovalTmp.set(cx + eyeDx - eyeW, eyeY - eyeH, cx + eyeDx + eyeW, eyeY + eyeH);
         canvas.drawOval(ovalTmp, eyePaint);
 
-        if (t > 0f) {
-            canvas.save();
-            canvas.translate(cx + 6.7f * s, cy + 6.7f * s);
-            canvas.scale(s * t, s * t);
-            eyePaint.setColor(0xFF082A24);
-            canvas.drawCircle(0, 0, 5f, eyePaint);
-            hoodPaint.setColor(Color.WHITE);
-            hoodPaint.setStrokeWidth(1.65f);
-            canvas.drawLine(-2.4f, 0, -0.75f, 1.65f, hoodPaint);
-            canvas.drawLine(-0.75f, 1.65f, 2.55f, -1.75f, hoodPaint);
-            canvas.restore();
+        // Active status dot in bottom-right corner so state is unmistakably readable
+        if (t > 0.05f) {
+            float dotR = 2.6f * s * t;
+            float dotCx = cx + 7.2f * s;
+            float dotCy = cy + 7.2f * s;
+            eyePaint.setColor(activeColor);
+            canvas.drawCircle(dotCx, dotCy, dotR, eyePaint);
         }
     }
 
@@ -184,12 +174,16 @@ public class NexogramGhostDrawable extends Drawable {
 
     @Override
     public void setColorFilter(@Nullable ColorFilter colorFilter) {
-        // The toolbar tint would also recolor the check and its dark backing.
-        baseColorFilter = colorFilter;
+        // Ignore external tint when active so the emerald stealth accent stays distinct
+        if (!enabled) {
+            hoodPaint.setColorFilter(colorFilter);
+            eyePaint.setColorFilter(colorFilter);
+        } else {
+            hoodPaint.setColorFilter(null);
+            eyePaint.setColorFilter(null);
+        }
         invalidateSelf();
     }
-
-    private ColorFilter baseColorFilter;
 
     @Override
     public int getOpacity() {
