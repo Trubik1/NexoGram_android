@@ -3444,7 +3444,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 showQuickGhostMenu();
                 return true;
             });
-            updateGhostButton();
+            updateGhostButton(false);
 
             if (actionBar.getTitleTextView() != null) {
                 actionBar.getTitleTextView().setOnLongClickListener(v -> {
@@ -4154,7 +4154,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } else if (id == 77) {
                     boolean next = !com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled();
                     com.radolyn.ayugram.nexogram.NexogramConfig.setGhostModeEnabled(next);
-                    updateGhostButton();
+                    updateGhostButton(true);
                     com.radolyn.ayugram.nexogram.NexogramShockwaveOverlay.trigger(getParentActivity(), ghostItem, next);
                     android.widget.Toast.makeText(getParentActivity(), next ? "Режим призрака: ВКЛ" : "Режим призрака: ВЫКЛ", android.widget.Toast.LENGTH_SHORT).show();
                 } else if (id == 1) {
@@ -15414,6 +15414,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateGhostButton() {
+        updateGhostButton(false);
+    }
+
+    private void updateGhostButton(boolean animated) {
         if (ghostItem == null) return;
         boolean on = com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled();
         int inactiveColor = getThemedColor(Theme.key_actionBarDefaultIcon);
@@ -15422,7 +15426,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             com.radolyn.ayugram.nexogram.NexogramGhostDrawable d =
                     (com.radolyn.ayugram.nexogram.NexogramGhostDrawable) ghostItem.getIconView().getDrawable();
             d.setColors(inactiveColor, activeColor);
-            d.setEnabledState(on, true);
+            d.setEnabledState(on, animated);
             ghostItem.getIconView().setColorFilter(null);
             ghostItem.getIconView().invalidate();
         } else {
@@ -15463,22 +15467,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(),
                 cardBg, textColor, subColor, accent, onAccent, outline, checked -> {
                     com.radolyn.ayugram.nexogram.NexogramConfig.setGhostModeEnabled(checked);
-                    if (checked) {
-                        com.radolyn.ayugram.nexogram.NexogramConfig.setAlwaysOnline24x7(false);
-                        int nowSec = getConnectionsManager().getCurrentTime();
-                        com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(nowSec);
-                        TLRPC.User selfUser = getMessagesController().getUser(getUserConfig().getClientUserId());
-                        if (selfUser != null) {
-                            TLRPC.TL_userStatusOffline off = new TLRPC.TL_userStatusOffline();
-                            off.expires = nowSec;
-                            selfUser.status = off;
-                        }
-                        org.telegram.tgnet.tl.TL_account.updateStatus req = new org.telegram.tgnet.tl.TL_account.updateStatus();
-                        req.offline = true;
-                        getConnectionsManager().sendRequest(req, (resp, err) -> {});
-                    }
                     getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_STATUS);
-                    updateGhostButton();
+                    updateGhostButton(true);
                     if (dlgHolder[0] != null) dlgHolder[0].dismiss();
                     com.radolyn.ayugram.nexogram.NexogramShockwaveOverlay.trigger(act, ghostItem, checked);
                 }));

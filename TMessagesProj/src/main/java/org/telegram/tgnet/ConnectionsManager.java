@@ -496,13 +496,24 @@ public class ConnectionsManager extends BaseController {
 
             if (object instanceof org.telegram.tgnet.tl.TL_account.updateStatus) {
                 org.telegram.tgnet.tl.TL_account.updateStatus st = (org.telegram.tgnet.tl.TL_account.updateStatus) object;
+                if (com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.shouldDropOnlinePacket(
+                        com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(),
+                        com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePacketsRaw(),
+                        com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow(),
+                        st.offline
+                )) {
+                    // Silently drop offline=false instead of sending offline=true, which stamps last_seen=now on Telegram servers.
+                    Utilities.stageQueue.postRunnable(() -> {
+                        if (onComplete != null) onComplete.run(new TLRPC.TL_boolTrue(), null);
+                        else if (onCompleteTimestamp != null) onCompleteTimestamp.run(new TLRPC.TL_boolTrue(), null, 0);
+                    });
+                    return;
+                }
                 if (com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()) {
                     st.offline = false;
                     if (!appPaused) {
                         com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(getCurrentTime());
                     }
-                } else if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePackets()) {
-                    st.offline = true;
                 } else if (!st.offline && !appPaused) {
                     com.radolyn.ayugram.nexogram.NexogramConfig.setLastOnlineTimestampSec(getCurrentTime());
                 }

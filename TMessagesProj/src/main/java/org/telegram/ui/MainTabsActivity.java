@@ -617,10 +617,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean openFoldersSelector(View anchor) {
         if (getContext() == null || getParentActivity() == null) return false;
         final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
-        if (filters == null || filters.size() <= 1) return false;
+        final java.util.List<Long> recentIds = com.radolyn.ayugram.nexogram.NexogramRecentChats.getRecent(currentAccount, 8);
+        final boolean hasFolders = filters != null && filters.size() > 1;
+        if (!hasFolders && recentIds.isEmpty()) return false;
 
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
-        for (int i = 0; i < filters.size(); i++) {
+        if (hasFolders) for (int i = 0; i < filters.size(); i++) {
             final MessagesController.DialogFilter folder = filters.get(i);
             final ActionBarMenuSubItem folderItem = new ActionBarMenuSubItem(getParentActivity(), 2, false, false, getResourceProvider());
             folderItem.setPadding(dp(18), 0, dp(18), 0);
@@ -661,6 +663,42 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 openFolder(folder.id);
             });
             o.addView(folderItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+        if (!recentIds.isEmpty()) {
+            if (hasFolders) {
+                o.addGap();
+            }
+            final android.widget.TextView hdr = new android.widget.TextView(getParentActivity());
+            hdr.setText("Недавние чаты");
+            hdr.setTextSize(12f);
+            hdr.setTypeface(AndroidUtilities.bold());
+            hdr.setTextColor(getThemedColor(Theme.key_dialogTextGray3));
+            hdr.setPadding(dp(18), dp(6), dp(18), dp(4));
+            o.addView(hdr, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            final int maxShow = Math.min(recentIds.size(), 8);
+            for (int i = 0; i < maxShow; i++) {
+                final long rid = recentIds.get(i);
+                final CharSequence label;
+                if (rid == getUserConfig().getClientUserId()) {
+                    label = getString(R.string.SavedMessages);
+                } else if (rid > 0) {
+                    final TLRPC.User u = getMessagesController().getUser(rid);
+                    label = u != null ? org.telegram.messenger.UserObject.getUserName(u) : ("ID " + rid);
+                } else {
+                    final TLRPC.Chat c = getMessagesController().getChat(-rid);
+                    label = c != null && !TextUtils.isEmpty(c.title) ? c.title : ("ID " + rid);
+                }
+                final ActionBarMenuSubItem chatItem = new ActionBarMenuSubItem(getParentActivity(), false, false, getResourceProvider());
+                chatItem.setPadding(dp(18), 0, dp(18), 0);
+                chatItem.setTextAndIcon(label, R.drawable.msg_discussion);
+                chatItem.setMinimumWidth(180);
+                chatItem.setOnClickListener(e -> {
+                    o.dismiss();
+                    presentFragment(ChatActivity.of(rid));
+                });
+                o.addView(chatItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            }
         }
 //        o.setBlur(true);
         o.translate(-dp(8), -dp(4));

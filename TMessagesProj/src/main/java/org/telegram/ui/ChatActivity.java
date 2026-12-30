@@ -3075,6 +3075,10 @@ public class ChatActivity extends BaseFragment implements
         final long chatId = arguments.getLong("chat_id", 0);
         final long userId = arguments.getLong("user_id", 0);
         final int encId = arguments.getInt("enc_id", 0);
+        final long recentDialogId = userId != 0 ? userId : (chatId != 0 ? -chatId : 0L);
+        if (recentDialogId != 0L) {
+            com.radolyn.ayugram.nexogram.NexogramRecentChats.record(currentAccount, recentDialogId);
+        }
         dialogFolderId = arguments.getInt("dialog_folder_id", 0);
         dialogFilterId = arguments.getInt("dialog_filter_id", 0);
         chatMode = arguments.getInt("chatMode", 0);
@@ -30069,7 +30073,12 @@ public class ChatActivity extends BaseFragment implements
             if (!updatedSelectedLast) {
                 addToSelectedMessages(null, false, true);
             }
-            updateActionModeTitle();
+            if (selectedMessagesIds[0].size() == 0 && selectedMessagesIds[1].size() == 0 && actionBar != null && actionBar.isActionModeShowed()) {
+                hideActionMode();
+            } else {
+                updateActionModeTitle();
+            }
+            updateVisibleRows();
         }
         if (newGroups != null) {
             for (int a = 0; a < newGroups.size(); a++) {

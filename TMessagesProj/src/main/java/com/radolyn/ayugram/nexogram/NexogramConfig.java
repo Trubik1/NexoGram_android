@@ -20,6 +20,10 @@ public final class NexogramConfig {
         allowNextReadPacket = allow;
     }
 
+    public static boolean peekAllowNextReadPacket() {
+        return allowNextReadPacket;
+    }
+
     public static boolean consumeAllowNextReadPacket() {
         if (allowNextReadPacket) {
             allowNextReadPacket = false;
@@ -45,6 +49,9 @@ public final class NexogramConfig {
         if (v) {
             ed.putBoolean("always_online_24x7", false);
             ed.putLong("always_online_until_ms", 0L);
+        } else {
+            // Ensure turning Ghost Mode off immediately restores normal read receipts (fixes stuck 1-checkmark).
+            ed.putBoolean("send_read_packets", true);
         }
         ed.apply();
         notifyStatusUpdated();

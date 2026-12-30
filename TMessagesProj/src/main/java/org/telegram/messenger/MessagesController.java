@@ -8731,6 +8731,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePacketsRaw(),
                 com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()
         );
+        if (targetOffline && offlineSent) {
+            // Already offline on Telegram's server — do not re-send offline=true (which stamps last_seen=now).
+            return;
+        }
         if (statusRequest != 0) {
             getConnectionsManager().cancelRequest(statusRequest, true);
             statusRequest = 0;
@@ -8758,11 +8762,11 @@ public class MessagesController extends BaseController implements NotificationCe
                         );
                     }
                 } else {
-                    int nowSec = getConnectionsManager().getCurrentTime();
                     TLRPC.User self = getUserConfig().getCurrentUser();
-                    if (self != null) {
+                    if (self != null && self.status instanceof TLRPC.TL_userStatusOnline) {
+                        int lastReal = com.radolyn.ayugram.nexogram.NexogramConfig.getLastOnlineTimestampSec();
                         TLRPC.TL_userStatusOffline off = new TLRPC.TL_userStatusOffline();
-                        off.expires = Math.max(1, nowSec);
+                        off.expires = lastReal > 0 ? lastReal : Math.max(1, getConnectionsManager().getCurrentTime());
                         self.status = off;
                         AndroidUtilities.runOnUIThread(() ->
                                 getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_STATUS)
@@ -8784,32 +8788,35 @@ public class MessagesController extends BaseController implements NotificationCe
             if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
-                        statusSettingState = 1;
-
-                        if (statusRequest != 0) {
-                            getConnectionsManager().cancelRequest(statusRequest, true);
-                        }
-
-                        TL_account.updateStatus req = new TL_account.updateStatus();
                         final boolean targetOffline = com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.computeTargetOfflineFlag(
                                 com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(),
                                 com.radolyn.ayugram.nexogram.NexogramConfig.isSendOnlinePacketsRaw(),
                                 com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow()
                         );
-                        req.offline = targetOffline;
-                        statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
-                            if (error == null) {
-                                lastStatusUpdateTime = System.currentTimeMillis();
-                                offlineSent = com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.nextOfflineSentAfterSuccess(targetOffline);
-                                statusSettingState = 0;
-                            } else {
-                                if (lastStatusUpdateTime != 0) {
-                                    lastStatusUpdateTime += 5000;
-                                }
-                                statusSettingState = 0;
+                        if (!(targetOffline && offlineSent)) {
+                            // Stay quietly offline without refreshing Telegram's last_seen timestamp every 55s.
+                            statusSettingState = 1;
+
+                            if (statusRequest != 0) {
+                                getConnectionsManager().cancelRequest(statusRequest, true);
                             }
-                            statusRequest = 0;
-                        });
+
+                            TL_account.updateStatus req = new TL_account.updateStatus();
+                            req.offline = targetOffline;
+                            statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
+                                if (error == null) {
+                                    lastStatusUpdateTime = System.currentTimeMillis();
+                                    offlineSent = com.radolyn.ayugram.nexogram.NexogramOnlineStatusPolicy.nextOfflineSentAfterSuccess(targetOffline);
+                                    statusSettingState = 0;
+                                } else {
+                                    if (lastStatusUpdateTime != 0) {
+                                        lastStatusUpdateTime += 5000;
+                                    }
+                                    statusSettingState = 0;
+                                }
+                                statusRequest = 0;
+                            });
+                        }
                     }
                 }
             } else if (!com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow() && statusSettingState != 2 && !offlineSent && Math.abs(System.currentTimeMillis() - getConnectionsManager().getPauseTime()) >= 2000) {
@@ -12968,7 +12975,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     private void completeReadTask(ReadTask task) {
         if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPacketsForDialog(task.dialogId)
-                && !com.radolyn.ayugram.nexogram.NexogramConfig.consumeAllowNextReadPacket()) {
+                && !com.radolyn.ayugram.nexogram.NexogramConfig.peekAllowNextReadPacket()) {
             return;
         }
         if (task.replyId != 0 && task.monoForumPeerId == 0) {

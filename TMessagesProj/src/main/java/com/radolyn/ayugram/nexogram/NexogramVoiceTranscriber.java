@@ -47,14 +47,40 @@ public final class NexogramVoiceTranscriber {
                 }
                 String apiKey = NexogramConfig.getAiApiKey();
                 boolean hasKey = !TextUtils.isEmpty(apiKey);
+                boolean hasNativeTinyAsr = false;
+                try {
+                    hasNativeTinyAsr = org.telegram.ui.Dictation.DictationAsr.anyDownloaded();
+                } catch (Throwable ignored) {}
                 boolean hasLocal = NexogramLocalVoiceModel.isModelReady();
-                if (!hasKey && !hasLocal) {
+                if (!hasKey && !hasNativeTinyAsr && !hasLocal) {
                     fail(onComplete, "NO_API_KEY");
                     return;
                 }
 
                 String text = null;
-                if (hasKey) {
+                if (hasNativeTinyAsr && !NexogramConfig.isVoiceTranscribeCloudMode()) {
+                    try {
+                        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                        String[] out = new String[1];
+                        org.telegram.ui.Dictation.DictationAsr.transcribeFile(
+                                f.getAbsolutePath(),
+                                null,
+                                (t, words, done) -> {
+                                    if (done) {
+                                        out[0] = t;
+                                        latch.countDown();
+                                    }
+                                }
+                        );
+                        latch.await(90, java.util.concurrent.TimeUnit.SECONDS);
+                        if (out[0] != null && !out[0].trim().isEmpty()) {
+                            text = out[0].trim();
+                        }
+                    } catch (Throwable nativeErr) {
+                        FileLog.e(nativeErr);
+                    }
+                }
+                if (text == null && hasKey) {
                     try {
                         String provider = NexogramConfig.getAiProvider();
                         if (apiKey.startsWith("gsk_")) {

@@ -107,4 +107,21 @@ public final class NexogramOnlineStatusPolicy {
     public static boolean shouldSendTypingForDialog(boolean globalSendTyping, boolean chatGhostEnabled) {
         return globalSendTyping && !chatGhostEnabled;
     }
+
+    /**
+     * When Ghost Mode (or hidden online) is active and Telegram tries to send offline=false,
+     * drop the request silently instead of rewriting it to offline=true — rewriting refreshes
+     * Telegram's server-side last_seen timestamp to "just now / seconds ago".
+     */
+    public static boolean shouldDropOnlinePacket(
+            boolean ghostModeEnabled,
+            boolean sendOnlinePackets,
+            boolean alwaysOnlineActiveNow,
+            boolean requestOffline
+    ) {
+        if (requestOffline || alwaysOnlineActiveNow) {
+            return false;
+        }
+        return ghostModeEnabled || !sendOnlinePackets;
+    }
 }
