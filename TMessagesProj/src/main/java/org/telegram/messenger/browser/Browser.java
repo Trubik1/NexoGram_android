@@ -374,6 +374,13 @@ public class Browser {
         if (!keepWebAuthTokens) {
             uri = withoutWebAuthTokens(uri);
         }
+        if (com.radolyn.ayugram.nexogram.NexogramConfig.isNoReferralEnabled()) {
+            String raw = uri.toString();
+            String cleaned = com.radolyn.ayugram.nexogram.NexogramUrlCleaner.clean(raw);
+            if (cleaned != null && !cleaned.equals(raw)) {
+                uri = Uri.parse(cleaned);
+            }
+        }
         final int currentAccount = UserConfig.selectedAccount;
         boolean[] forceBrowser = new boolean[]{false};
         boolean internalUri = isInternalUri(uri, forceBrowser);
