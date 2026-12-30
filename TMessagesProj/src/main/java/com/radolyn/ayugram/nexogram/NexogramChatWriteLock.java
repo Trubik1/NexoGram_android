@@ -96,9 +96,25 @@ public final class NexogramChatWriteLock {
         long now = System.currentTimeMillis();
         int count = 0;
         for (long until : map().values()) {
-            if (NexogramWriteLockPolicy.isLocked(until, now)) count++;
+            if (NexogramWriteLockPolicy.isLocked(until, now)
+                    || until == NexogramWriteLockPolicy.LOCK_QUIET_ONLY) count++;
         }
         return count;
+    }
+
+    public static synchronized void unlockAll() {
+        if (!map().isEmpty()) {
+            map().clear();
+            save();
+        }
+    }
+
+    public static String quietHoursSummary() {
+        int count = getLockedCount();
+        String hours = isQuietHoursEnabled()
+                ? String.format(java.util.Locale.US, "%02d:00–%02d:00", getQuietStartHour(), getQuietEndHour())
+                : "Выкл";
+        return hours + " · чатов: " + count;
     }
 
     public static boolean isChatLockedNow(long dialogId) {
@@ -108,16 +124,13 @@ public final class NexogramChatWriteLock {
             return false;
         }
         long until = getLockedUntil(dialogId);
-        if (NexogramWriteLockPolicy.isLocked(until, now)) {
-            return true;
-        }
         if (until > 0L && now >= until) {
             unlock(dialogId);
+            return false;
         }
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        return until == NexogramWriteLockPolicy.LOCK_FOREVER
-                || (NexogramWriteLockPolicy.isInQuietHours(isQuietHoursEnabled(), getQuietStartHour(), getQuietEndHour(), hour)
-                && map().containsKey(dialogId));
+        return NexogramWriteLockPolicy.isLockedNow(
+                until, now, isQuietHoursEnabled(), getQuietStartHour(), getQuietEndHour(), hour);
     }
 
     public static synchronized void lockUntil(long dialogId, long untilMs) {
@@ -166,11 +179,12 @@ public final class NexogramChatWriteLock {
         desc.setPadding(0, 0, 0, AndroidUtilities.dp(12));
         root.addView(desc);
 
-        String[] labels = {"На 1 час", "На 3 часа", "До 08:00 утра", "Навсегда (до ручного снятия)"};
+        String[] labels = {"На 1 час", "На 3 часа", "До 08:00 утра", "Только в тихие часы", "Навсегда (до ручного снятия)"};
         long[] targets = {
                 now + 3_600_000L,
                 now + 3 * 3_600_000L,
                 NexogramWriteLockPolicy.untilNextMorningMs(now, 8),
+                NexogramWriteLockPolicy.LOCK_QUIET_ONLY,
                 NexogramWriteLockPolicy.LOCK_FOREVER
         };
 

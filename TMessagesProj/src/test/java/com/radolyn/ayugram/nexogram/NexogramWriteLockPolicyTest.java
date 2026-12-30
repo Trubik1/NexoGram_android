@@ -44,5 +44,15 @@ public class NexogramWriteLockPolicyTest {
         assertEquals("15 мин", NexogramWriteLockPolicy.formatRemaining(now + 15 * 60_000L, now));
         assertEquals("2 ч", NexogramWriteLockPolicy.formatRemaining(now + 120 * 60_000L, now));
         assertEquals("1 ч 30 мин", NexogramWriteLockPolicy.formatRemaining(now + 90 * 60_000L, now));
+        assertEquals("тихие часы", NexogramWriteLockPolicy.formatRemaining(NexogramWriteLockPolicy.LOCK_QUIET_ONLY, now));
+    }
+
+    @Test public void quietOnlyLockFollowsScheduleAndForeverIgnoresSchedule() {
+        long now = 1_700_000_000_000L;
+        assertTrue(NexogramWriteLockPolicy.isLockedNow(NexogramWriteLockPolicy.LOCK_QUIET_ONLY, now, true, 23, 8, 2));
+        assertFalse(NexogramWriteLockPolicy.isLockedNow(NexogramWriteLockPolicy.LOCK_QUIET_ONLY, now, true, 23, 8, 12));
+        assertFalse(NexogramWriteLockPolicy.isLockedNow(NexogramWriteLockPolicy.LOCK_QUIET_ONLY, now, false, 23, 8, 2));
+        assertTrue(NexogramWriteLockPolicy.isLockedNow(NexogramWriteLockPolicy.LOCK_FOREVER, now, false, 23, 8, 12));
+        assertFalse(NexogramWriteLockPolicy.isLockedNow(now - 10, now, true, 23, 8, 2));
     }
 }

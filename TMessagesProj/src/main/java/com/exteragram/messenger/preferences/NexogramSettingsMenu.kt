@@ -49,14 +49,15 @@ internal enum class NexogramSetting {
     NO_REFERRAL,
     LINK_PREVIEW,
     MUSIC_THEME,
-    STARS_STATS;
+    STARS_STATS,
+    WRITE_LOCK_QUIET;
 
     val id: Int = ordinal + 100
 }
 
 internal enum class NexogramSection(val title: String, val hint: String, vararg val settings: NexogramSetting) {
     PRIVACY("Режим призрака", "Прочтение, набор текста, истории и очистка ссылок",
-        GHOST_MASTER, SEND_READ, SEND_TYPING, SEND_ONLINE, STORY_GHOST, MARK_READ_AFTER_SEND, NO_REFERRAL),
+        GHOST_MASTER, SEND_READ, SEND_TYPING, SEND_ONLINE, STORY_GHOST, MARK_READ_AFTER_SEND, NO_REFERRAL, WRITE_LOCK_QUIET),
     APPEARANCE("Оформление", "Студия дизайна, цвета сообщений, QR-код и эффекты",
         DESIGN_STUDIO, QR_LOGO, CHAT_COLORS, STARS_STATS,
         ELAPSED_TIME, SHOW_GIFT_CAPTIONS, BUBBLE_INPUT, SQUIRCLE_BUBBLES,

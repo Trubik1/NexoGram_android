@@ -2269,6 +2269,23 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         long monoForumPeerId,
         MessageSuggestionParams suggestionParams
     ) {
+        if (com.radolyn.ayugram.nexogram.NexogramChatWriteLock.isChatLockedNow(peer)) {
+            final ArrayList<MessageObject> copy = messages == null ? null : new ArrayList<>(messages);
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                if (org.telegram.ui.LaunchActivity.instance != null) {
+                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.checkAndBlock(
+                            org.telegram.ui.LaunchActivity.instance, peer,
+                            () -> sendForwardWithAuthorChoice(copy, peer, hideAuthor, hideCaption, notify,
+                                    scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp,
+                                    payStars, monoForumPeerId, suggestionParams));
+                } else {
+                    android.widget.Toast.makeText(
+                            org.telegram.messenger.ApplicationLoader.applicationContext,
+                            "Чат под замком отправки", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+            return 0;
+        }
         if (messages == null || messages.isEmpty()) {
             return 0;
         }

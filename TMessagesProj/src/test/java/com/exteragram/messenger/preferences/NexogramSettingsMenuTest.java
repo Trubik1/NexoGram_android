@@ -40,6 +40,8 @@ public class NexogramSettingsMenuTest {
         assertSame(CHAT_COLORS, design[2]);
         assertEquals(138, DICTATION.getId());
         assertEquals(141, CHAT_COLORS.getId());
+        assertEquals(146, WRITE_LOCK_QUIET.getId());
+        assertTrue(java.util.Arrays.asList(NexogramSection.PRIVACY.getSettings()).contains(WRITE_LOCK_QUIET));
         assertTrue(java.util.Arrays.asList(NexogramSection.VOICE.getSettings()).contains(VOICE_RECORD_COLOR));
     }
 

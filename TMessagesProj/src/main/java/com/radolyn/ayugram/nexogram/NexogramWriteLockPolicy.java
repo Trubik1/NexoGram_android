@@ -9,12 +9,23 @@ public final class NexogramWriteLockPolicy {
 
     /** Stored in preferences when a chat is locked indefinitely until manually unlocked. */
     public static final long LOCK_FOREVER = -1L;
+    /** Locked only during the global quiet-hours schedule. */
+    public static final long LOCK_QUIET_ONLY = -2L;
     public static final long LOCK_UNLOCKED = 0L;
 
     private NexogramWriteLockPolicy() {}
 
     public static boolean isLocked(long lockedUntilMs, long nowMs) {
         if (lockedUntilMs == LOCK_FOREVER) return true;
+        return lockedUntilMs > 0L && nowMs < lockedUntilMs;
+    }
+
+    public static boolean isLockedNow(long lockedUntilMs, long nowMs,
+                                      boolean quietEnabled, int startHour, int endHour, int currentHour) {
+        if (lockedUntilMs == LOCK_FOREVER) return true;
+        if (lockedUntilMs == LOCK_QUIET_ONLY) {
+            return isInQuietHours(quietEnabled, startHour, endHour, currentHour);
+        }
         return lockedUntilMs > 0L && nowMs < lockedUntilMs;
     }
 
@@ -47,6 +58,7 @@ public final class NexogramWriteLockPolicy {
 
     public static String formatRemaining(long lockedUntilMs, long nowMs) {
         if (lockedUntilMs == LOCK_FOREVER) return "навсегда";
+        if (lockedUntilMs == LOCK_QUIET_ONLY) return "тихие часы";
         long remMs = lockedUntilMs - nowMs;
         if (remMs <= 0L) return "разблокировано";
         long mins = Math.max(1L, (remMs + 59_999L) / 60_000L);

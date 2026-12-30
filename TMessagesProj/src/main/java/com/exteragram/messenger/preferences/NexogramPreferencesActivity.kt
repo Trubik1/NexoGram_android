@@ -108,13 +108,15 @@ class NexogramPreferencesActivity private constructor(
             ItemId.STORY_GHOST -> toggle("Скрывать просмотр историй", NexogramConfig.isStoryGhostMode())
             ItemId.MARK_READ_AFTER_SEND -> toggle("Отмечать чат прочитанным после ответа", NexogramConfig.isMarkReadAfterSend())
             ItemId.NO_REFERRAL -> toggle("Очищать реферальные и трекинг-ссылки", NexogramConfig.isNoReferralEnabled())
+            ItemId.WRITE_LOCK_QUIET -> uButton(id, "Тихие часы для замка отправки",
+                R.drawable.msg_permissions, subtext = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.quietHoursSummary())
 
             ItemId.DESIGN_STUDIO -> uButton(id, getString(R.string.NexogramStudioTitle),
                 R.drawable.msg_palette, subtext = NexogramDesignStudio.summary())
             ItemId.CHAT_COLORS -> uButton(id, getString(R.string.NexogramStudioQuickChatColors),
                 R.drawable.msg_message, subtext = getString(R.string.NexogramStudioQuickChatColorsHint))
-            ItemId.STARS_STATS -> uButton(id, "Статистика Stars",
-                R.drawable.settings_stars, subtext = "Траты по месяцам и категориям")
+            ItemId.STARS_STATS -> uButton(id, getString(R.string.NexogramStarsTitle),
+                R.drawable.settings_stars, subtext = getString(R.string.NexogramStarsHint))
             ItemId.QR_LOGO -> uButton(id, getString(R.string.NexogramQrLogo),
                 R.drawable.msg_qrcode, subtext = "Sapphire · " + NexogramConfig.getQrStyle().title)
             ItemId.ELAPSED_TIME -> UItem.asCheck(id, getString(R.string.NexogramElapsedTime),
@@ -153,7 +155,8 @@ class NexogramPreferencesActivity private constructor(
             ItemId.AI_KEY -> action("API-ключ", configured(NexogramConfig.getAiApiKey().isNotEmpty()))
 
             ItemId.MUSIC_ISLAND -> toggle("Музыкальный островок", NexogramConfig.isMusicIslandEnabled())
-            ItemId.MUSIC_THEME -> toggle("Цвет акцента из обложки трека", NexogramConfig.isMusicThemeEnabled())
+            ItemId.MUSIC_THEME -> uButton(id, getString(R.string.NexogramMusicTitle),
+                R.drawable.msg_palette, subtext = getString(musicModes[musicMode()]))
             ItemId.YANDEX_MUSIC_TOKEN -> action("Яндекс Музыка", if (NexogramConfig.getYandexMusicToken().isNotEmpty()) "Подключено" else "Подключить")
             ItemId.CLOUD_URL -> action("Адрес сервера", NexogramConfig.getCloudUrl())
             ItemId.CLOUD_TOKEN -> action("Токен облака", configured(NexogramConfig.getCloudToken().isNotEmpty()))
@@ -357,11 +360,9 @@ class NexogramPreferencesActivity private constructor(
             ItemId.CHAT_COLORS -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.CHAT))
             ItemId.STARS_STATS -> presentFragment(com.radolyn.ayugram.nexogram.NexogramStarsStatsActivity())
             ItemId.NO_REFERRAL -> NexogramConfig.setNoReferralEnabled(!NexogramConfig.isNoReferralEnabled())
+            ItemId.WRITE_LOCK_QUIET -> showWriteLockQuietHoursDialog()
             ItemId.LINK_PREVIEW -> NexogramConfig.setLinkPreviewEnabled(!NexogramConfig.isLinkPreviewEnabled())
-            ItemId.MUSIC_THEME -> {
-                NexogramConfig.setMusicThemeEnabled(!NexogramConfig.isMusicThemeEnabled())
-                org.telegram.ui.ActionBar.Theme.refreshThemeColors(false, true)
-            }
+            ItemId.MUSIC_THEME -> showMusicThemeDialog()
             ItemId.QR_LOGO -> QrSapphire.show(this) { listView.adapter?.update(true) }
             ItemId.VOICE_RECORD_COLOR -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.RECORDING))
             ItemId.CHECK_UPDATES -> {
@@ -372,6 +373,94 @@ class NexogramPreferencesActivity private constructor(
             }
         }
         listView.adapter?.update(true)
+    }
+
+    private val musicModes = intArrayOf(R.string.NexogramMusicOff, R.string.NexogramMusicAuto, R.string.NexogramMusicOverride)
+
+    private fun musicMode(): Int = when {
+        !NexogramConfig.isMusicThemeEnabled() -> 0
+        NexogramConfig.isMusicThemeOverrideEnabled() -> 2
+        else -> 1
+    }
+
+    private fun showMusicThemeDialog() {
+        val ctx = parentActivity ?: return
+        val selected = musicMode()
+        val hints = intArrayOf(R.string.NexogramMusicOffInfo, R.string.NexogramMusicAutoInfo, R.string.NexogramMusicOverrideInfo)
+        val rows = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val builder = AlertDialog.Builder(ctx, resourceProvider)
+            .setTitle(getString(R.string.NexogramMusicTitle))
+            .setView(rows)
+            .setNegativeButton(getString(R.string.Cancel), null)
+        musicModes.forEachIndexed { index, title ->
+            val row = org.telegram.ui.Cells.RadioButtonCell(ctx, true)
+            row.setTextAndValue(getString(title), getString(hints[index]), index < musicModes.lastIndex, index == selected)
+            row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourceProvider), 2))
+            row.setOnClickListener {
+                builder.dismissRunnable.run()
+                NexogramConfig.setMusicTheme(index != 0, index == 2)
+                listView.adapter?.update(true)
+            }
+            rows.addView(row)
+        }
+        showDialog(builder.create())
+    }
+
+    private fun showWriteLockQuietHoursDialog() {
+        val ctx = parentActivity ?: return
+        val presets = arrayOf(
+            Triple("Выключено", -1, -1),
+            Triple("22:00 – 07:00", 22, 7),
+            Triple("23:00 – 08:00", 23, 8),
+            Triple("00:00 – 09:00", 0, 9),
+            Triple("01:00 – 10:00", 1, 10)
+        )
+        val enabled = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.isQuietHoursEnabled()
+        val curStart = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.getQuietStartHour()
+        val curEnd = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.getQuietEndHour()
+        val selected = if (!enabled) 0 else presets.indexOfFirst { it.second == curStart && it.third == curEnd }.coerceAtLeast(0)
+        val lockedCount = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.getLockedCount()
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), 0)
+        }
+        val info = android.widget.TextView(ctx).apply {
+            text = "Чатов под замком: $lockedCount. В меню любого чата выберите «Только в тихие часы»."
+            textSize = 13f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourceProvider))
+            setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(4f), AndroidUtilities.dp(18f), AndroidUtilities.dp(10f))
+        }
+        root.addView(info)
+
+        val builder = AlertDialog.Builder(ctx, resourceProvider)
+            .setTitle("Тихие часы для замка отправки")
+            .setView(root)
+            .setNegativeButton(getString(R.string.Cancel), null)
+        if (lockedCount > 0) {
+            builder.setPositiveButton("Снять все ($lockedCount)") { _, _ ->
+                com.radolyn.ayugram.nexogram.NexogramChatWriteLock.unlockAll()
+                android.widget.Toast.makeText(ctx, "Все замки отправки сняты", android.widget.Toast.LENGTH_SHORT).show()
+                listView.adapter?.update(true)
+            }
+        }
+        presets.forEachIndexed { idx, preset ->
+            val row = org.telegram.ui.Cells.RadioButtonCell(ctx, true)
+            row.setTextAndValue(preset.first, "", idx < presets.lastIndex, idx == selected)
+            row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourceProvider), 2))
+            row.setOnClickListener {
+                builder.dismissRunnable.run()
+                if (idx == 0) {
+                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.setQuietHoursEnabled(false)
+                } else {
+                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.setQuietHours(preset.second, preset.third)
+                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.setQuietHoursEnabled(true)
+                }
+                listView.adapter?.update(true)
+            }
+            root.addView(row)
+        }
+        showDialog(builder.create())
     }
 
     private fun showFakeNotifyDialog() {
