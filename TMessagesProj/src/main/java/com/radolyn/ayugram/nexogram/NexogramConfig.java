@@ -663,4 +663,35 @@ public final class NexogramConfig {
     public static boolean isSendUploadProgressForDialog(long dialogId) {
         return NexogramOnlineStatusPolicy.shouldSendTypingForDialog(isSendUploadProgress(), isChatGhostEnabled(dialogId));
     }
+
+    // --- No Referral (#1402), Link Preview (#1435), Music Theme (#1431) ---
+    public static boolean isNoReferralEnabled() {
+        return prefs().getBoolean("no_referral_enabled", true);
+    }
+
+    public static void setNoReferralEnabled(boolean v) {
+        prefs().edit().putBoolean("no_referral_enabled", v).apply();
+    }
+
+    public static boolean isLinkPreviewEnabled() {
+        return prefs().getBoolean("link_preview_enabled", true);
+    }
+
+    public static void setLinkPreviewEnabled(boolean v) {
+        prefs().edit().putBoolean("link_preview_enabled", v).apply();
+    }
+
+    public static boolean isMusicThemeEnabled() {
+        return prefs().getBoolean("music_theme_enabled", false);
+    }
+
+    public static void setMusicThemeEnabled(boolean v) {
+        prefs().edit().putBoolean("music_theme_enabled", v).apply();
+        if (v) {
+            NexogramMusicTheme.ensureRegistered();
+            NexogramMusicTheme.updateFromCurrentTrack();
+        } else {
+            NexogramMusicTheme.clear();
+        }
+    }
 }

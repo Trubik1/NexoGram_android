@@ -45,28 +45,32 @@ internal enum class NexogramSetting {
     DICTATION,
     DESIGN_STUDIO,
     QR_LOGO,
-    CHAT_COLORS;
+    CHAT_COLORS,
+    NO_REFERRAL,
+    LINK_PREVIEW,
+    MUSIC_THEME,
+    STARS_STATS;
 
     val id: Int = ordinal + 100
 }
 
 internal enum class NexogramSection(val title: String, val hint: String, vararg val settings: NexogramSetting) {
-    PRIVACY("Режим призрака", "Прочтение, набор текста и истории",
-        GHOST_MASTER, SEND_READ, SEND_TYPING, SEND_ONLINE, STORY_GHOST, MARK_READ_AFTER_SEND),
+    PRIVACY("Режим призрака", "Прочтение, набор текста, истории и очистка ссылок",
+        GHOST_MASTER, SEND_READ, SEND_TYPING, SEND_ONLINE, STORY_GHOST, MARK_READ_AFTER_SEND, NO_REFERRAL),
     APPEARANCE("Оформление", "Студия дизайна, цвета сообщений, QR-код и эффекты",
-        DESIGN_STUDIO, QR_LOGO, CHAT_COLORS,
+        DESIGN_STUDIO, QR_LOGO, CHAT_COLORS, STARS_STATS,
         ELAPSED_TIME, SHOW_GIFT_CAPTIONS, BUBBLE_INPUT, SQUIRCLE_BUBBLES,
         BLACK_HOLE_DELETE, DELETE_SHATTER_COUNT, LOCAL_PREMIUM),
-    CHATS("Чаты и уведомления", "Пересылка, задержка отправки и автоответы",
-        HIDE_FORWARD_AUTHOR, SCHEDULED_SEND, DISABLE_ADS, AUTO_REPLIES, FAKE_NOTIFY),
+    CHATS("Чаты и уведомления", "Пересылка, превью ссылок, задержка и автоответы",
+        HIDE_FORWARD_AUTHOR, LINK_PREVIEW, SCHEDULED_SEND, DISABLE_ADS, AUTO_REPLIES, FAKE_NOTIFY),
     ARCHIVE("Архив и сейф", "Удалённые сообщения, правки и ПИН-код",
         SAVE_DELETED, SAVE_EDITED, VIEW_ARCHIVE, ANTI_TTL, ANTI_TTL_ARCHIVE, VAULT_PIN, CLEAR_ARCHIVE),
     ONLINE("Онлайн и расписание", "Таймер, вход по расписанию и трекер",
         ALWAYS_ONLINE, TIMED_ONLINE, SCHEDULED_ONLINE_CLOUD, ONLINE_TRACKER),
     VOICE("Голосовые и ИИ", "Диктовка, расшифровка и цвет записи",
         DICTATION, VOICE_RECORD_COLOR, AUTO_TRANSCRIBE, AI_PROVIDER, AI_KEY),
-    MUSIC("Музыка", "Плеер и Яндекс Музыка",
-        MUSIC_ISLAND, YANDEX_MUSIC_TOKEN),
+    MUSIC("Музыка", "Плеер, цвет из обложки и Яндекс Музыка",
+        MUSIC_ISLAND, MUSIC_THEME, YANDEX_MUSIC_TOKEN),
     CLOUD("Nexogram Cloud", "Адрес сервера и подключение",
         CLOUD_URL, CLOUD_TOKEN);
 

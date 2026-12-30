@@ -1513,6 +1513,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int OPTION_IMPORT_SETTINGS = 207;
     private final static int OPTION_PLUGINS_ITEMS = 208;
     private final static int OPTION_GO_TO_POST = 209;
+    private final static int OPTION_NEXOG_VOICEGRAM = 210;
 
     private final Client client = new Client.Builder().build();
 
@@ -1966,6 +1967,8 @@ public class ChatActivity extends BaseFragment implements
     private final static int nexogram_toggle_vault = 171;
     private final static int nexogram_chat_ghost = 172;
     private ActionBarMenuItem.Item chatGhostMenuItem;
+    private final static int nexogram_write_lock = 173;
+    private ActionBarMenuItem.Item writeLockMenuItem;
     private final static int rename_business_link = 67;
     private final static int delete_business_link = 68;
 
@@ -4322,6 +4325,13 @@ public class ChatActivity extends BaseFragment implements
                     android.widget.Toast.makeText(getParentActivity(),
                             next ? "Призрак включён для этого чата (не читаете и не печатаете)" : "Призрак для этого чата выключен",
                             android.widget.Toast.LENGTH_SHORT).show();
+                } else if (id == nexogram_write_lock) {
+                    String chatTitle = currentChat != null ? currentChat.title : (currentUser != null ? org.telegram.messenger.UserObject.getUserName(currentUser) : "Чат");
+                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.showConfigDialog(getParentActivity(), dialog_id, chatTitle, () -> {
+                        if (writeLockMenuItem != null) {
+                            writeLockMenuItem.setText(com.radolyn.ayugram.nexogram.NexogramChatWriteLock.menuLabel(dialog_id));
+                        }
+                    });
                 } else if (id == view_as_topics) {
                     if (getUserConfig().getClientUserId() == dialog_id) {
                         getMessagesController().setSavedViewAs(true);
@@ -5035,6 +5045,8 @@ public class ChatActivity extends BaseFragment implements
             headerItem.lazilyAddSubItem(nexogram_toggle_vault, R.drawable.msg_secret, inVault ? "Достать из Сейфа" : "Убрать в Сейф");
             boolean chatGhost = com.radolyn.ayugram.nexogram.NexogramConfig.isChatGhostEnabled(dialog_id);
             chatGhostMenuItem = headerItem.lazilyAddSubItem(nexogram_chat_ghost, R.drawable.msg_secret, chatGhost ? "Призрак в чате: Вкл" : "Призрак в чате: Выкл");
+            writeLockMenuItem = headerItem.lazilyAddSubItem(nexogram_write_lock, R.drawable.msg_permissions,
+                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.menuLabel(dialog_id));
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
@@ -37470,6 +37482,14 @@ public class ChatActivity extends BaseFragment implements
                 });
                 break;
             }
+            case OPTION_NEXOG_VOICEGRAM: {
+                if (selectedObject != null) {
+                    com.radolyn.ayugram.nexogram.NexogramVoiceGram.show(
+                            getParentActivity(), currentAccount, dialog_id, selectedObject,
+                            replyingMessageObject, themeDelegate);
+                }
+                break;
+            }
             case OPTION_CLEAR_FROM_CACHE: {
                 if (selectedObject.isVoice() && selectedObject.messageOwner != null && !TextUtils.isEmpty(selectedObject.messageOwner.voiceTranscription) && selectedObject.messageOwner != null && selectedObject.messageOwner.voiceTranscriptionId != 0 && selectedObject.messageOwner.voiceTranscriptionOpen) {
                     selectedObject.messageOwner.voiceTranscription = null;
@@ -49209,6 +49229,11 @@ public class ChatActivity extends BaseFragment implements
         final boolean isHashtag = str.startsWith("#") || str.startsWith("$");
         final boolean isMail = str.startsWith("mailto:");
 
+        if (!isMail && com.radolyn.ayugram.nexogram.NexogramConfig.isLinkPreviewEnabled()
+                && com.radolyn.ayugram.nexogram.NexogramUrlCleaner.isSafePreviewUrl(str)) {
+            options.add(R.drawable.msg_link2, "Предпросмотр ссылки", () ->
+                    com.radolyn.ayugram.nexogram.NexogramLinkPreview.show(getParentActivity(), str, themeDelegate));
+        }
         if (!isMail) {
             options.add(customTabs && !isHashtag ? R.drawable.menu_website : R.drawable.msg_openin, getString(customTabs && !isHashtag ? R.string.OpenInTelegramBrowser2 : R.string.Open), () -> {
                 if (str.startsWith("video?")) {
@@ -51266,6 +51291,13 @@ public class ChatActivity extends BaseFragment implements
                 items.add(LocaleController.getString(R.string.Generate));
                 options.add(OPTION_GENERATE);
                 icons.add(R.drawable.ai_chat);
+            }
+            if (com.radolyn.ayugram.nexogram.NexogramVoiceGram.canConvert(selectedObject)
+                    && !selectedObject.isVoiceOnce() && !selectedObject.isRoundOnce()
+                    && !noforwardsOrPaidMedia) {
+                items.add("В голосовое (VoiceGram)");
+                options.add(OPTION_NEXOG_VOICEGRAM);
+                icons.add(R.drawable.input_mic);
             }
             if (!selectedObject.isSponsored() && ExteraConfig.getShowDetailsButton()) {
                 items.add(LocaleController.getString(R.string.Details));

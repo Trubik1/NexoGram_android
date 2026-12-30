@@ -107,11 +107,14 @@ class NexogramPreferencesActivity private constructor(
                 .setEnabled(!NexogramConfig.isGhostModeEnabled() && !NexogramConfig.isAlwaysOnlineActiveNow())
             ItemId.STORY_GHOST -> toggle("Скрывать просмотр историй", NexogramConfig.isStoryGhostMode())
             ItemId.MARK_READ_AFTER_SEND -> toggle("Отмечать чат прочитанным после ответа", NexogramConfig.isMarkReadAfterSend())
+            ItemId.NO_REFERRAL -> toggle("Очищать реферальные и трекинг-ссылки", NexogramConfig.isNoReferralEnabled())
 
             ItemId.DESIGN_STUDIO -> uButton(id, getString(R.string.NexogramStudioTitle),
                 R.drawable.msg_palette, subtext = NexogramDesignStudio.summary())
             ItemId.CHAT_COLORS -> uButton(id, getString(R.string.NexogramStudioQuickChatColors),
                 R.drawable.msg_message, subtext = getString(R.string.NexogramStudioQuickChatColorsHint))
+            ItemId.STARS_STATS -> uButton(id, "Статистика Stars",
+                R.drawable.settings_stars, subtext = "Траты по месяцам и категориям")
             ItemId.QR_LOGO -> uButton(id, getString(R.string.NexogramQrLogo),
                 R.drawable.msg_qrcode, subtext = "Sapphire · " + NexogramConfig.getQrStyle().title)
             ItemId.ELAPSED_TIME -> UItem.asCheck(id, getString(R.string.NexogramElapsedTime),
@@ -124,6 +127,7 @@ class NexogramPreferencesActivity private constructor(
             ItemId.LOCAL_PREMIUM -> toggle("Локальный Premium", NexogramConfig.isLocalPremiumEnabled())
 
             ItemId.HIDE_FORWARD_AUTHOR -> toggle("Пересылать без автора по умолчанию", NexogramConfig.isHideAuthorOnForward())
+            ItemId.LINK_PREVIEW -> toggle("Предпросмотр ссылок при зажатии", NexogramConfig.isLinkPreviewEnabled())
             ItemId.SCHEDULED_SEND -> toggle("Задерживать отправку на 10 секунд", NexogramConfig.isUseScheduledMessages())
             ItemId.DISABLE_ADS -> toggle("Отключить рекламу в каналах", NexogramConfig.isDisableAds())
             ItemId.AUTO_REPLIES -> UItem.asButton(id, "Автоответы и триггеры")
@@ -149,6 +153,7 @@ class NexogramPreferencesActivity private constructor(
             ItemId.AI_KEY -> action("API-ключ", configured(NexogramConfig.getAiApiKey().isNotEmpty()))
 
             ItemId.MUSIC_ISLAND -> toggle("Музыкальный островок", NexogramConfig.isMusicIslandEnabled())
+            ItemId.MUSIC_THEME -> toggle("Цвет акцента из обложки трека", NexogramConfig.isMusicThemeEnabled())
             ItemId.YANDEX_MUSIC_TOKEN -> action("Яндекс Музыка", if (NexogramConfig.getYandexMusicToken().isNotEmpty()) "Подключено" else "Подключить")
             ItemId.CLOUD_URL -> action("Адрес сервера", NexogramConfig.getCloudUrl())
             ItemId.CLOUD_TOKEN -> action("Токен облака", configured(NexogramConfig.getCloudToken().isNotEmpty()))
@@ -350,6 +355,13 @@ class NexogramPreferencesActivity private constructor(
             }
             ItemId.DESIGN_STUDIO -> presentFragment(NexogramDesignStudio())
             ItemId.CHAT_COLORS -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.CHAT))
+            ItemId.STARS_STATS -> presentFragment(com.radolyn.ayugram.nexogram.NexogramStarsStatsActivity())
+            ItemId.NO_REFERRAL -> NexogramConfig.setNoReferralEnabled(!NexogramConfig.isNoReferralEnabled())
+            ItemId.LINK_PREVIEW -> NexogramConfig.setLinkPreviewEnabled(!NexogramConfig.isLinkPreviewEnabled())
+            ItemId.MUSIC_THEME -> {
+                NexogramConfig.setMusicThemeEnabled(!NexogramConfig.isMusicThemeEnabled())
+                org.telegram.ui.ActionBar.Theme.refreshThemeColors(false, true)
+            }
             ItemId.QR_LOGO -> QrSapphire.show(this) { listView.adapter?.update(true) }
             ItemId.VOICE_RECORD_COLOR -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.RECORDING))
             ItemId.CHECK_UPDATES -> {
