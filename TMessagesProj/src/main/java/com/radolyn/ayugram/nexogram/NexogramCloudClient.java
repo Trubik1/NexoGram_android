@@ -201,6 +201,36 @@ public class NexogramCloudClient {
         }
     }
 
+    public boolean untrackOnlineTrackerUser(long userId) {
+        if (!isConfigured() || userId == 0L) return false;
+        try {
+            Request req = authed("/api/v1/online-tracker?user_id=" + userId).delete().build();
+            try (Response r = http.newCall(req).execute()) {
+                return r.isSuccessful();
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
+    public boolean toggleAutoReply(long id, boolean enabled) {
+        if (!isConfigured() || id <= 0L) return false;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("enabled", enabled);
+            Request req = authed("/api/v1/auto-replies/" + id + "/toggle")
+                    .post(RequestBody.create(body.toString(), JSON_MT))
+                    .build();
+            try (Response r = http.newCall(req).execute()) {
+                return r.isSuccessful();
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+            return false;
+        }
+    }
+
     public String listAutoRepliesJson() {
         if (!isConfigured()) return null;
         try (Response r = http.newCall(authed("/api/v1/auto-replies").get().build()).execute()) {

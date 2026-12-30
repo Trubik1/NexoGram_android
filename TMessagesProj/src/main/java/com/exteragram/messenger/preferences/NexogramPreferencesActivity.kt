@@ -469,60 +469,121 @@ class NexogramPreferencesActivity private constructor(
 
     private fun showOnlineTrackerDialog() {
         val ctx = parentActivity ?: return
-        if (!NexogramCloudClient.getInstance(ctx).isConfigured) {
+        val cloud = NexogramCloudClient.getInstance(ctx)
+        if (!cloud.isConfigured) {
             Toast.makeText(ctx, "Сначала настройте URL и токен облака", Toast.LENGTH_SHORT).show()
             return
         }
-        val dlg = AlertDialog.Builder(ctx)
+        val pad = AndroidUtilities.dp(18f)
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, AndroidUtilities.dp(8f), pad, AndroidUtilities.dp(8f))
+        }
+        val loading = android.widget.TextView(ctx).apply {
+            text = "Загрузка списка с сервера..."
+            textSize = 13f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+        }
+        container.addView(loading)
+        val scroll = android.widget.ScrollView(ctx).apply { addView(container) }
+
+        AlertDialog.Builder(ctx)
             .setTitle("Трекер онлайна (24/7)")
-            .setMessage("Загрузка списка с сервера...")
+            .setView(scroll)
             .setPositiveButton("Добавить ID") { _, _ -> showAddTrackedUserDialog() }
             .setNegativeButton("Закрыть", null)
             .show()
 
-        Thread {
-            val raw = NexogramCloudClient.getInstance(ctx).onlineTrackerJson
-            val sb = StringBuilder()
-            if (raw != null) {
-                try {
-                    val obj = org.json.JSONObject(raw)
-                    val tracked = obj.optJSONArray("tracked")
-                    val events = obj.optJSONArray("events")
-                    if (tracked != null && tracked.length() > 0) {
-                        sb.append("Отслеживаются:\n")
-                        for (i in 0 until tracked.length()) {
-                            val u = tracked.getJSONObject(i)
-                            val lbl = u.optString("label", "User").ifEmpty { "User" }
-                            sb.append("• ").append(lbl).append(" (ID ").append(u.optLong("user_id")).append(")\n")
-                        }
-                    } else {
-                        sb.append("Пока нет отслеживаемых пользователей.\n")
+        lateinit var reload: () -> Unit
+        reload = {
+            Thread {
+                val raw = cloud.onlineTrackerJson
+                AndroidUtilities.runOnUIThread {
+                    container.removeAllViews()
+                    if (raw == null) {
+                        container.addView(android.widget.TextView(ctx).apply {
+                            text = "Не удалось загрузить данные с сервера"
+                            setTextColor(0xFFE53935.toInt())
+                        })
+                        return@runOnUIThread
                     }
-                    if (events != null && events.length() > 0) {
-                        sb.append("\nПоследние события:\n")
-                        val lim = Math.min(12, events.length())
-                        val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
-                        for (i in 0 until lim) {
-                            val e = events.getJSONObject(i)
-                            val ts = e.optLong("observed_at_unix", 0L) * 1000L
-                            sb.append("• ID ").append(e.optLong("user_id"))
-                                .append(" → ").append(e.optString("status", ""))
-                                .append(" (").append(fmt.format(java.util.Date(ts))).append(")\n")
+                    try {
+                        val obj = org.json.JSONObject(raw)
+                        val tracked = obj.optJSONArray("tracked")
+                        val events = obj.optJSONArray("events")
+                        if (tracked != null && tracked.length() > 0) {
+                            container.addView(android.widget.TextView(ctx).apply {
+                                text = "Отслеживаются:"
+                                textSize = 13f
+                                setTypeface(AndroidUtilities.bold())
+                                setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+                                setPadding(0, 0, 0, AndroidUtilities.dp(6f))
+                            })
+                            for (i in 0 until tracked.length()) {
+                                val u = tracked.getJSONObject(i)
+                                val uid = u.optLong("user_id")
+                                val lbl = u.optString("label", "User").ifEmpty { "User" }
+                                val row = LinearLayout(ctx).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                    gravity = android.view.Gravity.CENTER_VERTICAL
+                                    setPadding(0, AndroidUtilities.dp(4f), 0, AndroidUtilities.dp(4f))
+                                }
+                                row.addView(android.widget.TextView(ctx).apply {
+                                    text = "$lbl (ID $uid)"
+                                    textSize = 14f
+                                    setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+                                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                                row.addView(android.widget.TextView(ctx).apply {
+                                    text = "✕"
+                                    textSize = 16f
+                                    setTextColor(0xFFE53935.toInt())
+                                    setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f))
+                                    setOnClickListener {
+                                        Thread {
+                                            val ok = cloud.untrackOnlineTrackerUser(uid)
+                                            AndroidUtilities.runOnUIThread {
+                                                if (ok) reload() else Toast.makeText(ctx, "Ошибка удаления", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }.start()
+                                    }
+                                })
+                                container.addView(row)
+                            }
+                        } else {
+                            container.addView(android.widget.TextView(ctx).apply {
+                                text = "Пока нет отслеживаемых пользователей."
+                                textSize = 13f
+                                setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+                            })
                         }
+                        if (events != null && events.length() > 0) {
+                            val sb = StringBuilder("\nПоследние события:\n")
+                            val lim = Math.min(12, events.length())
+                            val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+                            for (i in 0 until lim) {
+                                val e = events.getJSONObject(i)
+                                val ts = e.optLong("observed_at_unix", 0L) * 1000L
+                                sb.append("• ID ").append(e.optLong("user_id"))
+                                    .append(" → ").append(e.optString("status", ""))
+                                    .append(" (").append(fmt.format(java.util.Date(ts))).append(")\n")
+                            }
+                            container.addView(android.widget.TextView(ctx).apply {
+                                text = sb.toString().trim()
+                                textSize = 12.5f
+                                setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+                                setPadding(0, AndroidUtilities.dp(8f), 0, 0)
+                            })
+                        }
+                    } catch (_: Throwable) {
+                        container.addView(android.widget.TextView(ctx).apply {
+                            text = "Ошибка разбора ответа сервера"
+                            setTextColor(0xFFE53935.toInt())
+                        })
                     }
-                } catch (_: Throwable) {
-                    sb.append("Ошибка разбора ответа сервера")
                 }
-            } else {
-                sb.append("Не удалось загрузить данные с сервера")
-            }
-            AndroidUtilities.runOnUIThread {
-                try {
-                    dlg.setMessage(sb.toString().trim())
-                } catch (_: Throwable) {
-                }
-            }
-        }.start()
+            }.start()
+        }
+        reload()
     }
 
     private fun showAddTrackedUserDialog() {
@@ -563,18 +624,31 @@ class NexogramPreferencesActivity private constructor(
 
     private fun showAutoRepliesDialog() {
         val ctx = parentActivity ?: return
-        if (!NexogramCloudClient.getInstance(ctx).isConfigured) {
+        val cloud = NexogramCloudClient.getInstance(ctx)
+        if (!cloud.isConfigured) {
             Toast.makeText(ctx, "Сначала настройте URL и токен облака", Toast.LENGTH_SHORT).show()
             return
         }
-        val dlg = AlertDialog.Builder(ctx)
+        val pad = AndroidUtilities.dp(18f)
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, AndroidUtilities.dp(8f), pad, AndroidUtilities.dp(8f))
+        }
+        container.addView(android.widget.TextView(ctx).apply {
+            text = "Загрузка правил с сервера..."
+            textSize = 13f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+        })
+        val scroll = android.widget.ScrollView(ctx).apply { addView(container) }
+
+        AlertDialog.Builder(ctx)
             .setTitle("Автоответы 24/7")
-            .setMessage("Загрузка правил с сервера...")
+            .setView(scroll)
             .setPositiveButton("Только новые чаты") { _, _ ->
                 showInputDialog("Автоответ новым чатам (24ч)", "Сейчас занят, отвечу позже", false) { txt ->
                     if (txt.isEmpty()) return@showInputDialog
                     Thread {
-                        val ok = NexogramCloudClient.getInstance(ctx).createAutoReply(0L, "Новые чаты", "", txt, false, true, 24)
+                        val ok = cloud.createAutoReply(0L, "Новые чаты", "", txt, false, true, 24)
                         AndroidUtilities.runOnUIThread {
                             Toast.makeText(ctx, if (ok) "Правило для новых чатов создано!" else "Ошибка", Toast.LENGTH_SHORT).show()
                         }
@@ -584,38 +658,97 @@ class NexogramPreferencesActivity private constructor(
             .setNegativeButton("Закрыть", null)
             .show()
 
-        Thread {
-            val raw = NexogramCloudClient.getInstance(ctx).listAutoRepliesJson()
-            val sb = StringBuilder()
-            if (raw != null) {
-                try {
-                    val arr = org.json.JSONObject(raw).optJSONArray("rules")
-                    if (arr != null && arr.length() > 0) {
-                        for (i in 0 until arr.length()) {
-                            val r = arr.getJSONObject(i)
-                            val st = if (r.optBoolean("enabled")) "ВКЛ" else "ВЫКЛ"
-                            val tgt = if (r.optBoolean("only_new_chats")) "Новые чаты" else r.optString("target_label", "Чат").ifEmpty { "Чат" }
-                            sb.append("• [").append(st).append("] ").append(tgt)
-                            val kw = r.optString("keywords", "")
-                            if (kw.isNotEmpty()) sb.append(" (").append(kw).append(")")
-                            sb.append("\n   → ").append(r.optString("reply_text", "")).append("\n\n")
-                        }
-                    } else {
-                        sb.append("Активных правил пока нет. Триггер для конкретного человека удобно ставить прямо в меню чата (⋮ → Автоответчик 24/7).")
+        lateinit var reload: () -> Unit
+        reload = {
+            Thread {
+                val raw = cloud.listAutoRepliesJson()
+                AndroidUtilities.runOnUIThread {
+                    container.removeAllViews()
+                    if (raw == null) {
+                        container.addView(android.widget.TextView(ctx).apply {
+                            text = "Не удалось загрузить правила с сервера"
+                            setTextColor(0xFFE53935.toInt())
+                        })
+                        return@runOnUIThread
                     }
-                } catch (_: Throwable) {
-                    sb.append("Ошибка разбора ответа")
+                    try {
+                        val arr = org.json.JSONObject(raw).optJSONArray("rules")
+                        if (arr != null && arr.length() > 0) {
+                            for (i in 0 until arr.length()) {
+                                val r = arr.getJSONObject(i)
+                                val id = r.optLong("id")
+                                val enabled = r.optBoolean("enabled")
+                                val tgt = if (r.optBoolean("only_new_chats")) "Новые чаты" else r.optString("target_label", "Чат").ifEmpty { "Чат" }
+                                val kw = r.optString("keywords", "")
+                                val header = if (kw.isNotEmpty()) "$tgt ($kw)" else tgt
+                                val card = LinearLayout(ctx).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(8f))
+                                }
+                                val topRow = LinearLayout(ctx).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                    gravity = android.view.Gravity.CENTER_VERTICAL
+                                }
+                                topRow.addView(android.widget.TextView(ctx).apply {
+                                    text = header
+                                    textSize = 14f
+                                    setTypeface(AndroidUtilities.bold())
+                                    setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+                                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                                topRow.addView(android.widget.TextView(ctx).apply {
+                                    text = if (enabled) "ВКЛ" else "ВЫКЛ"
+                                    textSize = 12f
+                                    setTypeface(AndroidUtilities.bold())
+                                    setTextColor(if (enabled) 0xFF2E7D32.toInt() else Theme.getColor(Theme.key_dialogTextGray3))
+                                    setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f), AndroidUtilities.dp(4f))
+                                    setOnClickListener {
+                                        Thread {
+                                            val ok = cloud.toggleAutoReply(id, !enabled)
+                                            AndroidUtilities.runOnUIThread {
+                                                if (ok) reload() else Toast.makeText(ctx, "Ошибка", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }.start()
+                                    }
+                                })
+                                topRow.addView(android.widget.TextView(ctx).apply {
+                                    text = "✕"
+                                    textSize = 15f
+                                    setTextColor(0xFFE53935.toInt())
+                                    setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(4f), AndroidUtilities.dp(2f), AndroidUtilities.dp(4f))
+                                    setOnClickListener {
+                                        Thread {
+                                            val ok = cloud.deleteAutoReply(id)
+                                            AndroidUtilities.runOnUIThread {
+                                                if (ok) reload() else Toast.makeText(ctx, "Ошибка удаления", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }.start()
+                                    }
+                                })
+                                card.addView(topRow)
+                                card.addView(android.widget.TextView(ctx).apply {
+                                    text = "→ " + r.optString("reply_text", "")
+                                    textSize = 13f
+                                    setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+                                })
+                                container.addView(card)
+                            }
+                        } else {
+                            container.addView(android.widget.TextView(ctx).apply {
+                                text = "Активных правил пока нет. Триггер для конкретного человека удобно ставить прямо в меню чата (⋮ → Автоответчик 24/7)."
+                                textSize = 13f
+                                setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+                            })
+                        }
+                    } catch (_: Throwable) {
+                        container.addView(android.widget.TextView(ctx).apply {
+                            text = "Ошибка разбора ответа"
+                            setTextColor(0xFFE53935.toInt())
+                        })
+                    }
                 }
-            } else {
-                sb.append("Не удалось загрузить правила с сервера")
-            }
-            AndroidUtilities.runOnUIThread {
-                try {
-                    dlg.setMessage(sb.toString().trim())
-                } catch (_: Throwable) {
-                }
-            }
-        }.start()
+            }.start()
+        }
+        reload()
     }
 
     private fun getDeleteAnimationLabel(style: Int): String = when (style) {

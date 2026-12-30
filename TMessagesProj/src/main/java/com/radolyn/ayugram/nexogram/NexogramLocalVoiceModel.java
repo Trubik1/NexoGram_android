@@ -460,6 +460,7 @@ public final class NexogramLocalVoiceModel {
         String mime = format.getString(MediaFormat.KEY_MIME);
         int sampleRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 48000;
         int channels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 1;
+        int pcmEncoding = android.media.AudioFormat.ENCODING_PCM_16BIT;
 
         MediaCodec codec = MediaCodec.createDecoderByType(mime);
         codec.configure(format, null, null, 0);
@@ -510,6 +511,10 @@ public final class NexogramLocalVoiceModel {
                     if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                         channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                     }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+                            && outFmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                        pcmEncoding = outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING);
+                    }
                 }
             }
         } finally {
@@ -519,7 +524,10 @@ public final class NexogramLocalVoiceModel {
         }
 
         byte[] raw = pcmOut.toByteArray();
-        int totalFrames = raw.length / (2 * Math.max(1, channels));
+        int safeChannels = Math.max(1, channels);
+        boolean isFloat = pcmEncoding == android.media.AudioFormat.ENCODING_PCM_FLOAT;
+        int bytesPerSample = isFloat ? 4 : 2;
+        int totalFrames = raw.length / (bytesPerSample * safeChannels);
         if (totalFrames == 0) {
             return new float[0];
         }
@@ -527,10 +535,10 @@ public final class NexogramLocalVoiceModel {
         float[] mono = new float[totalFrames];
         for (int i = 0; i < totalFrames; i++) {
             float sum = 0f;
-            for (int ch = 0; ch < channels; ch++) {
-                sum += bb.getShort() / 32768.0f;
+            for (int ch = 0; ch < safeChannels; ch++) {
+                sum += isFloat ? bb.getFloat() : (bb.getShort() / 32768.0f);
             }
-            mono[i] = sum / channels;
+            mono[i] = sum / safeChannels;
         }
 
         if (sampleRate == 16000) {

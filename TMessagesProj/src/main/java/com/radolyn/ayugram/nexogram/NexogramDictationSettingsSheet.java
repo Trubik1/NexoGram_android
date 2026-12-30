@@ -108,6 +108,7 @@ public final class NexogramDictationSettingsSheet {
             langList.removeAllViews();
             String selected = NexogramConfig.getDictationLanguage();
             boolean modelReady = NexogramLocalVoiceModel.isTinyAsrReady();
+            boolean downloading = NexogramLocalVoiceModel.isDownloading();
 
             for (int i = 0; i < LANG_PACKS.length; i++) {
                 final String code = LANG_PACKS[i][0];
@@ -140,7 +141,7 @@ public final class NexogramDictationSettingsSheet {
                     row.addView(check, LayoutHelper.createLinear(22, 22));
                 } else {
                     TextView pill = makeTv(ctx,
-                            !supportsTiny ? "Скоро" : (isSel && modelReady ? "Выбран" : (modelReady ? "Выбрать" : "Загрузить")),
+                            !supportsTiny ? "Скоро" : (isSel && modelReady ? "Выбран" : (modelReady ? "Выбрать" : (downloading ? "Загрузка…" : "Загрузить"))),
                             12.5f, true,
                             !supportsTiny ? textSec : (isSel && modelReady ? accent : Color.WHITE));
                     pill.setPadding(dp(14), dp(6), dp(14), dp(6));
@@ -149,6 +150,10 @@ public final class NexogramDictationSettingsSheet {
                     pBg.setColor(!supportsTiny ? ColorUtils.setAlphaComponent(textSec, 32)
                             : (isSel && modelReady ? ColorUtils.setAlphaComponent(accent, 36) : accent));
                     pill.setBackground(pBg);
+                    if (supportsTiny && !modelReady && downloading) {
+                        pill.setEnabled(false);
+                        pill.setAlpha(0.55f);
+                    }
                     pill.setOnClickListener(v -> {
                         if (!supportsTiny) {
                             Toast.makeText(ctx, "Белорусский пакет TinyASR пока в подготовке", Toast.LENGTH_SHORT).show();
