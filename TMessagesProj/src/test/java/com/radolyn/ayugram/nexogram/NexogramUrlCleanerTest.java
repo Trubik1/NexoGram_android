@@ -40,6 +40,12 @@ public class NexogramUrlCleanerTest {
         assertFalse(NexogramUrlCleaner.isSafePreviewUrl("http://localhost:8080/admin"));
         assertFalse(NexogramUrlCleaner.isSafePreviewUrl("http://127.0.0.1/secret"));
         assertFalse(NexogramUrlCleaner.isSafePreviewUrl(""));
+        assertFalse(NexogramUrlCleaner.isSafePreviewUrl("http://[::1]:8000"));
+        assertFalse(NexogramUrlCleaner.isSafePreviewUrl("http://localhost./path"));
+        assertFalse(NexogramUrlCleaner.isSafePreviewUrl("https://foo:password@example.org/"));
+        assertFalse(NexogramUrlCleaner.isSafePreviewUrl("https://host:99999/"));
+        assertFalse(NexogramUrlCleaner.isSafePreviewUrl("https://example.org\\@localhost"));
+        assertTrue(NexogramUrlCleaner.isSafePreviewUrl("HTTPS://пример.рф/новости"));
         assertEquals("example.com", NexogramUrlCleaner.extractHost("https://www.Example.COM:443/path?x=1"));
     }
 }

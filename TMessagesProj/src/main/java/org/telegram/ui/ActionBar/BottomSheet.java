@@ -2844,6 +2844,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
     }
 
+    /** Sheets with a nested history can consume predictive back without dismissing the dialog. */
+    protected boolean canNavigateBackInSheet() {
+        return false;
+    }
+
     @Override
     public boolean onAttachedBackPressed() {
         onBackPressed();
@@ -2937,7 +2942,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
             @Override
             public void onBackProgressed(@NonNull BackEvent backEvent) {
-                if (dismissed || container == null) return;
+                if (dismissed || container == null || canNavigateBackInSheet()) return;
 
                 float progress = backEvent.getProgress();
                 float translationY = containerView.getMeasuredHeight() * (progress * 0.15f);
@@ -2953,6 +2958,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
             @Override
             public void onBackInvoked() {
+                if (canNavigateBackInSheet()) {
+                    onBackCancelled();
+                    onBackPressed();
+                    return;
+                }
                 if (delegate != null && !delegate.canDismiss()) {
                     onBackCancelled();
                     return;

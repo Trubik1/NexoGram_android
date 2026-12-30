@@ -1,5 +1,8 @@
 package com.radolyn.ayugram.nexogram;
 
+import java.net.IDN;
+import java.net.URI;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -94,35 +97,34 @@ public final class NexogramUrlCleaner {
 
     public static boolean isSafePreviewUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isEmpty()) return false;
-        String trimmed = rawUrl.trim().toLowerCase(Locale.ROOT);
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return false;
-        String host = extractHost(rawUrl.trim());
-        if (host.isEmpty()) return false;
-        if ("localhost".equals(host) || "127.0.0.1".equals(host) || "::1".equals(host)
-                || host.endsWith(".local")) {
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) return false;
+            String authority = uri.getRawAuthority();
+            if (authority == null || authority.indexOf('@') >= 0 || authority.indexOf('%') >= 0) return false;
+            URL address = uri.toURL();
+            if (address.getPort() > 65535) return false;
+            String host = address.getHost();
+            if (host.startsWith("[")) {
+                return !host.equals("[::1]") && !host.equals("[::]") && !host.equals("[0:0:0:0:0:0:0:1]");
+            }
+            host = IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
+            if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+            return !host.isEmpty() && !host.equals("localhost") && !host.endsWith(".localhost")
+                    && !host.equals("127") && !host.startsWith("127.") && !host.equals("0.0.0.0")
+                    && !host.endsWith(".local");
+        } catch (IllegalArgumentException | java.net.MalformedURLException ignored) {
             return false;
         }
-        return true;
     }
 
     public static String extractHost(String url) {
         if (url == null) return "";
-        int schemeIdx = url.indexOf("://");
-        int start = schemeIdx >= 0 ? schemeIdx + 3 : 0;
-        int end = url.length();
-        for (int i = start; i < url.length(); i++) {
-            char c = url.charAt(i);
-            if (c == '/' || c == '?' || c == '#' || c == ':') {
-                end = i;
-                break;
-            }
+        try {
+            String host = URI.create(url.trim()).toURL().getHost().toLowerCase(Locale.ROOT);
+            return host.startsWith("www.") ? host.substring(4) : host;
+        } catch (IllegalArgumentException | java.net.MalformedURLException ignored) {
+            return "";
         }
-        String host = url.substring(start, end).toLowerCase(Locale.ROOT);
-        if (host.startsWith("www.")) {
-            host = host.substring(4);
-        }
-        int at = host.lastIndexOf('@');
-        if (at >= 0) host = host.substring(at + 1);
-        return host;
     }
 }

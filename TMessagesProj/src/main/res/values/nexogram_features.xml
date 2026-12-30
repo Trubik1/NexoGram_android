@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramLinkPreviewTitle">Link preview</string>
+    <string name="NexogramLinkPreviewToggle">Preview links on long press</string>
+    <string name="NexogramLinkRedirectLimit">Too many redirects. Go back or open the link in your browser.</string>
+    <string name="NexogramLinkBlocked">This address cannot be opened in the preview.</string>
+
+    <string name="NexogramMusicTitle">Album cover color</string>
+    <string name="NexogramMusicOff">Off</string>
+    <string name="NexogramMusicOffInfo">Keep your theme and Studio colors.</string>
+    <string name="NexogramMusicAuto">Prefer Studio</string>
+    <string name="NexogramMusicAutoInfo">Use the cover when no Studio accent or preset is set.</string>
+    <string name="NexogramMusicOverride">Prefer cover</string>
+    <string name="NexogramMusicOverrideInfo">Let the cover override the accent during playback. Individual button colors stay the same.</string>
+
+    <string name="NexogramStarsTitle">Stars stats</string>
+    <string name="NexogramStarsHint">Spending by month and category</string>
+    <string name="NexogramStarsLoading">Loading Stars history…</string>
+    <string name="NexogramStarsFailure">Could not load Stars history. Please try again.</string>
+    <string name="NexogramStarsIncomplete">Some transactions could not be loaded. Totals include only the visible history.</string>
+    <string name="NexogramStarsLoop">The server repeated a page. Totals may be incomplete.</string>
+    <string name="NexogramStarsBalance">Balance</string>
+    <string name="NexogramStarsCount">Transactions in report · %1$d</string>
+    <string name="NexogramStarsSpent">Spent</string>
+    <string name="NexogramStarsReceived">Received</string>
+    <string name="NexogramStarsRefunded">Refunds</string>
+    <string name="NexogramStarsCategories">By category</string>
+    <string name="NexogramStarsMonths">By month</string>
+    <string name="NexogramStarsEmpty">No Stars transactions yet</string>
+    <string name="NexogramStarsNoExpenses">No spending in this history</string>
+    <string name="NexogramStarsPartial">Totals for loaded transactions</string>
+    <string name="NexogramStarsMore">Load more</string>
+    <string name="NexogramStarsCategoryGift">Gifts</string>
+    <string name="NexogramStarsCategoryReaction">Reactions</string>
+    <string name="NexogramStarsCategorySubscription">Subscriptions</string>
+    <string name="NexogramStarsCategoryPaid">Paid media and messages</string>
+    <string name="NexogramStarsCategoryService">Bots and services</string>
+    <string name="NexogramStarsCategoryOther">Other</string>
+    <string name="NexogramStarsCategoryDetail">%1$s · spending</string>
+</resources>
