@@ -10,6 +10,10 @@ public final class NexogramPalette {
 
     public static int apply(int key, int base) {
         NexogramDesign d = NexogramConfig.getDesign();
+        int musicAccent = NexogramMusicTheme.getActiveAccent();
+        if (musicAccent != 0 && !d.has(ACCENT)) {
+            d = d.withColor(ACCENT, musicAccent);
+        }
         if (!d.isCustomized()) return base;
         if (key == Theme.key_chat_inBubble || key == Theme.key_chat_inBubbleSelected)
             return d.bubble(false, base, key == Theme.key_chat_inBubbleSelected);
