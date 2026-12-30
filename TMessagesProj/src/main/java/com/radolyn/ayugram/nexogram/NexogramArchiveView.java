@@ -64,6 +64,7 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
     private boolean legacy, loading, more, disposed;
     private long synced;
     private TextView status, empty;
+    private View emptyWrap;
     private ProgressBar spinner;
     private NexogramChoiceChip retry, scope;
     private RecyclerView list;
@@ -161,7 +162,7 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
             more = false;
             adapter.notifyDataSetChanged();
             empty.setText(getString(R.string.Loading));
-            empty.setVisibility(View.VISIBLE);
+            emptyWrap.setVisibility(View.VISIBLE);
             scope.checked(legacy, true);
             scope.setText(getString(legacy ? R.string.NexogramArchiveAccount : R.string.NexogramArchiveUnassigned));
             updateStatus();
@@ -184,10 +185,22 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
             }
         });
         body.addView(list, MATCH_PARENT, MATCH_PARENT);
+        LinearLayout emptyBox = new LinearLayout(context);
+        emptyBox.setOrientation(LinearLayout.VERTICAL);
+        emptyBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        emptyBox.setPadding(dp(24), dp(24), dp(24), dp(24));
+        int emptyAccent = NexogramDesignUi.resolved(NexogramConfig.getDesign(), NexogramDesign.Slot.ACCENT);
+        View emptyAnim = NexogramExpressive.animatedBadge(
+                context, NexogramConfig.getExpressiveShape(), 68,
+                NexogramDesignUi.alpha(emptyAccent, 26),
+                R.raw.nexogram_me_dot_ring, 42, emptyAccent);
+        emptyBox.addView(emptyAnim, new LinearLayout.LayoutParams(dp(68), dp(68)));
         empty = label(context, getString(R.string.Loading), 16, secondary(), false);
-        empty.setPadding(dp(24), dp(24), dp(24), dp(24));
+        empty.setPadding(0, dp(12), 0, 0);
         empty.setGravity(Gravity.CENTER);
-        body.addView(empty, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
+        emptyBox.addView(empty, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+        emptyWrap = emptyBox;
+        body.addView(emptyWrap, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
         root.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         fragmentView = root;
         updateStatus();
@@ -276,7 +289,7 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
                     int placeholder = !term.isEmpty() ? R.string.NoResult : category == Filter.EDITED
                             ? R.string.NexogramArchiveNoEdits : R.string.NexogramArchiveNoRows;
                     empty.setText(getString(placeholder));
-                    empty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+                    emptyWrap.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
                     if (reset) {
                         adapter.notifyDataSetChanged();
                         if (!rows.isEmpty()) list.scrollToPosition(0);
@@ -296,7 +309,7 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
                     }
                     if (rows.isEmpty()) {
                         empty.setText(getString(R.string.NexogramArchiveDbError));
-                        empty.setVisibility(View.VISIBLE);
+                        emptyWrap.setVisibility(View.VISIBLE);
                     } else {
                         toast(this, R.string.NexogramArchiveDbError);
                     }

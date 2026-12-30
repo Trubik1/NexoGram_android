@@ -206,6 +206,41 @@ public class NexogramDesignTest {
         assertEquals(255, value.withLevel(BUBBLE_OPACITY, 100).bubble(false, BASE, false) >>> 24);
     }
 
+    @Test public void bubbleTextSupportsAutoContrastAndExplicitOverrides() {
+        NexogramDesign dark = DEFAULT.withColor(INCOMING, 0xff101820).withColor(OUTGOING, 0xfff5f7fa);
+        assertTrue(contrast(dark.bubbleText(false, 0xff111111, 0), 0xff101820) >= 4.5);
+        assertTrue(contrast(dark.bubbleText(true, 0xffffffff, 0), 0xfff5f7fa) >= 4.5);
+        NexogramDesign explicit = dark.withColor(INCOMING_TEXT, 0xffffe082).withColor(OUTGOING_TEXT, 0xff1a237e);
+        assertEquals(0xffffe082, explicit.bubbleText(false, 0xff111111, 0));
+        assertEquals(0xff1a237e, explicit.bubbleText(true, 0xffffffff, 0));
+        assertEquals(0xff123456, DEFAULT.bubbleText(false, 0xff123456, 0xff000000));
+    }
+
+    @Test public void bubblePairsAndRadiusAndShapesAreValid() {
+        for (BubblePair pair : BubblePair.values()) {
+            NexogramDesign dark = pair.apply(DEFAULT, true);
+            NexogramDesign light = pair.apply(DEFAULT, false);
+            assertTrue(pair.matches(dark, true));
+            assertTrue(pair.matches(light, false));
+            assertFalse(pair.matches(dark, false));
+            assertNotEquals(dark.raw(INCOMING), dark.raw(OUTGOING));
+            assertNotEquals(light.raw(INCOMING), light.raw(OUTGOING));
+            assertTrue(contrast(dark.bubbleText(true, 0xffffffff, dark.raw(OUTGOING)), dark.raw(OUTGOING)) >= 4.5);
+            assertTrue(contrast(light.bubbleText(false, 0xff111111, light.raw(INCOMING)), light.raw(INCOMING)) >= 4.5);
+        }
+        assertEquals(17, DEFAULT.bubbleRadiusDp(17));
+        assertEquals(4, DEFAULT.withLevel(BUBBLE_RADIUS, 0).bubbleRadiusDp(17));
+        assertEquals(22, DEFAULT.withLevel(BUBBLE_RADIUS, 100).bubbleRadiusDp(17));
+        assertEquals(13, DEFAULT.withLevel(BUBBLE_RADIUS, 50).bubbleRadiusDp(17));
+        for (Shape shape : Shape.values()) {
+            assertEquals(shape, Shape.fromKey(shape.key));
+            assertFalse(shape.titleRu.isEmpty());
+            assertFalse(shape.titleEn.isEmpty());
+        }
+        assertEquals(Shape.CIRCLE, Shape.fromKey("unknown"));
+        assertEquals(Shape.CIRCLE, Shape.fromKey(null));
+    }
+
     @Test public void textAndControlsStayLegibleOnExtremes() {
         for (int color : new int[]{0xff000000, 0xffffe744, 0xff999999, 0xff614ea0, 0xffffffff}) {
             int fg = foreground(color);

@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -22,12 +23,14 @@ import com.radolyn.ayugram.nexogram.NexogramStudioSession.Section;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
+import org.telegram.ui.Components.RLottieImageView;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -36,7 +39,8 @@ import java.util.EnumMap;
 public final class NexogramDesignStudio extends BaseFragment {
     private static final int UNDO = 1;
     private static final int MATCH = -1, WRAP = -2;
-    private final NexogramStudioSession session = new NexogramStudioSession(NexogramConfig.getDesign());
+    private final NexogramStudioSession session = new NexogramStudioSession(
+            NexogramConfig.getDesign(), NexogramConfig.getExpressiveShape());
     private final EnumMap<Section, NexogramChoiceChip> tabs = new EnumMap<>(Section.class);
     private final ArrayList<Runnable> bindings = new ArrayList<>();
     private Section section;
@@ -56,9 +60,11 @@ public final class NexogramDesignStudio extends BaseFragment {
 
     public static String summary() {
         NexogramDesign value = NexogramConfig.getDesign();
+        Shape shape = NexogramConfig.getExpressiveShape();
         Preset preset = value.preset();
-        if (preset != null) return label(preset);
-        return getString(value.isCustomized() ? R.string.NexogramStudioOwn : R.string.NexogramStudioDefault);
+        String base = preset != null ? label(preset)
+                : getString(value.isCustomized() ? R.string.NexogramStudioOwn : R.string.NexogramStudioDefault);
+        return shape == Shape.CIRCLE ? base : base + " · " + label(shape);
     }
 
     @Override public View createView(Context context) {
@@ -136,7 +142,7 @@ public final class NexogramDesignStudio extends BaseFragment {
         footer.setPadding(0, dp(6), 0, 0);
         resetAll = button(context, getString(R.string.NexogramStudioRestore));
         resetAll.setOnClickListener(v -> {
-            session.change(DEFAULT);
+            session.resetAll();
             refresh(true);
         });
         LinearLayout.LayoutParams first = weight();
@@ -207,6 +213,149 @@ public final class NexogramDesignStudio extends BaseFragment {
                 bindings.add(() -> chip.checked(preset == session.value().preset(), chip.isLaidOut()));
             }
             items.addView(choices, MATCH, WRAP);
+
+            // Live Material Expressive hero badge + shape picker
+            LinearLayout shapeCard = column(context);
+            shapeCard.setBackground(Theme.createRoundRectDrawable(dp(20), surface()));
+            shapeCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+            LinearLayout shapeHeader = new LinearLayout(context);
+            shapeHeader.setGravity(Gravity.CENTER_VERTICAL);
+            FrameLayout badgeHolder = new FrameLayout(context);
+            shapeHeader.addView(badgeHolder, dp(44), dp(44));
+            LinearLayout shapeMeta = column(context);
+            shapeMeta.setPaddingRelative(dp(12), 0, 0, 0);
+            shapeMeta.addView(label(context, getString(R.string.NexogramStudioShapes), 15, text(), true), MATCH, WRAP);
+            TextView shapeValue = label(context, "", 13, secondary(), false);
+            shapeMeta.addView(shapeValue, MATCH, WRAP);
+            shapeHeader.addView(shapeMeta, weight());
+            shapeCard.addView(shapeHeader, MATCH, WRAP);
+
+            HorizontalScrollView shapeStrip = strip(context);
+            shapeStrip.setPadding(0, dp(10), 0, 0);
+            LinearLayout shapeRow = new LinearLayout(context);
+            shapeStrip.addView(shapeRow, WRAP, WRAP);
+            for (Shape shape : Shape.values()) {
+                LinearLayout tile = column(context);
+                tile.setGravity(Gravity.CENTER_HORIZONTAL);
+                tile.setPadding(dp(8), dp(8), dp(8), dp(6));
+                tile.setMinimumWidth(dp(64));
+                GradientDrawable tileBg = new GradientDrawable();
+                tileBg.setCornerRadius(dp(14));
+                tile.setBackground(tileBg);
+                View silhouette = NexogramExpressive.shapeView(context, shape, 34, text());
+                tile.addView(silhouette, dp(34), dp(34));
+                TextView caption = label(context, label(shape), 11, secondary(), true);
+                caption.setGravity(Gravity.CENTER);
+                caption.setSingleLine();
+                caption.setPadding(0, dp(5), 0, 0);
+                tile.addView(caption, WRAP, WRAP);
+                tile.setOnClickListener(v -> {
+                    session.changeShape(shape);
+                    refresh(true);
+                });
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(WRAP, WRAP);
+                tlp.setMarginStart(shapeRow.getChildCount() == 0 ? 0 : dp(6));
+                shapeRow.addView(tile, tlp);
+                bindings.add(() -> {
+                    boolean active = session.shape() == shape;
+                    int accent = resolved(session.value(), Slot.ACCENT);
+                    tileBg.setColor(active ? alpha(accent, 34) : alpha(text(), 10));
+                    tileBg.setStroke(active ? dp(1.5f) : 0, accent);
+                    int shapeTint = active ? accent : alpha(text(), 140);
+                    if (silhouette instanceof RLottieImageView) {
+                        NexogramExpressive.applyTint((RLottieImageView) silhouette, shapeTint);
+                    } else if (silhouette.getBackground() instanceof GradientDrawable) {
+                        ((GradientDrawable) silhouette.getBackground()).setColor(shapeTint);
+                    }
+                    caption.setTextColor(active ? NexogramDesign.readable(accent, surface(), 4.0) : secondary());
+                });
+            }
+            shapeCard.addView(shapeStrip, MATCH, WRAP);
+            LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            scLp.topMargin = dp(10);
+            items.addView(shapeCard, scLp);
+            final Shape[] renderedBadgeShape = new Shape[1];
+            bindings.add(() -> {
+                Shape current = session.shape();
+                int accent = resolved(session.value(), Slot.ACCENT);
+                shapeValue.setText(label(current));
+                if (renderedBadgeShape[0] != current) {
+                    renderedBadgeShape[0] = current;
+                    badgeHolder.removeAllViews();
+                    badgeHolder.addView(NexogramExpressive.animatedBadge(
+                            context, current, 44, accent,
+                            R.raw.nexogram_me_sparkles, 24, foreground(accent)), MATCH, MATCH);
+                } else if (badgeHolder.getChildCount() > 0 && badgeHolder.getChildAt(0) instanceof FrameLayout) {
+                    FrameLayout frame = (FrameLayout) badgeHolder.getChildAt(0);
+                    if (frame.getChildCount() >= 2) {
+                        View bgShape = frame.getChildAt(0);
+                        if (bgShape instanceof RLottieImageView) {
+                            NexogramExpressive.applyTint((RLottieImageView) bgShape, accent);
+                        } else if (bgShape.getBackground() instanceof GradientDrawable) {
+                            ((GradientDrawable) bgShape.getBackground()).setColor(accent);
+                        }
+                        if (frame.getChildAt(1) instanceof RLottieImageView) {
+                            NexogramExpressive.applyTint((RLottieImageView) frame.getChildAt(1), foreground(accent));
+                        }
+                    }
+                }
+            });
+        } else if (section == Section.CHAT) {
+            boolean dark = Theme.isCurrentThemeDark();
+            TextView pairTitle = label(context, getString(R.string.NexogramStudioBubblePairs), 13, secondary(), true);
+            pairTitle.setPadding(dp(4), dp(2), dp(4), dp(6));
+            items.addView(pairTitle, MATCH, WRAP);
+
+            HorizontalScrollView pairStrip = strip(context);
+            LinearLayout pairRow = new LinearLayout(context);
+            pairStrip.addView(pairRow, WRAP, WRAP);
+            for (BubblePair pair : BubblePair.values()) {
+                LinearLayout chip = new LinearLayout(context);
+                chip.setGravity(Gravity.CENTER_VERTICAL);
+                chip.setPadding(dp(10), dp(8), dp(12), dp(8));
+                chip.setMinimumHeight(dp(44));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(18));
+                chip.setBackground(bg);
+
+                View dotIn = new View(context);
+                GradientDrawable inD = new GradientDrawable();
+                inD.setShape(GradientDrawable.OVAL);
+                inD.setColor(pair.incoming(dark));
+                inD.setStroke(dp(1), alpha(text(), 56));
+                dotIn.setBackground(inD);
+                chip.addView(dotIn, dp(16), dp(16));
+
+                View dotOut = new View(context);
+                GradientDrawable outD = new GradientDrawable();
+                outD.setShape(GradientDrawable.OVAL);
+                outD.setColor(pair.outgoing(dark));
+                outD.setStroke(dp(1), alpha(text(), 56));
+                dotOut.setBackground(outD);
+                LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+                dLp.setMarginStart(dp(-5));
+                dLp.setMarginEnd(dp(8));
+                chip.addView(dotOut, dLp);
+
+                TextView title = label(context, label(pair), 13, text(), true);
+                title.setSingleLine();
+                chip.addView(title, WRAP, WRAP);
+                chip.setOnClickListener(v -> {
+                    session.change(pair.apply(session.value(), dark));
+                    refresh(true);
+                });
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(WRAP, WRAP);
+                cp.setMarginStart(pairRow.getChildCount() == 0 ? 0 : dp(6));
+                pairRow.addView(chip, cp);
+                bindings.add(() -> {
+                    boolean active = pair.matches(session.value(), dark);
+                    int accent = pair.outgoing(dark);
+                    bg.setColor(active ? alpha(accent, 34) : surface());
+                    bg.setStroke(dp(active ? 1.5f : 1f), active ? accent : alpha(text(), 22));
+                    title.setTextColor(active ? NexogramDesign.readable(accent, surface(), 4.5) : text());
+                });
+            }
+            items.addView(pairStrip, MATCH, WRAP);
         }
         TextView hint = label(context, hint(section), 14, secondary(), false);
         hint.setPadding(dp(4), dp(6), dp(4), dp(12));
@@ -294,6 +443,8 @@ public final class NexogramDesignStudio extends BaseFragment {
     private static int defaultPosition(Level level) {
         switch (level) {
             case BUBBLE_OPACITY: return 100;
+            case BUBBLE_RADIUS:
+                return Math.max(0, Math.min(100, Math.round((SharedConfig.bubbleRadius - 4) * 100f / 18f)));
             case WALLPAPER_STRENGTH: return 16;
             case DENSITY: return 84;
             default: return 50;
@@ -324,8 +475,9 @@ public final class NexogramDesignStudio extends BaseFragment {
             int number = session.value().level(level);
             int position = number < 0 ? defaultPosition(level) : number;
             if (slider.getProgress() != position) slider.setProgress(position);
+            String unit = level == Level.BUBBLE_RADIUS ? " dp" : "%";
             String indication = number < 0 ? getString(R.string.NexogramStudioDefault)
-                    : NexogramStudioSession.percent(level, number) + "%";
+                    : NexogramStudioSession.percent(level, number) + unit;
             boolean available = session.isAvailable(level);
             enabled(slider, available);
             if (!available) indication = getString(R.string.NexogramStudioChooseTint);
@@ -341,7 +493,7 @@ public final class NexogramDesignStudio extends BaseFragment {
                 if (!fromUser) return;
                 session.setLevel(level, progress);
                 bind.run();
-                preview.bind(session.value(), section);
+                preview.bind(session.value(), section, session.shape());
                 buttons();
             }
             @Override public void onStopTrackingTouch(SeekBar s) {
@@ -361,7 +513,7 @@ public final class NexogramDesignStudio extends BaseFragment {
             chip.checked(key == section, animate);
         }
         for (Runnable update : bindings) update.run();
-        preview.bind(design, section);
+        preview.bind(design, section, session.shape());
         int button = resolved(design, Slot.BUTTONS);
         int onButton = foreground(button);
         apply.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), button, blend(button, onButton, .12f)));
@@ -374,7 +526,7 @@ public final class NexogramDesignStudio extends BaseFragment {
 
     private void buttons() {
         enabled(undo, session.canUndo());
-        enabled(resetAll, !DEFAULT.equals(session.value()));
+        enabled(resetAll, !DEFAULT.equals(session.value()) || session.shape() != Shape.CIRCLE);
         enabled(apply, session.isDirty());
     }
 
@@ -387,6 +539,7 @@ public final class NexogramDesignStudio extends BaseFragment {
         if (leaving || !session.isDirty()) return;
         leaving = true;
         NexogramConfig.setDesign(session.value());
+        NexogramConfig.setExpressiveShape(session.shape());
         Theme.refreshThemeColors(false, true);
         ThemeBind.updateAll(true, fragmentView);
         finishFragment();

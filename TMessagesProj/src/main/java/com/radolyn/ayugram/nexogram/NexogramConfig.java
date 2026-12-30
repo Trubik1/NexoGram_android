@@ -606,6 +606,15 @@ public final class NexogramConfig {
         designContext = ApplicationLoader.applicationContext;
     }
 
+    public static NexogramDesign.Shape getExpressiveShape() {
+        return NexogramDesign.Shape.fromKey(prefs().getString("design_expressive_shape", null));
+    }
+
+    public static void setExpressiveShape(NexogramDesign.Shape shape) {
+        NexogramDesign.Shape target = shape == null ? NexogramDesign.Shape.CIRCLE : shape;
+        prefs().edit().putString("design_expressive_shape", target.key).apply();
+    }
+
     public static int getVoiceRecordColor() {
         return getDesign().color(NexogramDesign.Slot.VOICE, 0);
     }

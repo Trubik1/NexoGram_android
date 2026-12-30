@@ -636,18 +636,19 @@ public class MessageDrawable extends Drawable {
         int padding = dp(2);
         int rad;
         int nearRad;
+        int bubbleRadius = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().bubbleRadiusDp(SharedConfig.bubbleRadius);
         if (overrideRoundRadius != 0) {
             rad = overrideRoundRadius;
             nearRad = overrideRoundRadius;
         } else if (overrideRounding > 0) {
-            rad = AndroidUtilities.lerp(dp(SharedConfig.bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
-            nearRad = AndroidUtilities.lerp(dp(Math.min(6, SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            rad = AndroidUtilities.lerp(dp(bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            nearRad = AndroidUtilities.lerp(dp(Math.min(6, bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
         } else if (currentType == TYPE_PREVIEW) {
             rad = dp(6);
             nearRad = dp(6);
         } else {
-            rad = dp(SharedConfig.bubbleRadius);
-            nearRad = dp(Math.min(6, SharedConfig.bubbleRadius));
+            rad = dp(bubbleRadius);
+            nearRad = dp(Math.min(6, bubbleRadius));
         }
         int smallRad = dp(6);
 
@@ -710,18 +711,19 @@ public class MessageDrawable extends Drawable {
         int padding = dp(2);
         int rad;
         int nearRad;
+        int bubbleRadius = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().bubbleRadiusDp(SharedConfig.bubbleRadius);
         if (overrideRoundRadius != 0) {
             rad = overrideRoundRadius;
             nearRad = overrideRoundRadius;
         } else if (overrideRounding > 0) {
-            rad = AndroidUtilities.lerp(dp(SharedConfig.bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
-            nearRad = AndroidUtilities.lerp(dp(Math.min(6, SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            rad = AndroidUtilities.lerp(dp(bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            nearRad = AndroidUtilities.lerp(dp(Math.min(6, bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
         } else if (currentType == TYPE_PREVIEW) {
             rad = dp(6);
             nearRad = dp(6);
         } else {
-            rad = dp(SharedConfig.bubbleRadius);
-            nearRad = dp(Math.min(6, SharedConfig.bubbleRadius));
+            rad = dp(bubbleRadius);
+            nearRad = dp(Math.min(6, bubbleRadius));
         }
         int smallRad = dp(6);
         int top = Math.max(bounds.top, 0);

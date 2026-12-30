@@ -41,6 +41,12 @@ public final class NexogramDeletePreviewView extends View {
     private int style = NexogramConfig.DELETE_ANIM_SHATTER;
     private float rawProgress = 0f;
     private ValueAnimator animator;
+    private int bubbleStart = 0xFF2B8AFF;
+    private int bubbleEnd = 0xFF1A65D8;
+    private int particleMid = 0xFF93C5FD;
+    private int particleLight = 0xFFE2E8F0;
+    private int bubbleFg = 0xFFFFFFFF;
+    private float bubbleRadDp = 15f;
 
     // Precomputed deterministic particles for crisp 60 FPS preview without allocations
     private static final int DUST_COUNT = 120;
@@ -85,7 +91,23 @@ public final class NexogramDeletePreviewView extends View {
         shadowPaint.setColor(0x66000000);
 
         initSeeds();
+        applyDesignColors();
         setOnClickListener(v -> replay());
+    }
+
+    private void applyDesignColors() {
+        NexogramDesign d = NexogramConfig.getDesign();
+        int baseOut = d.color(NexogramDesign.Slot.OUTGOING,
+                d.color(NexogramDesign.Slot.ACCENT, 0xFF2B8AFF));
+        bubbleStart = baseOut | 0xFF000000;
+        bubbleEnd = NexogramDesign.blend(bubbleStart, 0xFF000000, 0.22f);
+        bubbleFg = d.bubbleText(true, NexogramDesign.foreground(bubbleStart), bubbleStart);
+        particleMid = NexogramDesign.blend(bubbleStart, 0xFFFFFFFF, 0.36f);
+        particleLight = NexogramDesign.blend(bubbleStart, 0xFFFFFFFF, 0.72f);
+        bubbleRadDp = Math.max(4f, Math.min(20f, d.bubbleRadiusDp(15)));
+        peelBackPaint.setColor(NexogramDesign.blend(bubbleStart, 0xFF000000, 0.32f));
+        textPaint.setColor(bubbleFg);
+        metaPaint.setColor(Color.argb(190, Color.red(bubbleFg), Color.green(bubbleFg), Color.blue(bubbleFg)));
     }
 
     private void initSeeds() {
@@ -175,7 +197,7 @@ public final class NexogramDeletePreviewView extends View {
         bubbleRect.set(bx, by, bx + bw, by + bh);
         bubblePaint.setShader(new LinearGradient(
                 bx, by, bx + bw, by + bh,
-                new int[]{0xFF2B8AFF, 0xFF1A65D8},
+                new int[]{bubbleStart, bubbleEnd},
                 null, Shader.TileMode.CLAMP));
 
         // Timeline: [0..0.18] hold intact, [0.18..0.85] animate delete, [0.85..1.0] brief pause before loop
@@ -220,7 +242,7 @@ public final class NexogramDeletePreviewView extends View {
 
     private void drawIntactBubble(Canvas canvas, RectF r, float alpha) {
         if (alpha <= 0.01f) return;
-        float rad = AndroidUtilities.dp(15f);
+        float rad = AndroidUtilities.dp(bubbleRadDp);
         int a = Math.round(255 * Math.max(0f, Math.min(1f, alpha)));
         bubblePaint.setAlpha(a);
         canvas.drawRoundRect(r, rad, rad, bubblePaint);
@@ -248,7 +270,7 @@ public final class NexogramDeletePreviewView extends View {
             float px = sx + dustVx[i] * local * 46f * d;
             float py = sy + dustVy[i] * local * 28f * d;
             float alpha = 1f - local * local;
-            particlePaint.setColor(dustTone[i] == 0 ? 0xFF56A8FF : (dustTone[i] == 1 ? 0xFF93C5FD : 0xFFE2E8F0));
+            particlePaint.setColor(dustTone[i] == 0 ? bubbleStart : (dustTone[i] == 1 ? particleMid : particleLight));
             particlePaint.setAlpha(Math.round(255 * alpha));
             canvas.drawCircle(px, py, dustSize[i] * d * 0.55f, particlePaint);
         }
@@ -290,7 +312,7 @@ public final class NexogramDeletePreviewView extends View {
                     canvas.translate(cx + dx, cy + dy);
                     canvas.rotate(shardRot[idx] * local);
                     canvas.translate(-cx, -cy);
-                    particlePaint.setColor(tri == 0 ? 0xFF2B8AFF : 0xFF1E70E6);
+                    particlePaint.setColor(tri == 0 ? bubbleStart : bubbleEnd);
                     particlePaint.setAlpha(Math.round(255 * alpha));
                     canvas.drawPath(shardPath, particlePaint);
                     borderPaint.setColor(Color.argb(Math.round(160 * alpha), 255, 255, 255));
@@ -306,7 +328,7 @@ public final class NexogramDeletePreviewView extends View {
         float foldX = bubbleRect.right - bubbleRect.width() * t * 1.15f;
         canvas.save();
         clipPath.reset();
-        clipPath.addRoundRect(bubbleRect, AndroidUtilities.dp(15f), AndroidUtilities.dp(15f), Path.Direction.CW);
+        clipPath.addRoundRect(bubbleRect, AndroidUtilities.dp(bubbleRadDp), AndroidUtilities.dp(bubbleRadDp), Path.Direction.CW);
         canvas.clipPath(clipPath);
         canvas.clipRect(bubbleRect.left, bubbleRect.top, foldX, bubbleRect.bottom);
         drawIntactBubble(canvas, bubbleRect, 1f);
@@ -343,7 +365,7 @@ public final class NexogramDeletePreviewView extends View {
                 canvas.save();
                 canvas.translate(cx + dx, cy + dy);
                 canvas.rotate(blockRot[idx] * local);
-                particlePaint.setColor((row + col) % 2 == 0 ? 0xFF2B8AFF : 0xFF1B6FE0);
+                particlePaint.setColor((row + col) % 2 == 0 ? bubbleStart : bubbleEnd);
                 particlePaint.setAlpha(Math.round(255 * alpha));
                 tmpRect.set(-half, -half, half, half);
                 canvas.drawRoundRect(tmpRect, AndroidUtilities.dp(2f), AndroidUtilities.dp(2f), particlePaint);
@@ -370,7 +392,7 @@ public final class NexogramDeletePreviewView extends View {
             float py = Math.min(floorY, sy + (local * local) * 62f * d);
             float px = sx + (dustVx[i] - 0.5f) * local * 18f * d;
             float alpha = 1f - local * local;
-            particlePaint.setColor(dustTone[i] == 0 ? 0xFF3FA4FF : (dustTone[i] == 1 ? 0xFF7DD3FC : 0xFFD0E7FF));
+            particlePaint.setColor(dustTone[i] == 0 ? bubbleStart : (dustTone[i] == 1 ? particleMid : particleLight));
             particlePaint.setAlpha(Math.round(255 * alpha));
             canvas.drawCircle(px, py, dustSize[i] * d * 0.5f, particlePaint);
         }

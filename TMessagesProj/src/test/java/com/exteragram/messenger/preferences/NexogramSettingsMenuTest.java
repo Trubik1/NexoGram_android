@@ -37,7 +37,9 @@ public class NexogramSettingsMenuTest {
         NexogramSetting[] design = NexogramSection.APPEARANCE.getSettings();
         assertSame(DESIGN_STUDIO, design[0]);
         assertSame(QR_LOGO, design[1]);
+        assertSame(CHAT_COLORS, design[2]);
         assertEquals(138, DICTATION.getId());
+        assertEquals(141, CHAT_COLORS.getId());
         assertTrue(java.util.Arrays.asList(NexogramSection.VOICE.getSettings()).contains(VOICE_RECORD_COLOR));
     }
 

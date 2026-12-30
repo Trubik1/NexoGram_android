@@ -15453,13 +15453,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         com.radolyn.ayugram.nexogram.NexogramM3Ui.applyLiquidGlassCard(
                 root, bgColor, Theme.multAlpha(accent, 0.25f), 28);
 
+        android.widget.LinearLayout headerRow = new android.widget.LinearLayout(act);
+        headerRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(dp(2), 0, dp(2), dp(12));
+        android.widget.FrameLayout ghostBadge = com.radolyn.ayugram.nexogram.NexogramExpressive.animatedBadge(
+                act, com.radolyn.ayugram.nexogram.NexogramConfig.getExpressiveShape(), 36,
+                Theme.multAlpha(accent, 0.16f),
+                R.raw.nexogram_me_eye, 22, accent);
+        android.widget.LinearLayout.LayoutParams gbLp = new android.widget.LinearLayout.LayoutParams(dp(36), dp(36));
+        gbLp.setMarginEnd(dp(10));
+        headerRow.addView(ghostBadge, gbLp);
         android.widget.TextView title = new android.widget.TextView(act);
         title.setText("Nexogram • Быстрые действия");
-        title.setTextSize(18f);
+        title.setTextSize(17.5f);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(textColor);
-        title.setPadding(dp(2), 0, dp(2), dp(12));
-        root.addView(title);
+        headerRow.addView(title, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(headerRow);
 
         final AlertDialog[] dlgHolder = new AlertDialog[1];
 

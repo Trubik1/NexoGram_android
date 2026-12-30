@@ -51,7 +51,10 @@ public final class NexogramDictationSettingsSheet {
         final int stroke = dark ? 0x1AFFFFFF : 0x14000000;
         final int textPri = dark ? 0xFFFFFFFF : 0xFF111827;
         final int textSec = dark ? 0xFF8E9FB2 : 0xFF6B7280;
-        final int accent = 0xFF2EA6FF;
+        final NexogramDesign design = NexogramConfig.getDesign();
+        final int rawAccent = design.color(NexogramDesign.Slot.VOICE,
+                design.color(NexogramDesign.Slot.ACCENT, 0xFF2EA6FF));
+        final int accent = NexogramDesign.readable(rawAccent, card, 3.6);
         final int divider = dark ? 0x18FFFFFF : 0x12000000;
 
         BottomSheet sheet = new BottomSheet(ctx, false, resourcesProvider);
@@ -65,7 +68,14 @@ public final class NexogramDictationSettingsSheet {
         root.setPadding(dp(16), dp(14), dp(16), dp(22));
         scroll.addView(root);
 
-        // Header
+        // Hero Material Expressive voice badge + title
+        android.widget.FrameLayout heroBadge = NexogramExpressive.animatedBadge(
+                ctx, NexogramConfig.getExpressiveShape(), 52,
+                ColorUtils.setAlphaComponent(accent, dark ? 48 : 30),
+                R.raw.nexogram_me_voice, 30, accent);
+        LinearLayout.LayoutParams hbLp = LayoutHelper.createLinear(52, 52, Gravity.CENTER_HORIZONTAL, 0, 2, 0, 10);
+        root.addView(heroBadge, hbLp);
+
         TextView title = makeTv(ctx, "Расшифровка звука", 20, true, textPri);
         title.setGravity(Gravity.CENTER);
         root.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 14));
@@ -95,9 +105,17 @@ public final class NexogramDictationSettingsSheet {
 
         // 3. Languages card
         LinearLayout langCard = makeCard(ctx, card, stroke);
+        LinearLayout langHeaderRow = new LinearLayout(ctx);
+        langHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        langHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        langHeaderRow.setPadding(dp(14), dp(12), dp(14), dp(6));
         TextView langHeader = makeTv(ctx, "Языки", 13.5f, true, accent);
-        langHeader.setPadding(dp(14), dp(12), dp(14), dp(6));
-        langCard.addView(langHeader);
+        langHeaderRow.addView(langHeader, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        org.telegram.ui.Components.RLottieImageView dlDots = NexogramExpressive.lottieIcon(
+                ctx, R.raw.nexogram_me_bounce_dots, 26, accent, true);
+        dlDots.setVisibility(NexogramLocalVoiceModel.isDownloading() ? View.VISIBLE : View.GONE);
+        langHeaderRow.addView(dlDots, LayoutHelper.createLinear(26, 18));
+        langCard.addView(langHeaderRow);
 
         final Runnable[] rebuildLangs = new Runnable[1];
         LinearLayout langList = new LinearLayout(ctx);
@@ -109,6 +127,7 @@ public final class NexogramDictationSettingsSheet {
             String selected = NexogramConfig.getDictationLanguage();
             boolean modelReady = NexogramLocalVoiceModel.isTinyAsrReady();
             boolean downloading = NexogramLocalVoiceModel.isDownloading();
+            dlDots.setVisibility(downloading ? View.VISIBLE : View.GONE);
 
             for (int i = 0; i < LANG_PACKS.length; i++) {
                 final String code = LANG_PACKS[i][0];

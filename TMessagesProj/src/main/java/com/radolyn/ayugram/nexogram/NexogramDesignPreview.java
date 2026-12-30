@@ -37,8 +37,10 @@ public final class NexogramDesignPreview extends View {
     private final String folders = getString(R.string.NexogramStudioDemoFolders);
     private NexogramDesign design = DEFAULT;
     private Section section = Section.PALETTE;
+    private Shape shape = Shape.CIRCLE;
     private boolean video;
-    private int panel, wallpaper, ink, muted, accent, glass, chip, in, out;
+    private int panel, wallpaper, ink, muted, accent, glass, chip, in, out, inText, outText;
+    private float bubbleRadius = 15f;
     private LinearGradient gradient;
     private float width;
     private boolean animate;
@@ -73,9 +75,14 @@ public final class NexogramDesignPreview extends View {
     }
 
     public void bind(NexogramDesign value, Section page) {
+        bind(value, page, shape);
+    }
+
+    public void bind(NexogramDesign value, Section page, Shape expressiveShape) {
         for (Slot slot : SLOTS) colors[slot.ordinal()] = resolved(value, slot);
         section = page;
         design = value;
+        shape = expressiveShape == null ? Shape.CIRCLE : expressiveShape;
         boolean record = page == Section.RECORDING;
         setClickable(record);
         setFocusable(record);
@@ -95,6 +102,9 @@ public final class NexogramDesignPreview extends View {
         accent = readable(resolved(value, ACCENT), glassSurface, 4.5);
         in = value.bubble(false, theme(INCOMING), false);
         out = value.bubble(true, theme(OUTGOING), false);
+        inText = value.bubbleText(false, base(Theme.key_chat_messageTextIn), over(in, wallpaper));
+        outText = value.bubbleText(true, base(Theme.key_chat_messageTextOut), over(out, wallpaper));
+        bubbleRadius = Math.max(4f, Math.min(20f, value.bubbleRadiusDp(15)));
         gradient = null;
         animate = record && NexogramChoiceChip.motionEnabled();
         invalidate();
@@ -187,20 +197,45 @@ public final class NexogramDesignPreview extends View {
         if (section == Section.RECORDING) {
             drawRecording(canvas, w);
         } else {
-            rect(canvas, 13, 52, 174, 85, 15, in);
-            if (section == Section.PALETTE) {
-                drawPlayer(canvas);
+            float r = bubbleRadius;
+            if (section == Section.CHAT) {
+                rect(canvas, 13, 50, 178, 84, r, in);
+                label(canvas, incoming, 25, 67, inText, 14.5f, 114);
+                int inMeta = readable(inText, over(in, wallpaper), 3.5);
+                label(canvas, "21:30", 142, 74, alpha(inMeta, 195), 9.5f, 30);
+
+                // Outgoing bubble with reply quote bar + timestamp + read double-check
+                float outLeft = w - 166;
+                float outRight = w - 13;
+                rect(canvas, outLeft, 88, outRight, 127, r, out);
+                int outBg = over(out, wallpaper);
+                int replyTint = readable(outText, outBg, 4.0);
+                rect(canvas, outLeft + 10, 94, outLeft + 12.5f, 106, 1.2f, replyTint);
+                label(canvas, incoming, outLeft + 17, 100, alpha(replyTint, 210), 10f, 120);
+                label(canvas, outgoing, outLeft + 11, 116, outText, 14.5f, 92);
+                int check = readable(base(Theme.key_chat_outSentCheckRead), outBg, 3.5);
+                label(canvas, "21:31", outRight - 55, 118, alpha(check, 210), 9.5f, 28);
+                p.setStrokeWidth(1.6f);
+                p.setColor(check);
+                canvas.drawLine(outRight - 27, 118, outRight - 24, 121, p);
+                canvas.drawLine(outRight - 24, 121, outRight - 17, 114, p);
+                canvas.drawLine(outRight - 20, 121, outRight - 13, 114, p);
             } else {
-                label(canvas, incoming, 25, 68, readable(base(Theme.key_chat_messageTextIn), over(in, wallpaper), 4.5), 15, 137);
+                rect(canvas, 13, 52, 174, 85, r, in);
+                if (section == Section.PALETTE) {
+                    drawPlayer(canvas);
+                } else {
+                    label(canvas, incoming, 25, 68, inText, 15, 137);
+                }
+                rect(canvas, w - 154, 91, w - 13, 124, r, out);
+                label(canvas, outgoing, w - 142, 107, outText, 15, 89);
+                int check = readable(accent, over(out, wallpaper), 3.5);
+                p.setStrokeWidth(1.8f);
+                p.setColor(check);
+                canvas.drawLine(w - 43, 107, w - 39, 111, p);
+                canvas.drawLine(w - 39, 111, w - 31, 102, p);
+                canvas.drawLine(w - 35, 111, w - 26, 102, p);
             }
-            rect(canvas, w - 154, 91, w - 13, 124, 15, out);
-            label(canvas, outgoing, w - 142, 107, readable(base(Theme.key_chat_messageTextOut), over(out, wallpaper), 4.5), 15, 89);
-            int check = readable(accent, over(out, wallpaper), 3.5);
-            p.setStrokeWidth(1.8f);
-            p.setColor(check);
-            canvas.drawLine(w - 43, 107, w - 39, 111, p);
-            canvas.drawLine(w - 39, 111, w - 31, 102, p);
-            canvas.drawLine(w - 35, 111, w - 26, 102, p);
             drawInput(canvas, w);
         }
         canvas.restore();

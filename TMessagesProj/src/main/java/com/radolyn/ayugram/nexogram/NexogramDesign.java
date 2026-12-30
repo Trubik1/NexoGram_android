@@ -16,7 +16,8 @@ public final class NexogramDesign {
         WAVE(VOICE), RECORD_CONTROLS(VOICE), DICTATION(VOICE),
         INPUT_ICONS(ACCENT), CURSOR(ACCENT), SEND(ACCENT), FOCUS(ACCENT),
         INPUT_SCROLL(ACCENT), CHAT_SCROLL(ACCENT),
-        INCOMING(null), OUTGOING(null), GLASS(null), WALLPAPER(null);
+        INCOMING(null), INCOMING_TEXT(null), OUTGOING(null), OUTGOING_TEXT(null),
+        GLASS(null), WALLPAPER(null);
 
         public final Slot parent;
         public final String key;
@@ -31,15 +32,86 @@ public final class NexogramDesign {
 
     /** -1 preserves Telegram's original value, 0..100 is an explicit setting. */
     public enum Level {
-        DENSITY, BLUR, WALLPAPER_STRENGTH, BUBBLE_OPACITY;
+        DENSITY, BLUR, WALLPAPER_STRENGTH, BUBBLE_OPACITY, BUBBLE_RADIUS;
 
         public final String key = "design_level_" + name().toLowerCase(Locale.ROOT);
+    }
+
+    /** Material 3 Expressive icon/badge silhouette shapes backed by bundled Lottie vectors. */
+    public enum Shape {
+        CIRCLE("circle", "Круг", "Circle"),
+        COOKIE_4("cookie4", "Печенье 4", "4-Cookie"),
+        COOKIE_6("cookie6", "Печенье 6", "6-Cookie"),
+        CLOVER_8("clover8", "Клевер", "Clover"),
+        FLOWER("flower", "Цветок", "Flower"),
+        GEM("gem", "Кристалл", "Gem"),
+        SOFTBURST("softburst", "Вспышка", "Burst"),
+        ARCH("arch", "Арка", "Arch"),
+        PILL("pill", "Капсула", "Pill");
+
+        public final String key;
+        public final String titleRu;
+        public final String titleEn;
+
+        Shape(String key, String titleRu, String titleEn) {
+            this.key = key;
+            this.titleRu = titleRu;
+            this.titleEn = titleEn;
+        }
+
+        public static Shape fromKey(String key) {
+            if (key != null) {
+                for (Shape s : values()) {
+                    if (s.key.equals(key)) return s;
+                }
+            }
+            return CIRCLE;
+        }
+    }
+
+    /** Curated incoming + outgoing bubble color pairs tuned for both dark and light themes. */
+    public enum BubblePair {
+        SAPPHIRE("Сапфир", "Sapphire", 0xff1e2a3a, 0xff215fc7, 0xffffffff, 0xffdceaff),
+        CEDAR("Хвоя", "Cedar", 0xff1b2b27, 0xff117461, 0xfff5fbf9, 0xffd2f0e8),
+        GARNET("Гранат", "Garnet", 0xff2d2026, 0xffa62c49, 0xfffcf5f7, 0xfff7d4dc),
+        AMETHYST("Аметист", "Amethyst", 0xff241f31, 0xff5d49a6, 0xfff7f5fc, 0xffe2daf9),
+        AMBER("Янтарь", "Amber", 0xff2c241b, 0xffa86314, 0xfffdf8f2, 0xfffbe2c2),
+        GRAPHITE("Моно", "Mono", 0xff23272e, 0xff424b57, 0xfff3f4f6, 0xffdce1e8);
+
+        public final String titleRu;
+        public final String titleEn;
+        public final int inDark, outDark, inLight, outLight;
+
+        BubblePair(String titleRu, String titleEn, int inDark, int outDark, int inLight, int outLight) {
+            this.titleRu = titleRu;
+            this.titleEn = titleEn;
+            this.inDark = inDark;
+            this.outDark = outDark;
+            this.inLight = inLight;
+            this.outLight = outLight;
+        }
+
+        public int incoming(boolean dark) { return dark ? inDark : inLight; }
+        public int outgoing(boolean dark) { return dark ? outDark : outLight; }
+
+        public NexogramDesign apply(NexogramDesign base, boolean dark) {
+            return base.withColor(Slot.INCOMING, incoming(dark))
+                    .withColor(Slot.OUTGOING, outgoing(dark))
+                    .theme(Slot.INCOMING_TEXT)
+                    .theme(Slot.OUTGOING_TEXT);
+        }
+
+        public boolean matches(NexogramDesign design, boolean dark) {
+            return design.raw(Slot.INCOMING) == incoming(dark)
+                    && design.raw(Slot.OUTGOING) == outgoing(dark);
+        }
     }
 
     public enum Preset {
         SAPPHIRE("Сапфир", 0xff215fc7, 0xff3973c2, 0xff346cbd, 72, 58),
         CEDAR("Хвоя", 0xff117461, 0xff338577, 0xff357669, 75, 50),
         GARNET("Гранат", 0xffbd334d, 0xffb3586d, 0xffa7445e, 78, 55),
+        AMETHYST("Аметист", 0xff6750a4, 0xff7e67bc, 0xff5a4594, 76, 54),
         GRAPHITE("Графит", 0xff52647c, 0xff687a91, 0xff495d72, 82, 45);
 
         public final String title;
@@ -188,6 +260,28 @@ public final class NexogramDesign {
         // Keep enough material behind message text when the wallpaper is highly detailed.
         int alpha = level < 0 ? color >>> 24 : Math.round(255f * (0.6f + 0.4f * level / 100f));
         return alpha << 24 | (color & 0x00ffffff);
+    }
+
+    /** Explicit message text color if chosen, otherwise auto-adjusted for WCAG 4.5:1 legibility. */
+    public int bubbleText(boolean outgoing, int themeText, int fallbackBubble) {
+        Slot textSlot = outgoing ? Slot.OUTGOING_TEXT : Slot.INCOMING_TEXT;
+        Slot bubbleSlot = outgoing ? Slot.OUTGOING : Slot.INCOMING;
+        int bg = has(bubbleSlot) ? color(bubbleSlot, fallbackBubble) : fallbackBubble;
+        if (has(textSlot)) {
+            int chosen = color(textSlot, themeText);
+            return (bg & 0xff000000) == 0 ? chosen : readable(chosen, bg, 3.0);
+        }
+        if (has(bubbleSlot)) {
+            return readable(themeText, bg, 4.5);
+        }
+        return themeText;
+    }
+
+    /** Maps Level.BUBBLE_RADIUS (0..100) to 4..22dp, preserving stockDp when unset (-1). */
+    public int bubbleRadiusDp(int stockDp) {
+        int raw = level(Level.BUBBLE_RADIUS);
+        if (raw < 0) return stockDp;
+        return 4 + Math.round(18f * raw / 100f);
     }
 
     /** The shader and the grain brush need the same three stops, including for neutral colors. */

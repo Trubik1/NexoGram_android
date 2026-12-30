@@ -17,7 +17,9 @@
     <string name="NexogramStudioInputScroll">Прокрутка ввода</string>
     <string name="NexogramStudioChatScroll">Прокрутка чата</string>
     <string name="NexogramStudioIncoming">Входящие сообщения</string>
+    <string name="NexogramStudioIncomingText">Текст входящих</string>
     <string name="NexogramStudioOutgoing">Исходящие сообщения</string>
+    <string name="NexogramStudioOutgoingText">Текст исходящих</string>
     <string name="NexogramStudioGlass">Оттенок стекла</string>
     <string name="NexogramStudioWallpaper">Оттенок фона</string>
 
@@ -25,6 +27,12 @@
     <string name="NexogramStudioBlur">Сила размытия</string>
     <string name="NexogramStudioWallpaperStrength">Сила оттенка фона</string>
     <string name="NexogramStudioBubbleOpacity">Плотность пузырей</string>
+    <string name="NexogramStudioBubbleRadius">Скругление пузырей</string>
+    <string name="NexogramStudioAutoContrast">Авто-контраст</string>
+    <string name="NexogramStudioShapes">Форма Material Expressive</string>
+    <string name="NexogramStudioBubblePairs">Готовые пары сообщений</string>
+    <string name="NexogramStudioQuickChatColors">Цвета сообщений</string>
+    <string name="NexogramStudioQuickChatColorsHint">Свои и чужие пузыри, текст и скругление</string>
 
     <string name="NexogramStudioPalette">Палитра</string>
     <string name="NexogramStudioRecording">Запись</string>
@@ -35,6 +43,7 @@
     <string name="NexogramStudioSapphire">Сапфир</string>
     <string name="NexogramStudioCedar">Хвоя</string>
     <string name="NexogramStudioGarnet">Гранат</string>
+    <string name="NexogramStudioAmethyst">Аметист</string>
     <string name="NexogramStudioGraphite">Графит</string>
 
     <string name="NexogramStudioTitle">Студия дизайна</string>

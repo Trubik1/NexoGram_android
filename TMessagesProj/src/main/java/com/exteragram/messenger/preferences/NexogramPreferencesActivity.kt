@@ -110,6 +110,8 @@ class NexogramPreferencesActivity private constructor(
 
             ItemId.DESIGN_STUDIO -> uButton(id, getString(R.string.NexogramStudioTitle),
                 R.drawable.msg_palette, subtext = NexogramDesignStudio.summary())
+            ItemId.CHAT_COLORS -> uButton(id, getString(R.string.NexogramStudioQuickChatColors),
+                R.drawable.msg_message, subtext = getString(R.string.NexogramStudioQuickChatColorsHint))
             ItemId.QR_LOGO -> uButton(id, getString(R.string.NexogramQrLogo),
                 R.drawable.msg_qrcode, subtext = "Sapphire · " + NexogramConfig.getQrStyle().title)
             ItemId.ELAPSED_TIME -> UItem.asCheck(id, getString(R.string.NexogramElapsedTime),
@@ -347,6 +349,7 @@ class NexogramPreferencesActivity private constructor(
                 listView.adapter?.update(true)
             }
             ItemId.DESIGN_STUDIO -> presentFragment(NexogramDesignStudio())
+            ItemId.CHAT_COLORS -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.CHAT))
             ItemId.QR_LOGO -> QrSapphire.show(this) { listView.adapter?.update(true) }
             ItemId.VOICE_RECORD_COLOR -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.RECORDING))
             ItemId.CHECK_UPDATES -> {
@@ -778,6 +781,28 @@ class NexogramPreferencesActivity private constructor(
             setPadding(pad, AndroidUtilities.dp(10f), pad, AndroidUtilities.dp(4f))
         }
 
+        val accent = Theme.getColor(Theme.key_featuredStickers_addButton)
+        val deleteHeader = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, AndroidUtilities.dp(10f))
+        }
+        val deleteBadge = com.radolyn.ayugram.nexogram.NexogramExpressive.animatedBadge(
+            ctx, NexogramConfig.getExpressiveShape(), 38,
+            androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 34),
+            R.raw.nexogram_me_delete, 22, accent
+        )
+        deleteHeader.addView(deleteBadge, LinearLayout.LayoutParams(AndroidUtilities.dp(38f), AndroidUtilities.dp(38f)).apply {
+            marginEnd = AndroidUtilities.dp(10f)
+        })
+        deleteHeader.addView(android.widget.TextView(ctx).apply {
+            text = "Предпросмотр эффекта удаления"
+            textSize = 14.5f
+            typeface = AndroidUtilities.bold()
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(deleteHeader)
+
         val preview = com.radolyn.ayugram.nexogram.NexogramDeletePreviewView(ctx, selected)
         root.addView(preview, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -793,7 +818,6 @@ class NexogramPreferencesActivity private constructor(
         root.addView(descTv)
 
         val rows = ArrayList<android.widget.TextView>()
-        val accent = Theme.getColor(Theme.key_featuredStickers_addButton)
         val textPri = Theme.getColor(Theme.key_dialogTextBlack)
         val cardBg = Theme.getColor(Theme.key_windowBackgroundGray)
 

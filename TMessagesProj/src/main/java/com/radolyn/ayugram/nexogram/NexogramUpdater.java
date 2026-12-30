@@ -649,14 +649,28 @@ public final class NexogramUpdater {
             }
         });
 
-        // The card measures its own scrollable content, with no extra banner or footer space.
+        // Header row with Material Expressive animated badge in user's accent color
+        NexogramUpdateStyle headerStyle = new NexogramUpdateStyle(NexogramConfig.getDesign(), isDark);
+        LinearLayout headerRow = new LinearLayout(activity);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(0, 0, 0, AndroidUtilities.dp(12f));
+        android.widget.FrameLayout updateBadge = NexogramExpressive.animatedBadge(
+                activity, NexogramConfig.getExpressiveShape(), 38,
+                androidx.core.graphics.ColorUtils.setAlphaComponent(headerStyle.progress, isDark ? 48 : 32),
+                org.telegram.messenger.R.raw.nexogram_me_wavy_spinner, 24, headerStyle.progress);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                AndroidUtilities.dp(38f), AndroidUtilities.dp(38f));
+        badgeLp.setMarginEnd(AndroidUtilities.dp(12f));
+        headerRow.addView(updateBadge, badgeLp);
+
         TextView title = new TextView(activity);
         title.setText("Доступно обновление");
-        title.setTextSize(22f);
+        title.setTextSize(21f);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(isDark ? 0xFFFFFFFF : 0xFF0F172A);
-        title.setPadding(0, 0, 0, AndroidUtilities.dp(12f));
-        content.addView(title);
+        headerRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(headerRow);
 
         // Section label
         TextView whatsNewLbl = new TextView(activity);

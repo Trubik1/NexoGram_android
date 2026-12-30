@@ -17,7 +17,9 @@
     <string name="NexogramStudioInputScroll">Input scrollbar</string>
     <string name="NexogramStudioChatScroll">Chat scrollbar</string>
     <string name="NexogramStudioIncoming">Incoming messages</string>
+    <string name="NexogramStudioIncomingText">Incoming text</string>
     <string name="NexogramStudioOutgoing">Outgoing messages</string>
+    <string name="NexogramStudioOutgoingText">Outgoing text</string>
     <string name="NexogramStudioGlass">Glass tint</string>
     <string name="NexogramStudioWallpaper">Wallpaper tint</string>
 
@@ -25,6 +27,12 @@
     <string name="NexogramStudioBlur">Blur strength</string>
     <string name="NexogramStudioWallpaperStrength">Wallpaper tint strength</string>
     <string name="NexogramStudioBubbleOpacity">Bubble opacity</string>
+    <string name="NexogramStudioBubbleRadius">Bubble corner radius</string>
+    <string name="NexogramStudioAutoContrast">Auto contrast</string>
+    <string name="NexogramStudioShapes">Expressive shape</string>
+    <string name="NexogramStudioBubblePairs">Bubble color pairs</string>
+    <string name="NexogramStudioQuickChatColors">Message colors</string>
+    <string name="NexogramStudioQuickChatColorsHint">Incoming &amp; outgoing bubbles, text and radius</string>
 
     <string name="NexogramStudioPalette">Palette</string>
     <string name="NexogramStudioRecording">Recording</string>
@@ -35,6 +43,7 @@
     <string name="NexogramStudioSapphire">Sapphire</string>
     <string name="NexogramStudioCedar">Cedar</string>
     <string name="NexogramStudioGarnet">Garnet</string>
+    <string name="NexogramStudioAmethyst">Amethyst</string>
     <string name="NexogramStudioGraphite">Graphite</string>
 
     <string name="NexogramStudioTitle">Design studio</string>

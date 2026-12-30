@@ -45,7 +45,9 @@ final class NexogramDesignUi {
             case INPUT_SCROLL: return base(Theme.key_chat_messagePanelCursor);
             case CHAT_SCROLL: return base(Theme.key_windowBackgroundWhiteGrayText2);
             case INCOMING: return base(Theme.key_chat_inBubble);
+            case INCOMING_TEXT: return base(Theme.key_chat_messageTextIn);
             case OUTGOING: return base(Theme.key_chat_outBubble);
+            case OUTGOING_TEXT: return base(Theme.key_chat_messageTextOut);
             case GLASS: return base(Theme.key_windowBackgroundWhite);
             case WALLPAPER: return base(Theme.key_chat_wallpaper) | 0xff000000;
             default: throw new AssertionError(slot);
@@ -121,7 +123,9 @@ final class NexogramDesignUi {
             case INPUT_SCROLL: return getString(R.string.NexogramStudioInputScroll);
             case CHAT_SCROLL: return getString(R.string.NexogramStudioChatScroll);
             case INCOMING: return getString(R.string.NexogramStudioIncoming);
+            case INCOMING_TEXT: return getString(R.string.NexogramStudioIncomingText);
             case OUTGOING: return getString(R.string.NexogramStudioOutgoing);
+            case OUTGOING_TEXT: return getString(R.string.NexogramStudioOutgoingText);
             case GLASS: return getString(R.string.NexogramStudioGlass);
             case WALLPAPER: return getString(R.string.NexogramStudioWallpaper);
             default: throw new AssertionError(value);
@@ -134,6 +138,7 @@ final class NexogramDesignUi {
             case BLUR: return getString(R.string.NexogramStudioBlur);
             case WALLPAPER_STRENGTH: return getString(R.string.NexogramStudioWallpaperStrength);
             case BUBBLE_OPACITY: return getString(R.string.NexogramStudioBubbleOpacity);
+            case BUBBLE_RADIUS: return getString(R.string.NexogramStudioBubbleRadius);
             default: throw new AssertionError(value);
         }
     }
@@ -143,9 +148,27 @@ final class NexogramDesignUi {
             case SAPPHIRE: return getString(R.string.NexogramStudioSapphire);
             case CEDAR: return getString(R.string.NexogramStudioCedar);
             case GARNET: return getString(R.string.NexogramStudioGarnet);
+            case AMETHYST: return getString(R.string.NexogramStudioAmethyst);
             case GRAPHITE: return getString(R.string.NexogramStudioGraphite);
             default: throw new AssertionError(value);
         }
+    }
+
+    private static boolean isRussian() {
+        try {
+            LocaleController.LocaleInfo info = LocaleController.getInstance().getCurrentLocaleInfo();
+            return info != null && info.shortName != null && info.shortName.startsWith("ru");
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    static String label(NexogramDesign.BubblePair pair) {
+        return isRussian() ? pair.titleRu : pair.titleEn;
+    }
+
+    static String label(NexogramDesign.Shape shape) {
+        return isRussian() ? shape.titleRu : shape.titleEn;
     }
 
     static String label(Section value) {
@@ -164,6 +187,9 @@ final class NexogramDesignUi {
         if (raw != NexogramDesign.INHERIT && raw != NexogramDesign.THEME) return NexogramDesign.hex(raw);
         if (raw == NexogramDesign.INHERIT && slot.parent != null) {
             return LocaleController.formatString(R.string.NexogramStudioFollow, label(slot.parent));
+        }
+        if (slot == Slot.INCOMING_TEXT || slot == Slot.OUTGOING_TEXT) {
+            return getString(R.string.NexogramStudioAutoContrast);
         }
         return getString(R.string.NexogramStudioDefault);
     }

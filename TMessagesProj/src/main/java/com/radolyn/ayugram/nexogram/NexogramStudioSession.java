@@ -15,7 +15,7 @@ public final class NexogramStudioSession {
         PALETTE(new Slot[]{ACCENT, BUTTONS, SLIDERS, CHIPS}),
         RECORDING(new Slot[]{VOICE, VIDEO, RING, WAVE, RECORD_CONTROLS, DICTATION}),
         INPUT(new Slot[]{INPUT_ICONS, CURSOR, SEND, FOCUS, INPUT_SCROLL}),
-        CHAT(new Slot[]{INCOMING, OUTGOING, CHAT_SCROLL}, BUBBLE_OPACITY),
+        CHAT(new Slot[]{INCOMING, INCOMING_TEXT, OUTGOING, OUTGOING_TEXT, CHAT_SCROLL}, BUBBLE_OPACITY, BUBBLE_RADIUS),
         GLASS_PANEL(new Slot[]{GLASS, WALLPAPER}, DENSITY, BLUR, WALLPAPER_STRENGTH);
 
         public final List<Slot> colors;
@@ -28,15 +28,24 @@ public final class NexogramStudioSession {
     }
 
     private final ArrayDeque<NexogramDesign> history = new ArrayDeque<>();
+    private final ArrayDeque<Shape> shapeHistory = new ArrayDeque<>();
     private final NexogramDesign saved;
+    private final Shape savedShape;
     private NexogramDesign draft, tracking;
+    private Shape draftShape, trackingShape;
 
     public NexogramStudioSession(NexogramDesign current) {
+        this(current, Shape.CIRCLE);
+    }
+
+    public NexogramStudioSession(NexogramDesign current, Shape currentShape) {
         saved = draft = current;
+        savedShape = draftShape = currentShape == null ? Shape.CIRCLE : currentShape;
     }
 
     public NexogramDesign value() { return draft; }
-    public boolean isDirty() { return !draft.equals(saved); }
+    public Shape shape() { return draftShape; }
+    public boolean isDirty() { return !draft.equals(saved) || draftShape != savedShape; }
     public boolean canUndo() { return !history.isEmpty(); }
 
     public NexogramDesign preview(Slot slot, int color) {
@@ -45,8 +54,22 @@ public final class NexogramStudioSession {
 
     public void change(NexogramDesign next) {
         if (next.equals(draft)) return;
-        if (tracking == null) remember(draft);
+        if (tracking == null) remember(draft, draftShape);
         draft = next;
+    }
+
+    public void changeShape(Shape next) {
+        Shape target = next == null ? Shape.CIRCLE : next;
+        if (target == draftShape) return;
+        if (tracking == null) remember(draft, draftShape);
+        draftShape = target;
+    }
+
+    public void resetAll() {
+        if (DEFAULT.equals(draft) && draftShape == Shape.CIRCLE) return;
+        if (tracking == null) remember(draft, draftShape);
+        draft = DEFAULT;
+        draftShape = Shape.CIRCLE;
     }
 
     public boolean isAvailable(Level level) {
@@ -57,26 +80,41 @@ public final class NexogramStudioSession {
         if (value < 0 || isAvailable(level)) change(draft.withLevel(level, value));
     }
 
-    private void remember(NexogramDesign previous) {
-        if (history.size() >= 48) history.removeFirst();
+    private void remember(NexogramDesign previous, Shape prevShape) {
+        if (history.size() >= 48) {
+            history.removeFirst();
+            shapeHistory.removeFirst();
+        }
         history.addLast(previous);
+        shapeHistory.addLast(prevShape);
     }
 
     public void beginTracking() {
-        if (tracking == null) tracking = draft;
+        if (tracking == null) {
+            tracking = draft;
+            trackingShape = draftShape;
+        }
     }
 
     public void endTracking() {
-        if (tracking != null && !draft.equals(tracking)) remember(tracking);
+        if (tracking != null && (!draft.equals(tracking) || draftShape != trackingShape)) {
+            remember(tracking, trackingShape);
+        }
         tracking = null;
+        trackingShape = null;
     }
 
     public void undo() {
         endTracking();
-        if (canUndo()) draft = history.removeLast();
+        if (canUndo()) {
+            draft = history.removeLast();
+            draftShape = shapeHistory.removeLast();
+        }
     }
 
     public static int percent(Level level, int value) {
-        return level == BUBBLE_OPACITY && value >= 0 ? 60 + Math.round(0.4f * value) : value;
+        if (level == BUBBLE_OPACITY && value >= 0) return 60 + Math.round(0.4f * value);
+        if (level == BUBBLE_RADIUS && value >= 0) return 4 + Math.round(18f * value / 100f);
+        return value;
     }
 }

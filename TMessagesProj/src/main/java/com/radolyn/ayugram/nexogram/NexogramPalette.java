@@ -15,24 +15,63 @@ public final class NexogramPalette {
             return d.bubble(false, base, key == Theme.key_chat_inBubbleSelected);
         if (key == Theme.key_chat_outBubble || key == Theme.key_chat_outBubbleSelected)
             return d.bubble(true, base, key == Theme.key_chat_outBubbleSelected);
-        if (d.has(OUTGOING)) {
-            if (key == Theme.key_chat_outBubbleGradient1 || key == Theme.key_chat_outBubbleGradient2
-                    || key == Theme.key_chat_outBubbleGradient3 || key == Theme.key_chat_outBubbleGradientAnimated) return 0;
-            if (key == Theme.key_chat_messageTextOut || key == Theme.key_chat_messageLinkOut)
-                return NexogramDesign.readable(base, d.color(OUTGOING, 0), 4.5);
-            if (key == Theme.key_chat_outTimeText || key == Theme.key_chat_outTimeSelectedText
-                    || key == Theme.key_chat_outSentCheck || key == Theme.key_chat_outSentCheckSelected
-                    || key == Theme.key_chat_outSentCheckRead || key == Theme.key_chat_outSentCheckReadSelected
-                    || key == Theme.key_chat_outSentClock || key == Theme.key_chat_outSentClockSelected
-                    || key == Theme.key_chat_outAudioDurationText)
-                return NexogramDesign.readable(base, d.color(OUTGOING, 0), 3.5);
+        if (d.has(OUTGOING) || d.has(OUTGOING_TEXT)) {
+            if (d.has(OUTGOING) && (key == Theme.key_chat_outBubbleGradient1 || key == Theme.key_chat_outBubbleGradient2
+                    || key == Theme.key_chat_outBubbleGradient3 || key == Theme.key_chat_outBubbleGradientAnimated)) return 0;
+            if (key == Theme.key_chat_messageTextOut)
+                return d.bubbleText(true, base, d.has(OUTGOING) ? d.color(OUTGOING, 0) : 0);
+            if (d.has(OUTGOING)) {
+                int outBg = d.color(OUTGOING, 0);
+                int outFg = d.bubbleText(true, NexogramDesign.foreground(outBg), outBg);
+                if (key == Theme.key_chat_messageLinkOut)
+                    return NexogramDesign.readable(base, outBg, 4.5);
+                if (key == Theme.key_chat_outBubbleGradientSelectedOverlay)
+                    return (NexogramDesign.foreground(outBg) & 0x00ffffff) | (0x24 << 24);
+                if (key == Theme.key_chat_outTimeText || key == Theme.key_chat_outTimeSelectedText
+                        || key == Theme.key_chat_outSentCheck || key == Theme.key_chat_outSentCheckSelected
+                        || key == Theme.key_chat_outSentCheckRead || key == Theme.key_chat_outSentCheckReadSelected
+                        || key == Theme.key_chat_outSentClock || key == Theme.key_chat_outSentClockSelected
+                        || key == Theme.key_chat_outAudioDurationText || key == Theme.key_chat_outViews
+                        || key == Theme.key_chat_outViewsSelected || key == Theme.key_chat_outMenu
+                        || key == Theme.key_chat_outMenuSelected)
+                    return NexogramDesign.readable(base, outBg, 3.5);
+                if (key == Theme.key_chat_outReplyLine || key == Theme.key_chat_outReplyLine2
+                        || key == Theme.key_chat_outReplyNameText || key == Theme.key_chat_outForwardedNameText
+                        || key == Theme.key_chat_outFileNameText || key == Theme.key_chat_outVoiceSeekbarFill
+                        || key == Theme.key_chat_outLoader || key == Theme.key_chat_outLoaderSelected)
+                    return NexogramDesign.readable(outFg, outBg, 4.0);
+                if (key == Theme.key_chat_outReplyMessageText || key == Theme.key_chat_outReplyMediaMessageText
+                        || key == Theme.key_chat_outReplyMediaMessageSelectedText)
+                    return NexogramDesign.readable(NexogramDesign.blend(outFg, outBg, 0.22f), outBg, 3.5);
+                if (key == Theme.key_chat_outVoiceSeekbar || key == Theme.key_chat_outVoiceSeekbarSelected)
+                    return (outFg & 0x00ffffff) | (0x5e << 24);
+            }
         }
-        if (d.has(INCOMING)) {
-            if (key == Theme.key_chat_messageTextIn || key == Theme.key_chat_messageLinkIn)
-                return NexogramDesign.readable(base, d.color(INCOMING, 0), 4.5);
-            if (key == Theme.key_chat_inTimeText || key == Theme.key_chat_inTimeSelectedText
-                    || key == Theme.key_chat_inAudioDurationText)
-                return NexogramDesign.readable(base, d.color(INCOMING, 0), 3.5);
+        if (d.has(INCOMING) || d.has(INCOMING_TEXT)) {
+            if (key == Theme.key_chat_messageTextIn)
+                return d.bubbleText(false, base, d.has(INCOMING) ? d.color(INCOMING, 0) : 0);
+            if (d.has(INCOMING)) {
+                int inBg = d.color(INCOMING, 0);
+                int inFg = d.bubbleText(false, NexogramDesign.foreground(inBg), inBg);
+                if (key == Theme.key_chat_messageLinkIn)
+                    return NexogramDesign.readable(base, inBg, 4.5);
+                if (key == Theme.key_chat_inBubbleSelectedOverlay)
+                    return (NexogramDesign.foreground(inBg) & 0x00ffffff) | (0x20 << 24);
+                if (key == Theme.key_chat_inTimeText || key == Theme.key_chat_inTimeSelectedText
+                        || key == Theme.key_chat_inAudioDurationText || key == Theme.key_chat_inViews
+                        || key == Theme.key_chat_inViewsSelected || key == Theme.key_chat_inMenu
+                        || key == Theme.key_chat_inMenuSelected)
+                    return NexogramDesign.readable(base, inBg, 3.5);
+                if (key == Theme.key_chat_inReplyLine || key == Theme.key_chat_inReplyNameText
+                        || key == Theme.key_chat_inForwardedNameText || key == Theme.key_chat_inFileNameText
+                        || key == Theme.key_chat_inVoiceSeekbarFill || key == Theme.key_chat_inLoader
+                        || key == Theme.key_chat_inLoaderSelected)
+                    return NexogramDesign.readable(inFg, inBg, 4.0);
+                if (key == Theme.key_chat_inReplyMessageText || key == Theme.key_chat_inReplyMediaMessageText)
+                    return NexogramDesign.readable(NexogramDesign.blend(inFg, inBg, 0.22f), inBg, 3.5);
+                if (key == Theme.key_chat_inVoiceSeekbar || key == Theme.key_chat_inVoiceSeekbarSelected)
+                    return (inFg & 0x00ffffff) | (0x5e << 24);
+            }
         }
 
         if (key == Theme.key_chats_actionBackground || key == Theme.key_featuredStickers_addButton)
