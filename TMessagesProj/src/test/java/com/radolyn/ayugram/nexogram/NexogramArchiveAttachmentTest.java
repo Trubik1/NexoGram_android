@@ -30,6 +30,9 @@ public class NexogramArchiveAttachmentTest {
         assertTrue(supported("round"));
         assertTrue(supported("sticker"));
         assertTrue(supported("video"));
+        assertTrue(supported("gif"));
+        assertTrue(video("gif"));
+        assertFalse(image("gif"));
         assertFalse(supported("application"));
         assertFalse(supported("../../anything"));
         assertFalse(supported(null));

@@ -29915,12 +29915,6 @@ public class ChatActivity extends BaseFragment implements
                             : messages.indexOf(obj);
                     if (keepIndex != -1 && chatAdapter != null) {
                         int adapterPos = chatAdapter.messagesStartRow + keepIndex;
-                        if (fragmentBeginToShow && com.radolyn.ayugram.nexogram.NexogramConfig.isBlackHoleDeleteEnabled() && chatListView != null) {
-                            RecyclerView.ViewHolder holder = chatListView.findViewHolderForAdapterPosition(adapterPos);
-                            if (holder != null && holder.itemView != null) {
-                                com.radolyn.ayugram.nexogram.NexogramBlackHoleOverlay.triggerForView(getParentActivity(), holder.itemView);
-                            }
-                        }
                         chatAdapter.notifyItemChanged(adapterPos);
                     }
                     continue;

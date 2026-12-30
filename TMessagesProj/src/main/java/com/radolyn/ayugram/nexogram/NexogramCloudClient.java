@@ -313,8 +313,8 @@ public class NexogramCloudClient {
         }
     }
 
-    public boolean createFakeNotification(String senderName, String text, String avatarB64, long triggerAtUnix) {
-        if (!isConfigured()) return false;
+    public long createFakeNotification(String senderName, String text, String avatarB64, long triggerAtUnix) {
+        if (!isConfigured()) return -1L;
         try {
             JSONObject body = new JSONObject();
             body.put("sender_name", senderName);
@@ -325,11 +325,16 @@ public class NexogramCloudClient {
                     .post(RequestBody.create(body.toString(), JSON_MT))
                     .build();
             try (Response r = http.newCall(req).execute()) {
-                return r.isSuccessful();
+                if (!r.isSuccessful()) return -1L;
+                if (r.body() != null) {
+                    JSONObject resp = new JSONObject(r.body().string());
+                    return resp.optLong("id", -1L);
+                }
+                return -1L;
             }
         } catch (Exception e) {
             FileLog.e(e);
-            return false;
+            return -1L;
         }
     }
 

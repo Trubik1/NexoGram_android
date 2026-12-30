@@ -160,6 +160,10 @@ public final class NexogramDictationSettingsSheet {
                             rebuildLangs[0].run();
                             return;
                         }
+                        if (NexogramLocalVoiceModel.isDownloading()) {
+                            Toast.makeText(ctx, "Модель уже загружается…", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
                         pill.setText("0%");
                         pill.setEnabled(false);
                         NexogramLocalVoiceModel.downloadModelAsync(new NexogramLocalVoiceModel.DownloadCallback() {

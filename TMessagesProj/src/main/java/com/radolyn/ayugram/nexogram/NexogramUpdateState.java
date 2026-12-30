@@ -19,6 +19,34 @@ public final class NexogramUpdateState {
 
     public static final int MAX_AUTO_RETRIES = 5;
 
+    /**
+     * Returns true only when targetUrl shares the exact scheme, host and effective port
+     * as cloudUrl. Used to prevent leaking SYNC_AUTH_TOKEN to GitHub Releases or redirects.
+     */
+    public static boolean isSameOriginAsCloud(String targetUrl, String cloudUrl) {
+        if (targetUrl == null || targetUrl.isEmpty() || cloudUrl == null || cloudUrl.isEmpty()) {
+            return false;
+        }
+        try {
+            java.net.URI target = java.net.URI.create(targetUrl.trim());
+            java.net.URI cloud = java.net.URI.create(cloudUrl.trim());
+            String tScheme = target.getScheme();
+            String cScheme = cloud.getScheme();
+            String tHost = target.getHost();
+            String cHost = cloud.getHost();
+            if (tScheme == null || cScheme == null || tHost == null || cHost == null) {
+                return false;
+            }
+            int tPort = target.getPort() != -1 ? target.getPort() : ("https".equalsIgnoreCase(tScheme) ? 443 : 80);
+            int cPort = cloud.getPort() != -1 ? cloud.getPort() : ("https".equalsIgnoreCase(cScheme) ? 443 : 80);
+            return tScheme.equalsIgnoreCase(cScheme)
+                    && tHost.equalsIgnoreCase(cHost)
+                    && tPort == cPort;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private Status status = Status.IDLE;
     private int versionCode = 0;
     private String versionName = "";

@@ -17949,12 +17949,6 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
-                if (com.radolyn.ayugram.nexogram.NexogramConfig.isSaveEditedMessages()) {
-                    long editDialogId = MessageObject.getDialogId(message);
-                    if (NexogramDeletedMessages.allowed(editDialogId, message, false)) {
-                        NexogramDeletedMessages.captureEdit(currentAccount, editDialogId, message.id, message.message);
-                    }
-                }
                 if (!fromGetDifference) {
                     for (int a = 0, count = message.entities.size(); a < count; a++) {
                         TLRPC.MessageEntity entity = message.entities.get(a);
@@ -17975,6 +17969,12 @@ public class MessagesController extends BaseController implements NotificationCe
                                 return false;
                             }
                         }
+                    }
+                }
+                if (com.radolyn.ayugram.nexogram.NexogramConfig.isSaveEditedMessages()) {
+                    long editDialogId = MessageObject.getDialogId(message);
+                    if (NexogramDeletedMessages.allowed(editDialogId, message, false)) {
+                        NexogramDeletedMessages.captureEdit(currentAccount, editDialogId, message.id, message.message);
                     }
                 }
 

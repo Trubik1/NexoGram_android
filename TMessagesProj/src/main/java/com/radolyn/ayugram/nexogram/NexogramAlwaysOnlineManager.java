@@ -27,7 +27,9 @@ public final class NexogramAlwaysOnlineManager {
                 NexogramConfig.notifyStatusUpdated();
                 return;
             }
-            sendStatus(false);
+            if (!NexogramOnlineService.isRunning()) {
+                sendStatus(false);
+            }
             AndroidUtilities.runOnUIThread(this, KEEPALIVE_INTERVAL_MS);
         }
     };

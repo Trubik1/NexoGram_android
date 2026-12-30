@@ -76,16 +76,16 @@ public final class NexogramAntiTtlHelper {
                         baseFile = docFile;
                     }
                 }
-                File encFile = baseFile != null ? new File(baseFile.getAbsolutePath() + ".enc") : null;
                 String picked = NexogramSpyPolicy.pickExistingSecretPath(
                         attachFile != null ? attachFile.getAbsolutePath() : null,
                         attachFile != null && attachFile.exists() && attachFile.length() > 0,
                         baseFile != null ? baseFile.getAbsolutePath() : null,
                         baseFile != null && baseFile.exists() && baseFile.length() > 0,
-                        encFile != null ? encFile.getAbsolutePath() : null,
-                        encFile != null && encFile.exists() && encFile.length() > 0
+                        null,
+                        false
                 );
-                if (picked == null) {
+                if (picked == null || picked.endsWith(".enc")) {
+                    // Never copy raw encrypted .enc ciphertext with a stripped media extension.
                     return;
                 }
                 File src = new File(picked);

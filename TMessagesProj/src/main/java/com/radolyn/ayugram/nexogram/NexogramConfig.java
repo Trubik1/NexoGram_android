@@ -41,9 +41,21 @@ public final class NexogramConfig {
     }
 
     public static void setGhostModeEnabled(boolean v) {
-        prefs().edit().putBoolean("ghost_mode", v).apply();
+        SharedPreferences.Editor ed = prefs().edit().putBoolean("ghost_mode", v);
+        if (v) {
+            ed.putBoolean("always_online_24x7", false);
+            ed.putLong("always_online_until_ms", 0L);
+        }
+        ed.apply();
         notifyStatusUpdated();
         NexogramAlwaysOnlineManager.sync(false);
+        if (v) {
+            new Thread(() -> {
+                try {
+                    NexogramCloudClient.getInstance(ApplicationLoader.applicationContext).setAlwaysOnline(false, 0L);
+                } catch (Throwable ignored) {}
+            }).start();
+        }
         pushTelegramStatusNow();
     }
 

@@ -47,6 +47,11 @@ public final class NexogramLocalVoiceModel {
 
     private static volatile boolean whisperLibLoaded = false;
     private static volatile boolean tinyAsrLibLoaded = false;
+    private static final java.util.concurrent.atomic.AtomicBoolean TINY_DOWNLOADING = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    public static boolean isDownloading() {
+        return TINY_DOWNLOADING.get();
+    }
 
     public interface DownloadCallback {
         void onProgress(int percent, long downloadedBytes, long totalBytes);
@@ -149,6 +154,10 @@ public final class NexogramLocalVoiceModel {
     }
 
     public static void downloadModelAsync(DownloadCallback cb) {
+        if (!TINY_DOWNLOADING.compareAndSet(false, true)) {
+            if (cb != null) cb.onComplete(false, "Загрузка уже выполняется");
+            return;
+        }
         new Thread(() -> {
             try {
                 // Approximate total download bytes (compressed gz): 33.4 + 1.94 + 0.71 MB
@@ -164,6 +173,8 @@ public final class NexogramLocalVoiceModel {
             } catch (Throwable t) {
                 FileLog.e(t);
                 if (cb != null) cb.onComplete(false, t.getMessage());
+            } finally {
+                TINY_DOWNLOADING.set(false);
             }
         }, "NexogramTinyAsrDownload").start();
     }

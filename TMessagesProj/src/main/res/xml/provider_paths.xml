@@ -6,6 +6,7 @@
     <files-path name="plugins" path="/plugins/"/>
     <files-path name="temp" path="/temp/"/>
     <files-path name="nexogram_ttl" path="/nexogram_ttl/"/>
+    <external-files-path name="nexogram_downloads" path="Download/"/>
     <cache-path name="shared_cache" path="."/>
     <root-path name="external_files" path="/storage/" />
 </paths>

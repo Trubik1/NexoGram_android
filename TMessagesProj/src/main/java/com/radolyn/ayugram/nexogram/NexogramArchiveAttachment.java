@@ -21,11 +21,11 @@ public final class NexogramArchiveAttachment {
     }
 
     static boolean image(String kind) {
-        return "photo".equals(kind) || "sticker".equals(kind) || "image".equals(kind) || "gif".equals(kind);
+        return "photo".equals(kind) || "sticker".equals(kind) || "image".equals(kind);
     }
 
     static boolean video(String kind) {
-        return "video".equals(kind) || "round".equals(kind) || "video_note".equals(kind);
+        return "video".equals(kind) || "round".equals(kind) || "video_note".equals(kind) || "gif".equals(kind);
     }
 
     static boolean supported(String kind) {

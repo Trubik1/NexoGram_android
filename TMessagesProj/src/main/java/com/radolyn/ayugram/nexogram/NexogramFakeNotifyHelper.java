@@ -70,13 +70,13 @@ public class NexogramFakeNotifyHelper {
                             JSONObject n = items.getJSONObject(i);
                             long id = n.optLong("id", 0L);
                             long trig = n.optLong("trigger_at_unix", 0L);
-                            boolean firedWeb = n.optBoolean("fired_web", false);
-                            if (id > 0 && !firedWeb && trig <= now + 5) {
+                            boolean firedAndroid = n.optBoolean("fired_android", false);
+                            if (id > 0 && !firedAndroid && trig <= now + 5) {
                                 String name = n.optString("sender_name", "");
                                 String text = n.optString("text", "");
                                 String ava = n.optString("avatar_base64", "");
                                 scheduleLocalNotification(app, id, name, text, ava, now + 1);
-                                client.ackFakeNotification(id, "web");
+                                client.ackFakeNotification(id, "android");
                             }
                         }
                     }

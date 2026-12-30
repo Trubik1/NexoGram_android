@@ -81,8 +81,42 @@ public final class NexogramUpdater {
     private static volatile boolean pauseRequested = false;
     private static volatile boolean cancelRequested = false;
     private static volatile Thread workerThread = null;
+    private static volatile int workerGeneration = 0;
     private static volatile HttpURLConnection activeConn = null;
     private static volatile int activeGeneration = 0;
+
+    static boolean isSameOriginAsCloud(String targetUrl, String cloudUrl) {
+        return NexogramUpdateState.isSameOriginAsCloud(targetUrl, cloudUrl);
+    }
+
+    private static HttpURLConnection openWithSafeAuth(String urlStr, String cloudUrl, String token, String rangeHeader) throws IOException {
+        String current = urlStr;
+        for (int hops = 0; hops < 6; hops++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(25000);
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            if (!TextUtils.isEmpty(token) && isSameOriginAsCloud(current, cloudUrl)) {
+                conn.setRequestProperty("Authorization", "Bearer " + token);
+            }
+            if (rangeHeader != null) {
+                conn.setRequestProperty("Range", rangeHeader);
+            }
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (TextUtils.isEmpty(loc)) {
+                    throw new IOException("Redirect without Location header");
+                }
+                current = new URL(new URL(current), loc).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("Too many redirects");
+    }
 
     private static WeakReference<Activity> currentActivityRef = new WeakReference<>(null);
     private static WeakReference<Dialog> activeDialogRef = new WeakReference<>(null);
@@ -279,9 +313,7 @@ public final class NexogramUpdater {
             }
             STATE.resetToIdle();
         }
-        if (workerThread != null && workerThread.isAlive()) {
-            pauseRequested = false;
-            cancelRequested = false;
+        if (workerThread != null && workerThread.isAlive() && workerGeneration == activeGeneration && !pauseRequested && !cancelRequested) {
             notifyUi();
             return;
         }
@@ -314,6 +346,7 @@ public final class NexogramUpdater {
         updateProgressNotification(appCtx, STATE.snapshot());
         notifyUi();
 
+        workerGeneration = gen;
         Thread t = new Thread(() -> runDownloadLoop(appCtx, versionCode, downloadUrl, finalApk, partApk, gen),
                 "NexogramApkDownload-" + gen);
         workerThread = t;
@@ -323,6 +356,10 @@ public final class NexogramUpdater {
     public static void pauseDownload(Context ctx) {
         pauseRequested = true;
         activeGeneration++;
+        Thread old = workerThread;
+        if (old != null) {
+            old.interrupt();
+        }
         HttpURLConnection c = activeConn;
         if (c != null) {
             new Thread(() -> {
@@ -343,6 +380,10 @@ public final class NexogramUpdater {
         cancelRequested = true;
         pauseRequested = false;
         activeGeneration++;
+        Thread old = workerThread;
+        if (old != null) {
+            old.interrupt();
+        }
         HttpURLConnection c = activeConn;
         if (c != null) {
             new Thread(() -> {
@@ -382,20 +423,9 @@ public final class NexogramUpdater {
                     long existingBytes = partApk.exists() ? partApk.length() : 0L;
                     long knownTotal = getSavedTotalBytes(appCtx, versionCode);
 
-                    conn = (HttpURLConnection) new URL(downloadUrl).openConnection();
-                    activeConn = conn;
-                    conn.setInstanceFollowRedirects(true);
-                    conn.setConnectTimeout(15000);
-                    conn.setReadTimeout(25000);
-                    conn.setRequestProperty("Accept-Encoding", "identity");
-                    String token = NexogramConfig.getCloudToken();
-                    if (!TextUtils.isEmpty(token)) {
-                        conn.setRequestProperty("Authorization", "Bearer " + token);
-                    }
                     String rangeHeader = NexogramUpdateState.buildRangeHeader(existingBytes);
-                    if (rangeHeader != null) {
-                        conn.setRequestProperty("Range", rangeHeader);
-                    }
+                    conn = openWithSafeAuth(downloadUrl, NexogramConfig.getCloudUrl(), NexogramConfig.getCloudToken(), rangeHeader);
+                    activeConn = conn;
 
                     int code = conn.getResponseCode();
                     if (code == 416 && existingBytes > 0L && knownTotal > 0L && existingBytes >= knownTotal) {

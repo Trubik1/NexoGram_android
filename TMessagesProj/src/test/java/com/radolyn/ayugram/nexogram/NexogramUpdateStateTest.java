@@ -87,4 +87,24 @@ public class NexogramUpdateStateTest {
         assertEquals(NexogramUpdateState.Status.IDLE, state.snapshot().status);
         assertEquals(0L, state.snapshot().downloadedBytes);
     }
+
+    @Test
+    public void sameOriginGuardPreventsTokenLeakToExternalHosts() {
+        assertTrue(NexogramUpdateState.isSameOriginAsCloud(
+                "https://nexogram.onrender.com/api/v1/app/download",
+                "https://nexogram.onrender.com"));
+        assertTrue(NexogramUpdateState.isSameOriginAsCloud(
+                "https://NEXOGram.onrender.com:443/api/v1/app/download",
+                "https://nexogram.onrender.com/"));
+        assertFalse(NexogramUpdateState.isSameOriginAsCloud(
+                "https://github.com/Trubik1/NexoGram_android/releases/download/v1/app.apk",
+                "https://nexogram.onrender.com"));
+        assertFalse(NexogramUpdateState.isSameOriginAsCloud(
+                "http://nexogram.onrender.com/api/v1/app/download",
+                "https://nexogram.onrender.com"));
+        assertFalse(NexogramUpdateState.isSameOriginAsCloud(
+                "https://nexogram.onrender.com.evil.example/api/v1/app/download",
+                "https://nexogram.onrender.com"));
+        assertFalse(NexogramUpdateState.isSameOriginAsCloud(null, "https://nexogram.onrender.com"));
+    }
 }

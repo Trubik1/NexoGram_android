@@ -31,6 +31,11 @@ public class NexogramOnlineService extends Service {
     private static final String CHANNEL_ID = "nexogram_always_online";
     private static final int NOTIFY_ID = 73061;
     private static final long KEEPALIVE_MS = 8_000L;
+    private static volatile boolean serviceRunning = false;
+
+    public static boolean isRunning() {
+        return serviceRunning;
+    }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock wakeLock;
@@ -97,7 +102,10 @@ public class NexogramOnlineService extends Service {
             } else {
                 startForeground(NOTIFY_ID, notif);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            stopSelfClean();
+            return START_NOT_STICKY;
+        }
 
         try {
             if (wakeLock != null && !wakeLock.isHeld()) {
@@ -107,6 +115,7 @@ public class NexogramOnlineService extends Service {
 
         if (!running) {
             running = true;
+            serviceRunning = true;
             handler.removeCallbacks(tick);
             handler.post(tick);
         } else {

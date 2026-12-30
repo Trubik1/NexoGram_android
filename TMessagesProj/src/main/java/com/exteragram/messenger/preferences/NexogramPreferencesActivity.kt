@@ -320,6 +320,7 @@ class NexogramPreferencesActivity private constructor(
                 val next = !NexogramConfig.isSquircleBubblesEnabled()
                 NexogramConfig.setSquircleBubblesEnabled(next)
                 org.telegram.messenger.SharedConfig.bubbleRadius = if (next) 18 else 12
+                org.telegram.messenger.SharedConfig.saveConfig()
                 listView.adapter?.update(true)
             }
             ItemId.MUSIC_ISLAND -> {
@@ -384,12 +385,21 @@ class NexogramPreferencesActivity private constructor(
             .setPositiveButton("Запланировать") { _, _ ->
                 val sender = senderInput.text.toString().trim().ifEmpty { "Nexogram" }
                 val msg = textInput.text.toString().trim().ifEmpty { "Новое сообщение" }
-                val sec = delayInput.text.toString().trim().toLongOrNull() ?: 10L
+                val sec = delayInput.text.toString().trim().toLongOrNull()?.coerceAtLeast(1L) ?: 10L
                 val triggerSec = (System.currentTimeMillis() / 1000L) + sec
-                NexogramFakeNotifyHelper.scheduleLocalNotification(ctx, triggerSec, sender, msg, "", triggerSec)
-                Thread {
-                    NexogramCloudClient.getInstance(ctx).createFakeNotification(sender, msg, "", triggerSec)
-                }.start()
+                val cloud = NexogramCloudClient.getInstance(ctx)
+                if (cloud.isConfigured) {
+                    Thread {
+                        val serverId = cloud.createFakeNotification(sender, msg, "", triggerSec)
+                        val localId = if (serverId > 0L) serverId else System.nanoTime()
+                        if (serverId > 0L) {
+                            cloud.ackFakeNotification(serverId, "android")
+                        }
+                        NexogramFakeNotifyHelper.scheduleLocalNotification(ctx, localId, sender, msg, "", triggerSec)
+                    }.start()
+                } else {
+                    NexogramFakeNotifyHelper.scheduleLocalNotification(ctx, System.nanoTime(), sender, msg, "", triggerSec)
+                }
                 Toast.makeText(ctx, "Уведомление через $sec сек", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Отмена", null)
@@ -813,7 +823,23 @@ class NexogramPreferencesActivity private constructor(
             setPadding(0, AndroidUtilities.dp(6f), 0, AndroidUtilities.dp(6f))
         }
         tasksContainer.addView(statusTv)
-        root.addView(tasksContainer)
+        val tasksScroll = android.widget.ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = true
+            addView(tasksContainer)
+        }
+        val maxScrollH = AndroidUtilities.dp(240f)
+        root.addView(tasksScroll, org.telegram.ui.Components.LayoutHelper.createLinear(
+            org.telegram.ui.Components.LayoutHelper.MATCH_PARENT,
+            org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT,
+            0f, 0f, 0f, 8f
+        ).also { lp ->
+            tasksScroll.post {
+                if (tasksScroll.height > maxScrollH) {
+                    lp.height = maxScrollH
+                    tasksScroll.layoutParams = lp
+                }
+            }
+        })
 
         lateinit var reloadTasks: () -> Unit
         reloadTasks = {
