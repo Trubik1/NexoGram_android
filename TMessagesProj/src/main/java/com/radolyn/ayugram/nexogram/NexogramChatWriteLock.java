@@ -1,0 +1,235 @@
+package com.radolyn.ayugram.nexogram;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.core.graphics.ColorUtils;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Per-chat accidental-send protection (#1361): locks sending/forwarding into chosen chats
+ * forever, for a timer (1h / 3h / until 08:00), or during global quiet hours.
+ */
+public final class NexogramChatWriteLock {
+
+    private static final String PREFS = "nexogram_write_lock";
+    private static volatile Map<Long, Long> cache;
+    private static volatile long tempBypassDialogId = 0L;
+    private static volatile long tempBypassUntilMs = 0L;
+
+    private NexogramChatWriteLock() {}
+
+    private static SharedPreferences prefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static synchronized Map<Long, Long> map() {
+        if (cache != null) return cache;
+        Map<Long, Long> out = new HashMap<>();
+        try {
+            String raw = prefs().getString("locks", "");
+            if (raw != null && !raw.isEmpty()) {
+                for (String entry : raw.split(",")) {
+                    int sep = entry.indexOf(':');
+                    if (sep <= 0) continue;
+                    long id = Long.parseLong(entry.substring(0, sep).trim());
+                    long until = Long.parseLong(entry.substring(sep + 1).trim());
+                    if (id != 0L && until != 0L) out.put(id, until);
+                }
+            }
+        } catch (Throwable ignored) {}
+        cache = out;
+        return out;
+    }
+
+    private static synchronized void save() {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<Long, Long> e : map().entrySet()) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(e.getKey()).append(':').append(e.getValue());
+        }
+        prefs().edit().putString("locks", sb.toString()).apply();
+    }
+
+    public static boolean isQuietHoursEnabled() {
+        return prefs().getBoolean("quiet_enabled", false);
+    }
+
+    public static void setQuietHoursEnabled(boolean enabled) {
+        prefs().edit().putBoolean("quiet_enabled", enabled).apply();
+    }
+
+    public static int getQuietStartHour() {
+        return prefs().getInt("quiet_start", 23);
+    }
+
+    public static int getQuietEndHour() {
+        return prefs().getInt("quiet_end", 8);
+    }
+
+    public static void setQuietHours(int startHour, int endHour) {
+        prefs().edit()
+                .putInt("quiet_start", ((startHour % 24) + 24) % 24)
+                .putInt("quiet_end", ((endHour % 24) + 24) % 24)
+                .apply();
+    }
+
+    public static long getLockedUntil(long dialogId) {
+        if (dialogId == 0L) return 0L;
+        Long val = map().get(dialogId);
+        return val == null ? 0L : val;
+    }
+
+    public static int getLockedCount() {
+        long now = System.currentTimeMillis();
+        int count = 0;
+        for (long until : map().values()) {
+            if (NexogramWriteLockPolicy.isLocked(until, now)) count++;
+        }
+        return count;
+    }
+
+    public static boolean isChatLockedNow(long dialogId) {
+        if (dialogId == 0L) return false;
+        long now = System.currentTimeMillis();
+        if (dialogId == tempBypassDialogId && now < tempBypassUntilMs) {
+            return false;
+        }
+        long until = getLockedUntil(dialogId);
+        if (NexogramWriteLockPolicy.isLocked(until, now)) {
+            return true;
+        }
+        if (until > 0L && now >= until) {
+            unlock(dialogId);
+        }
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        return until == NexogramWriteLockPolicy.LOCK_FOREVER
+                || (NexogramWriteLockPolicy.isInQuietHours(isQuietHoursEnabled(), getQuietStartHour(), getQuietEndHour(), hour)
+                && map().containsKey(dialogId));
+    }
+
+    public static synchronized void lockUntil(long dialogId, long untilMs) {
+        if (dialogId == 0L) return;
+        map().put(dialogId, untilMs);
+        save();
+    }
+
+    public static synchronized void unlock(long dialogId) {
+        if (dialogId == 0L) return;
+        if (map().remove(dialogId) != null) save();
+    }
+
+    public static void allowOnce(long dialogId) {
+        tempBypassDialogId = dialogId;
+        tempBypassUntilMs = System.currentTimeMillis() + 3_500L;
+    }
+
+    public static String menuLabel(long dialogId) {
+        if (isChatLockedNow(dialogId)) {
+            long until = getLockedUntil(dialogId);
+            return "Замок отправки: Вкл (" + NexogramWriteLockPolicy.formatRemaining(until, System.currentTimeMillis()) + ")";
+        }
+        return "Замок отправки: Выкл";
+    }
+
+    public static void showConfigDialog(Context ctx, long dialogId, String chatTitle, Runnable onChanged) {
+        if (ctx == null || dialogId == 0L) return;
+        long now = System.currentTimeMillis();
+        boolean locked = isChatLockedNow(dialogId);
+        final int accent = NexogramConfig.getDesign().color(NexogramDesign.Slot.ACCENT,
+                Theme.getColor(Theme.key_featuredStickers_addButton));
+        final int textPri = Theme.getColor(Theme.key_dialogTextBlack);
+        final int cardBg = Theme.getColor(Theme.key_windowBackgroundGray);
+
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(8), AndroidUtilities.dp(18), AndroidUtilities.dp(4));
+
+        TextView desc = new TextView(ctx);
+        desc.setTextSize(13.5f);
+        desc.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
+        desc.setText(locked
+                ? "Отправка и пересылка в «" + chatTitle + "» заблокированы (" + NexogramWriteLockPolicy.formatRemaining(getLockedUntil(dialogId), now) + ")."
+                : "Защитите «" + chatTitle + "» от случайной отправки сообщений и пересылки.");
+        desc.setPadding(0, 0, 0, AndroidUtilities.dp(12));
+        root.addView(desc);
+
+        String[] labels = {"На 1 час", "На 3 часа", "До 08:00 утра", "Навсегда (до ручного снятия)"};
+        long[] targets = {
+                now + 3_600_000L,
+                now + 3 * 3_600_000L,
+                NexogramWriteLockPolicy.untilNextMorningMs(now, 8),
+                NexogramWriteLockPolicy.LOCK_FOREVER
+        };
+
+        final AlertDialog[] dlg = new AlertDialog[1];
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView row = new TextView(ctx);
+            row.setText(labels[i]);
+            row.setTextSize(14.5f);
+            row.setTypeface(AndroidUtilities.bold());
+            row.setTextColor(textPri);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
+            NexogramM3Ui.applyLiquidGlassCard(row, cardBg, ColorUtils.setAlphaComponent(accent, 42), 14);
+            row.setOnClickListener(v -> {
+                lockUntil(dialogId, targets[idx]);
+                Toast.makeText(ctx, "Замок включён: " + labels[idx], Toast.LENGTH_SHORT).show();
+                if (onChanged != null) onChanged.run();
+                if (dlg[0] != null) dlg[0].dismiss();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = AndroidUtilities.dp(8);
+            root.addView(row, lp);
+        }
+
+        AlertDialog.Builder b = new AlertDialog.Builder(ctx)
+                .setTitle("Замок отправки")
+                .setView(root)
+                .setNegativeButton("Закрыть", null);
+        if (locked) {
+            b.setPositiveButton("Снять замок", (d, w) -> {
+                unlock(dialogId);
+                Toast.makeText(ctx, "Замок снят", Toast.LENGTH_SHORT).show();
+                if (onChanged != null) onChanged.run();
+            });
+        }
+        dlg[0] = b.show();
+    }
+
+    /** Returns true if send should be blocked (and shows an unlock confirmation dialog). */
+    public static boolean checkAndBlock(Context ctx, long dialogId, Runnable retrySend) {
+        if (!isChatLockedNow(dialogId)) return false;
+        if (ctx != null) {
+            String rem = NexogramWriteLockPolicy.formatRemaining(getLockedUntil(dialogId), System.currentTimeMillis());
+            new AlertDialog.Builder(ctx)
+                    .setTitle("Чат под замком")
+                    .setMessage("В этом чате включён замок отправки (" + rem + "). Всё равно отправить?")
+                    .setPositiveButton("Отправить один раз", (d, w) -> {
+                        allowOnce(dialogId);
+                        if (retrySend != null) retrySend.run();
+                    })
+                    .setNeutralButton("Снять замок", (d, w) -> {
+                        unlock(dialogId);
+                        Toast.makeText(ctx, "Замок снят", Toast.LENGTH_SHORT).show();
+                        if (retrySend != null) retrySend.run();
+                    })
+                    .setNegativeButton("Отмена", null)
+                    .show();
+        }
+        return true;
+    }
+}

@@ -4474,6 +4474,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private final PluginsHooks hooks = PluginsController.getInstance();
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        if (sendMessageParams != null && com.radolyn.ayugram.nexogram.NexogramChatWriteLock.isChatLockedNow(sendMessageParams.peer)) {
+            final SendMessageParams lockedParams = sendMessageParams;
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                android.content.Context ctx = org.telegram.ui.LaunchActivity.instance;
+                if (ctx == null) ctx = org.telegram.messenger.ApplicationLoader.applicationContext;
+                if (org.telegram.ui.LaunchActivity.instance != null) {
+                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.checkAndBlock(
+                            org.telegram.ui.LaunchActivity.instance, lockedParams.peer,
+                            () -> sendMessage(lockedParams));
+                } else {
+                    android.widget.Toast.makeText(ctx, "Чат под замком отправки", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+            return;
+        }
         SendMessageParams modifiedParams = hooks.executeSendMessageHook(currentAccount, sendMessageParams);
         if (modifiedParams != null) {
             sendMessageParams = modifiedParams;
