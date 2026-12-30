@@ -3,10 +3,13 @@ package com.radolyn.ayugram.nexogram;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
+import android.media.AudioFormat;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -17,38 +20,49 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
-import org.telegram.messenger.Utilities;
+import org.telegram.messenger.SendMessageChatArguments;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.utils.recorder.audio.VoiceGramOpusEncoder;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * VoiceGram (#1407): converts any audio/video/round-video message into a trimmed,
- * speed-adjusted voice message (`.m4a`/AAC voice note or `.ogg` when supported)
+ * speed-adjusted voice message in Telegram's Ogg/Opus format
  * directly from the message context menu without external bots.
  */
 public final class NexogramVoiceGram {
 
+    private static final ExecutorService CONVERSIONS = Executors.newSingleThreadExecutor();
     private static final float[] SPEEDS = {0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
 
     private NexogramVoiceGram() {}
 
     public static boolean canConvert(MessageObject msg) {
-        if (msg == null || msg.getDocument() == null) return false;
+        if (msg == null || msg.getDocument() == null || msg.isVoiceOnce() || msg.isRoundOnce()) return false;
         return msg.isMusic() || msg.isVideo() || msg.isRoundVideo() || msg.isVoice();
     }
 
     public static void show(Context ctx, int currentAccount, long dialogId, MessageObject msg,
-                            MessageObject replyTo, Theme.ResourcesProvider provider) {
+                            MessageObject replyTo, MessageObject replyToTop, long monoForumPeer,
+                            SendMessageChatArguments arguments, MessageSuggestionParams suggestion,
+                            Theme.ResourcesProvider provider) {
         if (ctx == null || !canConvert(msg)) return;
         File srcFile = resolveLocalFile(currentAccount, msg);
         if (srcFile == null || !srcFile.exists()) {
@@ -164,11 +178,15 @@ public final class NexogramVoiceGram {
                 updateUi.run();
             });
             speedChips[i] = chip;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2, 1f);
             if (i > 0) lp.setMarginStart(dp(4));
             speedRow.addView(chip, lp);
         }
-        root.addView(speedRow, new LinearLayout.LayoutParams(-1, -2));
+        android.widget.HorizontalScrollView speeds = new android.widget.HorizontalScrollView(ctx);
+        speeds.setHorizontalScrollBarEnabled(false);
+        speeds.setFillViewport(true);
+        speeds.addView(speedRow, new FrameLayout.LayoutParams(-2, -2));
+        root.addView(speeds, new LinearLayout.LayoutParams(-1, -2));
 
         startBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
@@ -215,28 +233,57 @@ public final class NexogramVoiceGram {
         sbLp.topMargin = dp(12);
         root.addView(sendBtn, sbLp);
 
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        sheet.setOnDismissListener(() -> cancelled.set(true));
         sendBtn.setOnClickListener(v -> {
             sendBtn.setEnabled(false);
+            startBar.setEnabled(false);
+            endBar.setEnabled(false);
+            for (View chip : speedChips) chip.setEnabled(false);
             sendBtn.setText("Конвертация…");
-            wavy.setVisibility(android.view.View.VISIBLE);
-            final int s = startSec[0];
-            final int e = endSec[0];
+            wavy.setVisibility(View.VISIBLE);
+            final int s = startSec[0], e = endSec[0];
             final float sp = speed[0];
-            Utilities.globalQueue.postRunnable(() -> {
+            final long owner = UserConfig.getInstance(currentAccount).getClientUserId();
+            // The global Telegram queue also processes UI-related work and must not wait on a long decode.
+            CONVERSIONS.execute(() -> {
+                File destination = null;
                 try {
-                    File out = new File(ctx.getCacheDir(), "voicegram_" + System.currentTimeMillis() + ".wav");
-                    int outDur = transcodeTrimmedWav(srcFile, out, s, e, sp);
+                    if (cancelled.get()) return;
+                    destination = File.createTempFile("voicegram_", ".ogg", FileLoader.getDirectory(FileLoader.MEDIA_DIR_AUDIO));
+                    File output = destination;
+                    TLRPC.TL_document voice = transcode(srcFile, output, s, e, sp, cancelled);
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (cancelled.get() || owner == 0 || UserConfig.getInstance(currentAccount).getClientUserId() != owner) {
+                            discard(output);
+                            return;
+                        }
+                        voice.id = SharedConfig.getLastLocalId();
+                        voice.user_id = owner;
+                        voice.date = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
+                        SharedConfig.saveConfig();
+                        SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(
+                                voice, null, output.getAbsolutePath(), dialogId, replyTo, replyToTop,
+                                null, null, null, null, true, 0, 0, 0, null, null, false);
+                        params.monoForumPeer = monoForumPeer;
+                        params.sendMessageChatArguments = arguments;
+                        params.suggestionParams = suggestion;
                         sheet.dismiss();
-                        sendAsVoice(currentAccount, dialogId, out, outDur, replyTo);
-                        Toast.makeText(ctx, "VoiceGram отправлен (" + NexogramVoiceGramMath.formatTime(outDur) + ")", Toast.LENGTH_SHORT).show();
+                        SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
                     });
-                } catch (Throwable err) {
+                } catch (Exception | LinkageError error) {
+                    discard(destination);
+                    if (cancelled.get()) return;
+                    FileLog.e(error);
                     AndroidUtilities.runOnUIThread(() -> {
+                        if (cancelled.get()) return;
                         sendBtn.setEnabled(true);
+                        startBar.setEnabled(true);
+                        endBar.setEnabled(true);
+                        for (View chip : speedChips) chip.setEnabled(true);
                         sendBtn.setText("Отправить как голосовое");
-                        wavy.setVisibility(android.view.View.GONE);
-                        Toast.makeText(ctx, "Ошибка конвертации: " + err.getMessage(), Toast.LENGTH_LONG).show();
+                        wavy.setVisibility(View.GONE);
+                        Toast.makeText(ctx, "Не удалось преобразовать аудио. Проверьте файл и границы фрагмента.", Toast.LENGTH_LONG).show();
                     });
                 }
             });
@@ -246,146 +293,132 @@ public final class NexogramVoiceGram {
         sheet.show();
     }
 
-    private static File resolveLocalFile(int currentAccount, MessageObject msg) {
-        if (msg.messageOwner != null && msg.messageOwner.attachPath != null) {
-            File f = new File(msg.messageOwner.attachPath);
-            if (f.exists()) return f;
-        }
-        if (msg.getDocument() != null) {
-            File f = FileLoader.getInstance(currentAccount).getPathToAttach(msg.getDocument(), true);
-            if (f != null && f.exists()) return f;
-        }
-        return null;
+    private static void discard(File file) {
+        if (file != null && file.isFile() && !file.delete()) FileLog.e("Cannot discard incomplete VoiceGram");
     }
 
-    private static void sendAsVoice(int currentAccount, long dialogId, File file, int durationSec, MessageObject replyTo) {
-        SendMessagesHelper.prepareSendingDocument(
-                org.telegram.messenger.AccountInstance.getInstance(currentAccount),
-                file.getAbsolutePath(), file.getAbsolutePath(), null, null,
-                "audio/wav", dialogId, replyTo, null, null, null, null, true, 0, null, null, false);
-    }
-
-    /** Decodes audio track of source file into trimmed + speed-resampled 16-bit mono WAV. */
-    private static int transcodeTrimmedWav(File input, File output, int startSec, int endSec, float speed) throws Exception {
-        MediaExtractor extractor = new MediaExtractor();
-        extractor.setDataSource(input.getAbsolutePath());
-        int track = -1;
-        MediaFormat format = null;
-        for (int i = 0; i < extractor.getTrackCount(); i++) {
-            MediaFormat f = extractor.getTrackFormat(i);
-            String mime = f.getString(MediaFormat.KEY_MIME);
-            if (mime != null && mime.startsWith("audio/")) {
-                track = i;
-                format = f;
-                break;
+    private static File resolveLocalFile(int account, MessageObject msg) {
+        FileLoader loader = FileLoader.getInstance(account);
+        if (msg.messageOwner != null) {
+            if (msg.messageOwner.attachPath != null) {
+                File attached = new File(msg.messageOwner.attachPath);
+                if (attached.isFile()) return attached;
             }
+            File original = loader.getPathToMessage(msg.messageOwner);
+            if (original != null && original.isFile()) return original;
         }
-        if (track < 0 || format == null) {
+        File cached = loader.getPathToAttach(msg.getDocument(), true);
+        return cached != null && cached.isFile() ? cached : null;
+    }
+
+    static TLRPC.TL_document voiceDocument(long size, double seconds, byte[] waveform) {
+        TLRPC.TL_document document = new TLRPC.TL_document();
+        document.file_reference = new byte[0];
+        document.dc_id = Integer.MIN_VALUE;
+        document.mime_type = "audio/ogg";
+        document.size = size;
+        TLRPC.TL_documentAttributeAudio audio = new TLRPC.TL_documentAttributeAudio();
+        audio.voice = true;
+        audio.flags |= 4;
+        audio.waveform = waveform;
+        // The TL wire representation of an audio duration is an integer number of seconds.
+        audio.duration = Math.max(1L, Math.round(seconds));
+        document.attributes.add(audio);
+        return document;
+    }
+
+    private static TLRPC.TL_document transcode(File source, File destination, int start, int end,
+                                              float speed, AtomicBoolean cancelled) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(source.getAbsolutePath());
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat input = extractor.getTrackFormat(i);
+                String mime = input.getString(MediaFormat.KEY_MIME);
+                if (mime == null || !mime.startsWith("audio/")) continue;
+                extractor.selectTrack(i);
+                long startUs = start * 1_000_000L;
+                long endUs = end * 1_000_000L;
+                if (startUs > 0) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                try (VoiceGramOpusEncoder encoder = new VoiceGramOpusEncoder(destination)) {
+                    NexogramVoiceGramPcm pcm = new NexogramVoiceGramPcm(speed, encoder::write);
+                    MediaCodec codec = MediaCodec.createDecoderByType(mime);
+                    try {
+                        codec.configure(input, null, null, 0);
+                        codec.start();
+                        decode(extractor, codec, input, startUs, endUs, pcm, cancelled);
+                    } finally {
+                        codec.release();
+                    }
+                    byte[] waveform = pcm.finish();
+                    encoder.finish();
+                    if (destination.length() == 0 || MediaController.isOpusFile(destination.getAbsolutePath()) != 1) {
+                        throw new IOException("Invalid Ogg/Opus stream");
+                    }
+                    return voiceDocument(destination.length(), pcm.durationSeconds(), waveform);
+                }
+            }
+            throw new IOException("No audio track");
+        } finally {
             extractor.release();
-            throw new IllegalStateException("Аудиодорожка не найдена");
         }
-        extractor.selectTrack(track);
-        long startUs = startSec * 1_000_000L;
-        long endUs = endSec * 1_000_000L;
-        extractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+    }
 
-        String mime = format.getString(MediaFormat.KEY_MIME);
-        MediaCodec codec = MediaCodec.createDecoderByType(mime);
-        codec.configure(format, null, null, 0);
-        codec.start();
-
-        int sampleRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 44100;
-        int channels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 1;
-
-        ByteArrayOutputStream pcmMono = new ByteArrayOutputStream();
+    private static void decode(MediaExtractor extractor, MediaCodec codec, MediaFormat input, long startUs, long endUs,
+                               NexogramVoiceGramPcm pcm, AtomicBoolean cancelled) throws IOException {
+        int rate = input.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+        int channels = input.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+        boolean floats = false;
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         boolean inputDone = false;
-        boolean outputDone = false;
-        while (!outputDone) {
+        long lastProgress = SystemClock.elapsedRealtime();
+        while (!cancelled.get()) {
+            if (SystemClock.elapsedRealtime() - lastProgress > 15_000) throw new IOException("Audio decoder stalled");
             if (!inputDone) {
-                int inIdx = codec.dequeueInputBuffer(10_000);
-                if (inIdx >= 0) {
-                    ByteBuffer inBuf = codec.getInputBuffer(inIdx);
-                    int sampleSize = extractor.readSampleData(inBuf, 0);
-                    long sampleTime = extractor.getSampleTime();
-                    if (sampleSize < 0 || sampleTime > endUs) {
-                        codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                int slot = codec.dequeueInputBuffer(10_000);
+                if (slot >= 0) {
+                    ByteBuffer in = codec.getInputBuffer(slot);
+                    if (in == null) throw new IOException("Missing codec input");
+                    in.clear();
+                    long pts = extractor.getSampleTime();
+                    // A codec priming packet can have a negative timestamp before the first audible frame.
+                    int bytes = extractor.getSampleTrackIndex() < 0 || pts >= endUs
+                            ? -1 : extractor.readSampleData(in, 0);
+                    if (bytes < 0) {
+                        codec.queueInputBuffer(slot, 0, 0, endUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                         inputDone = true;
                     } else {
-                        codec.queueInputBuffer(inIdx, 0, sampleSize, sampleTime, 0);
+                        codec.queueInputBuffer(slot, 0, bytes, pts, 0);
                         extractor.advance();
                     }
+                    lastProgress = SystemClock.elapsedRealtime();
                 }
             }
-            int outIdx = codec.dequeueOutputBuffer(info, 10_000);
-            if (outIdx >= 0) {
-                ByteBuffer outBuf = codec.getOutputBuffer(outIdx);
-                if (info.size > 0 && info.presentationTimeUs >= startUs) {
-                    outBuf.position(info.offset);
-                    outBuf.limit(info.offset + info.size);
-                    byte[] chunk = new byte[info.size];
-                    outBuf.get(chunk);
-                    // Downmix stereo/multi-channel to mono 16-bit LE
-                    int frameBytes = Math.max(2, channels * 2);
-                    for (int i = 0; i + frameBytes <= chunk.length; i += frameBytes) {
-                        int sum = 0;
-                        for (int c = 0; c < channels; c++) {
-                            int lo = chunk[i + c * 2] & 0xFF;
-                            int hi = chunk[i + c * 2 + 1];
-                            sum += (short) ((hi << 8) | lo);
-                        }
-                        short mono = (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, sum / channels));
-                        pcmMono.write(mono & 0xFF);
-                        pcmMono.write((mono >>> 8) & 0xFF);
+            int slot = codec.dequeueOutputBuffer(info, 10_000);
+            if (slot == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                MediaFormat fmt = codec.getOutputFormat();
+                rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                int encoding = fmt.containsKey(MediaFormat.KEY_PCM_ENCODING)
+                        ? fmt.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
+                floats = encoding == AudioFormat.ENCODING_PCM_FLOAT;
+                if (!floats && encoding != AudioFormat.ENCODING_PCM_16BIT) throw new IOException("Unsupported PCM encoding");
+            } else if (slot >= 0) {
+                try {
+                    if (info.size > 0 && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                        ByteBuffer decoded = codec.getOutputBuffer(slot);
+                        if (decoded == null) throw new IOException("Missing decoded audio");
+                        decoded.limit(info.offset + info.size);
+                        decoded.position(info.offset);
+                        pcm.accept(decoded, rate, channels, floats, info.presentationTimeUs, startUs, endUs);
                     }
+                } finally {
+                    codec.releaseOutputBuffer(slot, false);
                 }
-                codec.releaseOutputBuffer(outIdx, false);
-                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                    outputDone = true;
-                }
-            } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                MediaFormat of = codec.getOutputFormat();
-                if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                lastProgress = SystemClock.elapsedRealtime();
+                if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
             }
         }
-        codec.stop();
-        codec.release();
-        extractor.release();
-
-        byte[] rawMono = pcmMono.toByteArray();
-        int targetRate = 16000;
-        double ratio = (sampleRate / (double) targetRate) * NexogramVoiceGramMath.clampSpeed(speed);
-        int inSamples = rawMono.length / 2;
-        int outSamples = Math.max(1, (int) (inSamples / Math.max(0.25, ratio)));
-        byte[] resampled = new byte[outSamples * 2];
-        for (int i = 0; i < outSamples; i++) {
-            int srcIdx = Math.min(inSamples - 1, (int) (i * ratio));
-            resampled[i * 2] = rawMono[srcIdx * 2];
-            resampled[i * 2 + 1] = rawMono[srcIdx * 2 + 1];
-        }
-
-        try (FileOutputStream fos = new FileOutputStream(output)) {
-            writeWavHeader(fos, resampled.length, targetRate, 1, 16);
-            fos.write(resampled);
-        }
-        return Math.max(1, Math.round(outSamples / (float) targetRate));
-    }
-
-    private static void writeWavHeader(FileOutputStream fos, int dataLen, int sampleRate, int channels, int bits) throws Exception {
-        ByteBuffer h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
-        h.put(new byte[]{'R', 'I', 'F', 'F'});
-        h.putInt(36 + dataLen);
-        h.put(new byte[]{'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
-        h.putInt(16);
-        h.putShort((short) 1);
-        h.putShort((short) channels);
-        h.putInt(sampleRate);
-        h.putInt(sampleRate * channels * bits / 8);
-        h.putShort((short) (channels * bits / 8));
-        h.putShort((short) bits);
-        h.put(new byte[]{'d', 'a', 't', 'a'});
-        h.putInt(dataLen);
-        fos.write(h.array());
+        throw new IOException("Cancelled");
     }
 }

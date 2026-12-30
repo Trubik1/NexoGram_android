@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /**
  * Pure math helpers for Nexogram "VoiceGram" (#1407):
- * trim clamping, speed clamping, output duration, and synthetic waveform generation.
+ * trim clamping, speed clamping, output duration, and PCM peak normalization and Telegram waveform packing.
  */
 public final class NexogramVoiceGramMath {
 
@@ -43,20 +43,34 @@ public final class NexogramVoiceGramMath {
         return String.format(Locale.US, "%d:%02d", mins, rem);
     }
 
-    /** Computes a clean 5-bit Telegram voice waveform (63 bytes = 100 samples packed). */
+    public static final int WAVEFORM_BARS = 100;
+
+    /** Same low-bit-first layout as set_bits in jni/audio.c. The last four bits stay zero. */
+    public static byte[] packWaveform(byte[] peaks) {
+        byte[] packed = new byte[(WAVEFORM_BARS * 5 + 7) / 8];
+        if (peaks == null) return packed;
+        for (int i = 0; i < Math.min(peaks.length, WAVEFORM_BARS); i++) {
+            int value = Math.max(0, Math.min(31, peaks[i]));
+            int bit = i * 5, index = bit >>> 3, shift = bit & 7;
+            packed[index] |= (byte) (value << shift);
+            if (shift > 3) packed[index + 1] |= (byte) (value >>> (8 - shift));
+        }
+        return packed;
+    }
+
+    /** Normalized peaks, one byte each. Pack only when constructing a voice document. */
     public static byte[] buildWaveformFromPcm16(byte[] pcmBytes, int sampleCount) {
-        int bars = Math.max(1, Math.min(100, sampleCount));
+        int bars = Math.max(1, Math.min(WAVEFORM_BARS, sampleCount));
         int totalSamples = pcmBytes == null ? 0 : pcmBytes.length / 2;
         byte[] peaks = new byte[bars];
         if (totalSamples > 0) {
-            int maxAmp = 1;
+            int maxAmp = 0;
             int[] raw = new int[bars];
             for (int i = 0; i < bars; i++) {
                 int s0 = (int) ((long) i * totalSamples / bars);
                 int s1 = Math.max(s0 + 1, (int) ((long) (i + 1) * totalSamples / bars));
-                int step = Math.max(1, (s1 - s0) / 64);
                 int peak = 0;
-                for (int s = s0; s < s1 && s * 2 + 1 < pcmBytes.length; s += step) {
+                for (int s = s0; s < s1 && s * 2 + 1 < pcmBytes.length; s++) {
                     short val = (short) ((pcmBytes[s * 2] & 0xFF) | (pcmBytes[s * 2 + 1] << 8));
                     int abs = val == Short.MIN_VALUE ? Short.MAX_VALUE : Math.abs(val);
                     if (abs > peak) peak = abs;
@@ -64,6 +78,7 @@ public final class NexogramVoiceGramMath {
                 raw[i] = peak;
                 if (peak > maxAmp) maxAmp = peak;
             }
+            if (maxAmp == 0) return peaks;
             for (int i = 0; i < bars; i++) {
                 peaks[i] = (byte) Math.min(31, Math.max(1, Math.round(raw[i] * 31f / maxAmp)));
             }

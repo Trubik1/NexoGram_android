@@ -37485,8 +37485,9 @@ public class ChatActivity extends BaseFragment implements
             case OPTION_NEXOG_VOICEGRAM: {
                 if (selectedObject != null) {
                     com.radolyn.ayugram.nexogram.NexogramVoiceGram.show(
-                            getParentActivity(), currentAccount, dialog_id, selectedObject,
-                            replyingMessageObject, themeDelegate);
+                            getParentActivity(), currentAccount, dialog_id, selectedObject, replyingMessageObject,
+                            getThreadMessage(), getSendMonoForumPeerId(), getMessageChatSendParams(),
+                            getSendMessageSuggestionParams(), themeDelegate);
                 }
                 break;
             }
@@ -49231,7 +49232,7 @@ public class ChatActivity extends BaseFragment implements
 
         if (!isMail && com.radolyn.ayugram.nexogram.NexogramConfig.isLinkPreviewEnabled()
                 && com.radolyn.ayugram.nexogram.NexogramUrlCleaner.isSafePreviewUrl(str)) {
-            options.add(R.drawable.msg_link2, "Предпросмотр ссылки", () ->
+            options.add(R.drawable.msg_link2, getString(R.string.NexogramLinkPreviewTitle), () ->
                     com.radolyn.ayugram.nexogram.NexogramLinkPreview.show(getParentActivity(), str, themeDelegate));
         }
         if (!isMail) {

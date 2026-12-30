@@ -1575,31 +1575,23 @@ static int finishAudioRecorderStream(AudioRecorderContext *recorder) {
     if (!recorder) {
         return 0;
     }
-    if (recorder->pending_samples > 0) {
-        int pendingSamples = recorder->pending_samples;
-        recorder->pending_samples = 0;
-        if (!writeAudioRecorderContextFrame(
-                recorder,
-                (uint8_t *) recorder->pending_frame,
-                pendingSamples * sizeof(int16_t),
-                0
-        )) {
-            return 0;
-        }
-    }
+    // With a short tail the padded packet may already cover the encoder lookahead.
+    // Mark that packet EOS: writing another one then would move the Ogg granule backwards.
+    int pending = recorder->pending_samples;
+    recorder->pending_samples = 0;
     ogg_int64_t endGranulePosition =
-            (recorder->total_samples * 48000 + recorder->rate - 1) / recorder->rate
+            ((recorder->total_samples + pending) * 48000 + recorder->rate - 1) / recorder->rate
             + recorder->header.preskip;
-    int16_t silence[960];
-    memset(silence, 0, sizeof(silence));
     while (1) {
         int end = recorder->encoded_granule_position
                 + frame_size * 48000 / recorder->coding_rate >= endGranulePosition;
+        memset(recorder->pending_frame + pending, 0,
+               sizeof(recorder->pending_frame) - pending * sizeof(int16_t));
         if (!writeAudioRecorderContextPacket(
                 recorder,
-                (uint8_t *) silence,
-                sizeof(silence),
-                0,
+                (uint8_t *) recorder->pending_frame,
+                sizeof(recorder->pending_frame),
+                pending,
                 end
         )) {
             return 0;
@@ -1607,6 +1599,7 @@ static int finishAudioRecorderStream(AudioRecorderContext *recorder) {
         if (end) {
             return 1;
         }
+        pending = 0;
     }
 }
 
