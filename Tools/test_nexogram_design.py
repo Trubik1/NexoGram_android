@@ -52,6 +52,26 @@ class DesignResources(unittest.TestCase):
         self.assertIn("NexogramQrLogo", used)
         self.assertSetEqual(used - self.strings("values").keys(), set())
 
+    def test_qr_logos_have_no_plate_and_use_visible_ink_on_white(self):
+        for path in (RES / "raw").glob("nexogram_sapphire_*.json"):
+            with self.subTest(path=path.name):
+                layers = json.loads(path.read_bytes())["layers"]
+                self.assertNotIn("Sapphire", [layer["nm"] for layer in layers])
+                shapes = [s for layer in layers for s in layer["shapes"]]
+                # Compass ticks, trails and constellation lines are thin rounded rectangles.
+                for shape in shapes:
+                    if shape["ty"] == "rc":
+                        self.assertLessEqual(min(shape["s"]["k"]), 6, "Unexpected solid logo background")
+                marks = [s for s in shapes if s["ty"] == "gf"]
+                self.assertTrue(marks)
+                for mark in marks:
+                    stops = mark["g"]["k"]["k"]
+                    for i in range(mark["g"]["p"]):
+                        rgb = stops[4 * i + 1:4 * i + 4]
+                        linear = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in rgb]
+                        luminance = sum(c * w for c, w in zip(linear, (.2126, .7152, .0722)))
+                        self.assertGreaterEqual(1.05 / (luminance + .05), 3)
+
     def test_sapphire_picker_and_assets_agree(self):
         choices = (CONFIG / "NexogramQrStyle.java").read_text(encoding="utf-8")
         picker = (QR / "QrSapphire.java").read_text(encoding="utf-8")

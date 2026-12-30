@@ -34,6 +34,35 @@ public class NexogramDesignTest {
         assertEquals(BASE, red.theme(DICTATION).color(DICTATION, BASE));
     }
 
+    @Test public void partialLiveWordsUseRecordingColorAndSettleToExistingText() {
+        NexogramDesign d = DEFAULT.withColor(ACCENT, RED).withColor(SEND, BLUE);
+        assertEquals(RED, d.liveWordStart(BLUE));
+        assertEquals(RED, d.withColor(DICTATION, BLUE).liveWordStart(BASE));
+        assertEquals(BLUE, d.withColor(VOICE, BLUE).liveWordStart(BASE));
+        assertEquals(BASE, d.theme(VOICE).liveWordStart(BASE));
+        assertEquals(BLUE, DEFAULT.liveWordStart(BLUE));
+        for (int text : new int[]{0xffffffff, 0xff121212}) {
+            for (float time : new float[]{-.3f, 0f, .1f, .2f}) {
+                assertEquals(RED, blend(d.liveWordStart(BLUE), text, liveWordProgress(time)));
+            }
+            assertEquals(.5f, liveWordProgress(.6f), .00001f);
+            assertEquals(text, blend(RED, text, liveWordProgress(1f)));
+            assertEquals(text, blend(RED, text, liveWordProgress(3f)));
+        }
+    }
+
+    @Test public void zoomLabelsFollowVideoEvenWhenSendAndSlidersHaveTheirOwnColors() {
+        NexogramDesign d = DEFAULT.withColor(ACCENT, RED).withColor(SLIDERS, BLUE).withColor(SEND, BLUE);
+        assertEquals(RED, d.zoomLabel(0xffffffff, BASE));
+        assertEquals(BLUE, d.withColor(VIDEO, BLUE).zoomLabel(0xffffffff, BASE));
+        assertEquals(BLUE, d.withColor(VOICE, BLUE).zoomLabel(0xffffffff, BASE));
+        assertEquals(BASE, d.theme(VIDEO).zoomLabel(0xffffffff, BASE));
+        assertEquals(BASE, DEFAULT.zoomLabel(0xff202020, BASE));
+        for (int background : new int[]{0xff000000, 0xffffffff, 0xff1a2532, 0xfffafafa}) {
+            assertTrue(contrast(d.withColor(VIDEO, background).zoomLabel(background, BASE), background) >= 4.5);
+        }
+    }
+
     @Test public void particlesUseTheWaveOverrideAndKeepTheStockPaletteOnReset() {
         NexogramDesign value = DEFAULT.withColor(VOICE, RED).withColor(WAVE, BLUE);
         assertEquals(RED, value.color(VOICE, BASE));

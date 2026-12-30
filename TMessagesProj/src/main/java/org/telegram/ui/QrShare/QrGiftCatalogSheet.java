@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,11 +28,13 @@ import com.radolyn.ayugram.nexogram.NexogramChoiceChip;
 import com.radolyn.ayugram.nexogram.NexogramDesign;
 import com.radolyn.ayugram.nexogram.NexogramPalette;
 import com.radolyn.ayugram.nexogram.NexogramQrLayout;
+import com.radolyn.ayugram.nexogram.NexogramQrGiftPages;
 import com.radolyn.ayugram.nexogram.NexogramQrGiftQuery;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.ImageLocation;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
@@ -44,10 +47,10 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
-import android.text.TextWatcher;
 import org.telegram.ui.Stars.StarsController;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 
 /** Browsing or applying a decoration never opens a purchase flow. */
@@ -57,22 +60,35 @@ final class QrGiftCatalogSheet {
     private final Utilities.Callback<TL_stars.StarGift> choose;
     private final BottomSheet sheet;
     private final EditTextBoldCursor search;
-    private final TextView status;
+    private final TextView title, hint, status, modelBar;
+    private final HorizontalScrollView strip;
+    private final QrGiftModelLoader modelLoader;
+    private final ArrayList<TL_stars.StarGift> owned;
+    private final ArrayList<TL_stars.StarGift> modelTiles = new ArrayList<>();
+    private final HashMap<Long, QrGiftModels.Results> modelCache = new HashMap<>();
+    private TL_stars.StarGift collection;
+    private QrGiftModels.Results models;
+    private android.os.Parcelable listPosition;
+    private boolean changingSearch, loadingModels, modelsFailed, throttled, modelsThrottled;
+    private boolean restartOnReturn, marketSkipped, singleCollections;
     private final NexogramChoiceChip all, collectibles;
     private final RecyclerView grid;
     private final int primary, secondary, accent;
     private final ArrayList<TL_stars.StarGift> catalog = new ArrayList<>();
     private final ArrayList<TL_stars.StarGift> items = new ArrayList<>();
-    private final HashSet<Long> shown = new HashSet<>();
+    private final HashSet<String> shown = new HashSet<>();
     private final Runnable request = this::loadPage;
     private NexogramQrGiftQuery query = new NexogramQrGiftQuery("");
-    private NexogramQrGiftQuery.Pages pages;
+    private NexogramQrGiftPages pages;
     private int generation, catalogRequest, searchRequest;
     private boolean uniqueOnly, closed, catalogFailed, pageFailed, waiting;
 
-    QrGiftCatalogSheet(BaseFragment parent, int currentAccount, Utilities.Callback<TL_stars.StarGift> onChosen) {
+    QrGiftCatalogSheet(BaseFragment parent, int currentAccount, ArrayList<TL_stars.StarGift> ownedGifts,
+                       Utilities.Callback<TL_stars.StarGift> onChosen) {
+        owned = ownedGifts;
         account = currentAccount;
         connections = ConnectionsManager.getInstance(account);
+        modelLoader = new QrGiftModelLoader(connections);
         choose = onChosen;
         Context context = parent.getParentActivity();
         Theme.ResourcesProvider provider = parent.getResourceProvider();
@@ -80,8 +96,8 @@ final class QrGiftCatalogSheet {
         int surface = Theme.getColor(Theme.key_dialogBackground, provider);
         secondary = NexogramDesign.readable(Theme.getColor(Theme.key_dialogTextGray3, provider), surface, 4.5);
         accent = NexogramPalette.chips(Theme.getColor(Theme.key_dialogTextBlue2, provider), surface);
-        TextView title = label(context, 20, primary);
-        TextView hint = label(context, 14, secondary);
+        title = label(context, 20, primary);
+        hint = label(context, 14, secondary);
         LinearLayout root = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int height = MeasureSpec.getSize(heightSpec);
@@ -130,14 +146,15 @@ final class QrGiftCatalogSheet {
         clear.setOnClickListener(v -> search.setText(""));
         input.addView(clear, LayoutHelper.createFrame(44, 44, Gravity.END | Gravity.CENTER_VERTICAL));
         root.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-        HorizontalScrollView strip = new HorizontalScrollView(context);
+        strip = new HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
         strip.setFillViewport(true);
         LinearLayout tabs = new LinearLayout(context);
         tabs.setGravity(Gravity.CENTER_HORIZONTAL);
         all = new NexogramChoiceChip(context, getString(R.string.NexogramQrGiftsAll), R.drawable.menu_gift, false);
-        collectibles = new NexogramChoiceChip(context, getString(R.string.NexogramQrGiftsUnique),
-                R.drawable.msg_premium_liststar, false);
+        collectibles = new NexogramChoiceChip(context, getString(R.string.NexogramQrGiftsUnique), 0, false);
+        collectibles.setCompoundDrawablePadding(dp(6));
+        collectibles.setCompoundDrawablesRelative(QrStarDrawable.create(context, 20), null, null, null);
         all.colors(accent, surface, primary);
         collectibles.colors(accent, surface, primary);
         all.setOnClickListener(v -> changeTab(false));
@@ -146,6 +163,24 @@ final class QrGiftCatalogSheet {
         tabs.addView(collectibles, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 1f, 3, 0, 0, 0));
         strip.addView(tabs, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
         root.addView(strip, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 5));
+        modelBar = label(context, 16, primary);
+        modelBar.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        modelBar.setTypeface(AndroidUtilities.bold());
+        modelBar.setSingleLine();
+        modelBar.setEllipsize(TextUtils.TruncateAt.END);
+        modelBar.setMinHeight(dp(48));
+        modelBar.setPaddingRelative(dp(8), 0, dp(12), 0);
+        android.graphics.drawable.Drawable back = context.getResources().getDrawable(R.drawable.ic_ab_back, context.getTheme()).mutate();
+        back.setAutoMirrored(true);
+        back.setTint(accent);
+        back.setBounds(0, 0, dp(22), dp(22));
+        modelBar.setCompoundDrawablesRelative(back, null, null, null);
+        modelBar.setCompoundDrawablePadding(dp(10));
+        modelBar.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), 18, 18));
+        modelBar.setOnClickListener(v -> leaveModels());
+        modelBar.setVisibility(View.GONE);
+        root.addView(modelBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 3));
+
         GridLayoutManager layout = new GridLayoutManager(context, 3);
         grid = new RecyclerView(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -171,20 +206,29 @@ final class QrGiftCatalogSheet {
         status.setGravity(Gravity.CENTER);
         status.setPadding(dp(4), dp(6), dp(4), dp(6));
         root.addView(status, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        sheet = new BottomSheet.Builder(context, true, provider).setCustomView(root).create();
+        sheet = new BottomSheet(context, true, provider) {
+            @Override public void onBackPressed() {
+                if (collection != null) leaveModels();
+                else super.onBackPressed();
+            }
+        };
+        sheet.setCustomView(root);
         sheet.setOnDismissListener(this::dispose);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
                 clear.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
-                restart(true);
+                if (changingSearch) return;
+                if (collection != null) filterModels();
+                else restart(true);
             }
         });
         search.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
             AndroidUtilities.hideKeyboard(search);
-            restart(false);
+            if (collection != null) filterModels();
+            else restart(false);
             return true;
         });
         catalog.addAll(StarsController.getInstance(account).gifts);
@@ -205,107 +249,215 @@ final class QrGiftCatalogSheet {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (closed) return;
                     catalogRequest = 0;
-                    if (response instanceof TL_stars.TL_starGifts) {
+                    if (response instanceof TL_stars.TL_starGifts && !((TL_stars.TL_starGifts) response).gifts.isEmpty()) {
                         catalog.clear();
                         catalog.addAll(((TL_stars.TL_starGifts) response).gifts);
                     }
                     catalogFailed = catalog.isEmpty();
-                    if (query.slug == null && !query.invalidLink) {
-                restart(false);
-            } else if (query.slug != null && !uniqueOnly) {
-                // A regular gift may have a numbered title. Keep an exact lookup in flight.
-                int start = items.size();
-                for (TL_stars.StarGift gift : catalog) {
-                    if (query.matches(gift.title, gift.slug)) append(gift);
-                }
-                if (items.size() > start) grid.getAdapter().notifyItemRangeInserted(start, items.size() - start);
-                render();
-            }
+                    if (collection != null) {
+                        restartOnReturn = true;
+                    } else if (query.slug == null) {
+                        restart(false);
+                    } else if (!uniqueOnly) {
+                        // A numbered title may match an ordinary gift. Do not interrupt an exact slug lookup.
+                        int start = items.size();
+                        for (TL_stars.StarGift gift : catalog) {
+                            if (query.matches(gift.title, gift.slug)) append(gift);
+                        }
+                        notifyAdded(start);
+                    }
                 }));
         restart(false);
     }
 
     private void restart(boolean debounce) {
-        if (closed) return;
+        if (closed || collection != null) return;
         cancelSearch();
         query = new NexogramQrGiftQuery(search.getText().toString());
-        pages = new NexogramQrGiftQuery.Pages();
-        pageFailed = false;
+        pageFailed = throttled = marketSkipped = showingCollections = false;
         items.clear();
         shown.clear();
+        hint.setText(getString(uniqueOnly ? R.string.NexogramQrGiftListings : R.string.NexogramQrCatalogHint));
         all.checked(!uniqueOnly, all.isLaidOut());
         collectibles.checked(uniqueOnly, collectibles.isLaidOut());
-        if (!uniqueOnly) {
+
+        ArrayList<Long> ids = new ArrayList<>();
+        boolean browse = uniqueOnly || !query.text.isEmpty();
+        if (!query.invalidLink) {
             for (TL_stars.StarGift gift : catalog) {
-                if (query.matches(gift.title, gift.slug)) append(gift);
+                if (!query.matches(gift.title, gift.slug)) continue;
+                if (!uniqueOnly) append(gift);
+                if (browse && query.slug == null && gift.availability_resale > 0) ids.add(gift.id);
+            }
+            if (browse) {
+                for (TL_stars.StarGift gift : owned) {
+                    if (query.matches(gift.title, gift.slug)) append(gift);
+                }
             }
         }
-        waiting = !query.invalidLink && (uniqueOnly || !query.text.isEmpty())
-                && (!query.text.isEmpty() || !catalog.isEmpty());
-        if (!waiting) pages.advance(null);
+        int limit = singleCollections ? 1 :
+                MessagesController.getInstance(account).config.stargiftsMergedResaleCollectionsLimit.get();
+        pages = new NexogramQrGiftPages(ids, limit);
+        // Never send an empty id vector. An exact NFT link does not depend on the catalog.
+        waiting = query.slug != null || pages.hasMore();
+        if (!waiting) appendAvailableModels();
         grid.getAdapter().notifyDataSetChanged();
-        render();
         grid.scrollToPosition(0);
+        render();
         if (waiting) AndroidUtilities.runOnUIThread(request, debounce ? 320 : 0);
     }
 
     private void loadPage() {
-        if (closed || searchRequest != 0 || pages.next() == null) return;
+        if (closed || collection != null || searchRequest != 0 || throttled) return;
         final TLObject req;
         if (query.slug != null) {
             TL_stars.getUniqueStarGift exact = new TL_stars.getUniqueStarGift();
             exact.slug = query.slug;
             req = exact;
         } else {
-            // Search by collection even when a user types the compact slug prefix.
-            ArrayList<Long> ids = new ArrayList<>();
-            for (TL_stars.StarGift gift : catalog) {
-                if (gift.availability_resale > 0 && query.matches(gift.title, gift.slug)) ids.add(gift.id);
-            }
-            if (ids.size() == 1) {
-                TL_stars.getResaleStarGifts one = new TL_stars.getResaleStarGifts();
-                one.gift_id = ids.get(0);
-                one.limit = 30;
-                one.offset = pages.next();
-                req = one;
-            } else {
-                TL_stars.getResaleStarGiftsMerged merged = new TL_stars.getResaleStarGiftsMerged();
-                merged.gift_ids.addAll(ids);
-                merged.query = ids.isEmpty() ? query.text : "";
-                merged.limit = 30;
-                merged.offset = pages.next();
-                req = merged;
-            }
+            if (!pages.hasMore()) return;
+            req = QrGiftModels.marketRequest(pages);
         }
         int expected = generation;
         waiting = true;
-        pageFailed = false;
+        pageFailed = marketSkipped = false;
         render();
         searchRequest = connections.sendRequest(req, (result, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (closed || expected != generation) return;
+            if (closed || expected != generation || collection != null) return;
             searchRequest = 0;
             waiting = false;
             int start = items.size();
             if (result instanceof TL_stars.TL_payments_uniqueStarGift) {
                 append(((TL_stars.TL_payments_uniqueStarGift) result).gift);
-                pages.advance(null);
             } else if (result instanceof TL_stars.resaleStarGifts) {
                 TL_stars.resaleStarGifts page = (TL_stars.resaleStarGifts) result;
                 for (TL_stars.StarGift gift : page.gifts) append(gift);
                 pages.advance(page.next_offset);
-            } else if (error != null && error.code == 400 && query.slug != null) {
-                pages.advance(null);
+                marketSkipped = items.size() == start;
+            } else if (QrGiftModelLoader.throttled(error)) {
+                throttled = true;
+            } else if (req instanceof TL_stars.getResaleStarGiftsMerged && pages.useSingleCollections()) {
+                // Older servers can reject grouped requests. Retry once with a single collection.
+                singleCollections = true;
+                loadPage();
+                return;
+            } else if (error != null && error.code == 400) {
+                if (query.slug == null) {
+                    // A removed collection must not block all later ones.
+                    pages.advance(null);
+                    marketSkipped = true;
+                }
             } else {
                 pageFailed = true;
             }
-            if (items.size() > start) grid.getAdapter().notifyItemRangeInserted(start, items.size() - start);
-            render();
+            notifyAdded(start);
         }));
     }
 
+    private void notifyAdded(int start) {
+        if (!waiting) appendAvailableModels();
+        if (items.size() > start) grid.getAdapter().notifyItemRangeInserted(start, items.size() - start);
+        render();
+    }
+
     private void append(TL_stars.StarGift gift) {
-        if (gift == null || gift.getDocument() == null || !shown.add(gift.id)) return;
+        if (gift == null || gift.getDocument() == null || gift.burned || !shown.add(QrGiftModels.key(gift))) return;
         items.add(gift);
+    }
+
+    private void showModels(TL_stars.StarGift gift) {
+        if (closed || collection != null) return;
+        AndroidUtilities.hideKeyboard(search);
+        listPosition = grid.getLayoutManager().onSaveInstanceState();
+        restartOnReturn = waiting;
+        cancelSearch();
+        collection = gift;
+        title.setText(getString(R.string.NexogramQrGiftModels));
+        hint.setText(getString(R.string.NexogramQrGiftModelHint));
+        CharSequence label = giftLabel(gift);
+        modelBar.setText(label);
+        modelBar.setContentDescription(getString(R.string.NexogramQrGiftCollections) + ", " + label);
+        strip.setVisibility(View.GONE);
+        modelBar.setVisibility(View.VISIBLE);
+        search.setHint(getString(R.string.NexogramQrGiftModelSearch));
+        setSearch("");
+        loadModels();
+    }
+
+    private void setSearch(String value) {
+        changingSearch = true;
+        search.setText(value);
+        search.setSelection(value.length());
+        changingSearch = false;
+    }
+
+    private void loadModels() {
+        TL_stars.StarGift gift = collection;
+        if (gift == null || closed) return;
+        models = modelCache.get(gift.id);
+        loadingModels = models == null;
+        modelsFailed = modelsThrottled = false;
+        filterModels();
+        if (!loadingModels) return;
+        modelLoader.load(gift.id, 0, (result, failed, limited) -> {
+            if (closed || collection != gift) return;
+            loadingModels = false;
+            modelsFailed = failed;
+            modelsThrottled = limited;
+            models = result;
+            if (!failed && !result.isEmpty()) modelCache.put(gift.id, result);
+            filterModels();
+        });
+    }
+
+    private void filterModels() {
+        if (closed || collection == null) return;
+        NexogramQrGiftQuery filter = new NexogramQrGiftQuery(search.getText().toString());
+        modelTiles.clear();
+        if (filter.text.isEmpty() || filter.matches(getString(R.string.NexogramQrGiftOriginal), null)) {
+            modelTiles.add(collection);
+        }
+        if (models != null) {
+            for (QrGiftModels.Variant variant : models.list()) {
+                if (filter.matches(variant.title, null)) modelTiles.add(variant);
+            }
+        }
+        grid.getAdapter().notifyDataSetChanged();
+        grid.scrollToPosition(0);
+        render();
+    }
+
+    private void leaveModels() {
+        if (collection == null || closed) return;
+        AndroidUtilities.hideKeyboard(search);
+        modelLoader.cancel();
+        collection = null;
+        models = null;
+        modelTiles.clear();
+        title.setText(getString(R.string.NexogramQrCatalog));
+        hint.setText(getString(uniqueOnly ? R.string.NexogramQrGiftListings : R.string.NexogramQrCatalogHint));
+        strip.setVisibility(View.VISIBLE);
+        modelBar.setVisibility(View.GONE);
+        search.setHint(getString(R.string.NexogramQrGiftSearch));
+        setSearch(query.text);
+        if (restartOnReturn) restart(false);
+        else {
+            grid.getAdapter().notifyDataSetChanged();
+            render();
+        }
+        if (listPosition != null) grid.getLayoutManager().onRestoreInstanceState(listPosition);
+        listPosition = null;
+    }
+    /** A collection can have valid gift models even without a single active resale listing. */
+    private boolean showingCollections;
+
+    private void appendAvailableModels() {
+        if (!uniqueOnly || !items.isEmpty() || query.slug != null || query.invalidLink
+                || pages.hasMore() && !pageFailed && !throttled) return;
+        for (TL_stars.StarGift gift : catalog) {
+            if (QrGiftModels.hasModels(gift) && query.matches(gift.title, gift.slug)) append(gift);
+        }
+        showingCollections = !items.isEmpty();
     }
 
     private void render() {
@@ -313,28 +465,63 @@ final class QrGiftCatalogSheet {
         status.setClickable(false);
         status.setTextColor(secondary);
         status.setBackground(null);
-        if (query.invalidLink) {
+        if (collection != null) {
+            if (loadingModels) status.setText(getString(R.string.Loading));
+            else if (modelsThrottled) status.setText(getString(R.string.NexogramQrGiftLimited));
+            else if (modelsFailed) action(R.string.NexogramQrGiftModelsRetry, this::loadModels);
+            else if (modelTiles.isEmpty()) status.setText(getString(R.string.NexogramQrGiftModelMissing));
+            else if (models == null || models.isEmpty()) status.setText(getString(R.string.NexogramQrGiftModelOnlyBase));
+            else if (models.partial) status.setText(getString(R.string.NexogramQrGiftSamples));
+            else status.setText(getString(R.string.NexogramQrGiftPick));
+        } else if (query.invalidLink) {
             status.setText(getString(R.string.NexogramQrGiftMissing));
         } else if (waiting || catalogRequest != 0 && items.isEmpty() && query.slug == null) {
             status.setText(getString(R.string.Loading));
-        } else if (pageFailed || catalogFailed && query.text.isEmpty()) {
-            status.setText(getString(R.string.NexogramQrGiftRetry));
-            status.setTextColor(accent);
-            status.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), 18, 18));
-            status.setOnClickListener(v -> {
-                if (pageFailed) loadPage();
-                else loadCatalog();
-            });
-        } else if (pages.next() != null) {
-            status.setText(getString(R.string.ShowMore));
-            status.setTextColor(accent);
-            status.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), 18, 18));
-            status.setOnClickListener(v -> loadPage());
+        } else if (throttled) {
+            status.setText(getString(R.string.NexogramQrGiftLimited));
+        } else if (pageFailed) {
+            action(R.string.NexogramQrGiftRetry, this::loadPage);
+        } else if (catalogFailed && query.slug == null) {
+            action(R.string.NexogramQrGiftRetry, this::loadCatalog);
+        } else if (pages.hasMore()) {
+            action(marketSkipped ? R.string.NexogramQrGiftSkip : R.string.ShowMore, this::loadPage);
+        } else if (showingCollections) {
+            status.setText(getString(R.string.NexogramQrGiftBrowse));
+        } else if (items.isEmpty() && uniqueOnly && query.text.isEmpty()) {
+            status.setText(getString(R.string.NexogramQrGiftOptions));
         } else if (items.isEmpty()) {
             status.setText(getString(R.string.NexogramQrGiftMissing));
         } else {
             status.setText(getString(R.string.NexogramQrGiftPick));
         }
+    }
+
+    private void action(int label, Runnable run) {
+        status.setText(getString(label));
+        status.setTextColor(accent);
+        status.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(accent, .14f), 18, 18));
+        status.setOnClickListener(v -> run.run());
+    }
+
+    private CharSequence giftLabel(TL_stars.StarGift gift) {
+        if (!TextUtils.isEmpty(gift.title)) {
+            return gift.num > 0 ? gift.title + " #" + gift.num : gift.title;
+        }
+        if (!TextUtils.isEmpty(gift.slug)) return gift.slug;
+        if (gift instanceof QrGiftModels.Variant) return "#" + gift.getDocument().id;
+        if (gift.stars > 0) return QrStarDrawable.amount(search.getContext(), gift.stars);
+        return getString(R.string.NexogramQrGiftOriginal);
+    }
+
+    private CharSequence subtitle(TL_stars.StarGift gift) {
+        if (collection != null) return null;
+        if (QrGiftModels.hasModels(gift)) return getString(R.string.NexogramQrGiftChooseModel);
+        if (gift instanceof TL_stars.TL_starGiftUnique) {
+            for (TL_stars.StarGiftAttribute attr : gift.attributes) {
+                if (attr instanceof TL_stars.starGiftAttributeModel) return attr.name;
+            }
+        }
+        return null;
     }
 
     private void cancelSearch() {
@@ -346,6 +533,7 @@ final class QrGiftCatalogSheet {
 
     private void dispose() {
         closed = true;
+        modelLoader.cancel();
         cancelSearch();
         if (catalogRequest != 0) connections.cancelRequest(catalogRequest, true);
         AndroidUtilities.hideKeyboard(search);
@@ -373,17 +561,17 @@ final class QrGiftCatalogSheet {
         }
 
         @Override public void onBindViewHolder(@NonNull Tile tile, int position) {
-            tile.bind(items.get(position));
+            tile.bind((collection == null ? items : modelTiles).get(position));
         }
 
         @Override public int getItemCount() {
-            return items.size();
+            return collection == null ? items.size() : modelTiles.size();
         }
     }
 
     private final class Tile extends RecyclerView.ViewHolder {
         private final BackupImageView image;
-        private final TextView name;
+        private final TextView name, caption;
 
         Tile(LinearLayout tile) {
             super(tile);
@@ -406,24 +594,35 @@ final class QrGiftCatalogSheet {
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             tile.addView(name, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            caption = label(tile.getContext(), 13, secondary);
+            caption.setSingleLine();
+            caption.setEllipsize(TextUtils.TruncateAt.END);
+            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tile.addView(caption, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
         void bind(TL_stars.StarGift gift) {
             TLRPC.Document document = gift.getDocument();
             image.getImageReceiver().setImage(ImageLocation.getForDocument(document), "84_84_firstframe",
                     DocumentObject.getSvgThumb(document, Theme.key_dialogTextBlack, 0.18f), "tgs", gift, 1);
-            String title = gift.title;
-            if (TextUtils.isEmpty(title)) {
-                title = !TextUtils.isEmpty(gift.slug) ? gift.slug : "★ " + gift.stars;
-            } else if (gift.num > 0) {
-                title += " #" + gift.num;
-            }
-            name.setText(title);
-            itemView.setContentDescription(title);
+            CharSequence label = gift == collection ? getString(R.string.NexogramQrGiftOriginal) : giftLabel(gift);
+            CharSequence detail = subtitle(gift);
+            boolean hasDetail = !TextUtils.isEmpty(detail);
+            name.setMinLines(hasDetail ? 1 : 2);
+            name.setMaxLines(hasDetail ? 1 : 2);
+            name.setText(label);
+            caption.setVisibility(hasDetail ? View.VISIBLE : View.GONE);
+            caption.setText(detail);
+            caption.setTextColor(QrGiftModels.hasModels(gift) ? accent : secondary);
+            itemView.setContentDescription(hasDetail ? label + ", " + detail : label);
             itemView.setOnClickListener(v -> {
                 if (closed) return;
-                choose.run(gift);
-                sheet.dismiss();
+                if (collection == null && QrGiftModels.hasModels(gift)) {
+                    showModels(gift);
+                } else {
+                    choose.run(gift);
+                    sheet.dismiss();
+                }
             });
         }
     }

@@ -3,11 +3,11 @@ package com.radolyn.ayugram.nexogram;
 /** Stable keys are used in settings, independently of resource ids and picker order. */
 public enum NexogramQrStyle {
     LAUNCH("launch", "Launch", 50),
-    COMPASS("compass", "Compass", 45),
-    ECHO("echo", "Echo", 50),
-    ORBIT("orbit", "Orbit", 46),
-    FOLD("fold", "Fold", 61),
-    CONSTELLATION("constellation", "Constellation", 65);
+    COMPASS("compass", "Compass", 68),
+    ECHO("echo", "Echo", 76),
+    ORBIT("orbit", "Orbit", 98),
+    FOLD("fold", "Fold", 87),
+    CONSTELLATION("constellation", "Constellation", 118);
 
     public final String key;
     public final String title;

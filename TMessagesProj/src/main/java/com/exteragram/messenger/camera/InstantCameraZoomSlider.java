@@ -30,6 +30,8 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Observer;
 
 import com.exteragram.messenger.ExteraConfig;
+import com.radolyn.ayugram.nexogram.NexogramConfig;
+import com.radolyn.ayugram.nexogram.NexogramDesign;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
@@ -144,6 +146,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     public void setOpenAlpha(float alpha) {
+        if (openAlpha == 0f && alpha > 0f) applyTelegramColors();
         if (openAlpha != alpha) {
             openAlpha = alpha;
             setAlpha(openAlpha * appearProgress);
@@ -208,12 +211,16 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     private void applyTelegramColors() {
+        NexogramDesign design = NexogramConfig.getDesign();
         int background = Theme.getColor(Theme.key_chat_messagePanelBackground, resourcesProvider);
-        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
-        int onAccent = Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider);
+        int themeAccent = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+        int accent = design.color(NexogramDesign.Slot.VIDEO, themeAccent);
+        int onAccent = design.has(NexogramDesign.Slot.VIDEO) ? NexogramDesign.foreground(accent)
+                : Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider);
         int marks = Theme.getColor(Theme.key_chat_messagePanelText, resourcesProvider);
-        setColors(background, marks, accent, accent, onAccent);
-        setToggleTextColor(marks);
+        // Keep the exact video color on the selector and bubble. Text on glass needs its own contrast.
+        setColors(background, marks, design.zoomLabel(background, themeAccent), accent, onAccent);
+        setToggleTextColor(design.zoomLabel(background, marks));
     }
 
     public void setBlurBackground(BlurredBackgroundDrawable background) {
@@ -905,6 +912,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        applyTelegramColors();
         CameraActiveLens.addListener(activeLensListener);
         boolean needsBinding = backend != Backend.NONE
                 && (getVisibility() != VISIBLE || !isEnabled() || animateNextConfiguration);

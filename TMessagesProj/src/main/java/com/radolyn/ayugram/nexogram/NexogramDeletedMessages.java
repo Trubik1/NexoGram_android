@@ -217,6 +217,13 @@ public final class NexogramDeletedMessages {
             this.forward = forward;
         }
 
+        public boolean contains(int account, long id, int message) {
+            if (id != dialog || UserConfig.getInstance(account).getClientUserId() != owner
+                    || !NexogramConfig.isSaveDeletedMessages()) return false;
+            for (MessageObject row : rows) if (row.getId() == message) return true;
+            return false;
+        }
+
         public ArrayList<MessageObject> combine(int account, long id, ArrayList<MessageObject> live) {
             if (id != dialog || UserConfig.getInstance(account).getClientUserId() != owner
                     || !NexogramConfig.isSaveDeletedMessages()) return live;
@@ -231,6 +238,15 @@ public final class NexogramDeletedMessages {
         boolean forward = type == MessagesController.LOAD_FORWARD;
         NexogramHistory.Window window = NexogramHistory.window(live, MessageObject::getId, type, anchor, newest, end);
         List<MessageObject> restored = readWindow(account, dialog, window, forward);
+        NexogramHistory.Window target = NexogramHistory.missingTarget(restored, MessageObject::getId, type, anchor);
+        if (target != null) {
+            List<MessageObject> exact = readWindow(account, dialog, target, false);
+            if (!exact.isEmpty()) {
+                ArrayList<MessageObject> plusTarget = new ArrayList<>(restored);
+                plusTarget.addAll(exact);
+                restored = plusTarget;
+            }
+        }
         return restored.isEmpty() ? null : new Page(owner, dialog, restored, forward);
     }
 }

@@ -51,4 +51,7 @@
     <string name="NexogramArchivePreview">Просмотр</string>
     <string name="NexogramArchivePlay">Воспроизвести</string>
     <string name="NexogramArchivePause">Пауза</string>
+    <string name="NexogramArchiveShowInChat">Показать в чате</string>
+    <string name="NexogramArchiveMissingChat">Чат недоступен. Сохранённая копия осталась в архиве.</string>
+    <string name="NexogramArchiveOnDevice">История на устройстве</string>
 </resources>

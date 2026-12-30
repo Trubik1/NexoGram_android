@@ -58,6 +58,7 @@ import org.telegram.ui.Components.RLottieDrawable;
 import com.radolyn.ayugram.nexogram.NexogramConfig;
 import com.radolyn.ayugram.nexogram.NexogramQrColorLogic;
 import com.radolyn.ayugram.nexogram.NexogramQrStyle;
+import com.radolyn.ayugram.nexogram.NexogramQrExport;
 import com.radolyn.ayugram.nexogram.NexogramQrLayout;
 import com.radolyn.ayugram.nexogram.NexogramDesign;
 import com.radolyn.ayugram.nexogram.NexogramQrGiftQuery;
@@ -410,7 +411,7 @@ public class QrShareView extends View {
 
     /** Without Premium a custom emoji other than the presets was tapped: nothing is applied, the star toast explains it. */
     public void showPremiumEmojiToast() {
-        showToast(0, org.telegram.messenger.LocaleController.getString(R.string.QrPremiumEmojiToast), org.telegram.messenger.LocaleController.getString(R.string.QrPremiumSubscribe));
+        showToast(R.drawable.menu_premium_main, org.telegram.messenger.LocaleController.getString(R.string.QrPremiumEmojiToast), org.telegram.messenger.LocaleController.getString(R.string.QrPremiumSubscribe));
         haptic();
     }
 
@@ -465,7 +466,7 @@ public class QrShareView extends View {
         icClose = new BackDrawable(true);
         icRetry = d(R.drawable.msg_retry);
         icClock = d(R.drawable.msg_recent);
-        icStar = new QrStarDrawable(); // star_premium has a gradient: empty before Android 7
+        icStar = QrStarDrawable.create(context, 18);
         icCopy = d(R.drawable.msg_copy);
         icPremiumMain = d(R.drawable.menu_premium_main);
         tabIcons = new Drawable[]{icPalette, icSmile, icGift};
@@ -564,7 +565,8 @@ public class QrShareView extends View {
 
     /** The link the code on the screen leads to, null while there is no code yet. */
     public String getCurrentLink() {
-        return free && freeLink != null && freeCode != null ? freeLink : feeCode != null ? baseLink : null;
+        return NexogramQrExport.readyLink(free, baseLink, feeCode == null ? null : feeCode.encodedLink,
+                freeLink, freeCode == null ? null : freeCode.encodedLink);
     }
 
     private Drawable d(int res) {
@@ -1270,10 +1272,13 @@ public class QrShareView extends View {
     /** Loaded themes and local catalogue selections use the same rendering path. */
     public void applyThemeGift(TL_stars.StarGift gift) {
         TL_stars.StarGift current = selectedGift();
-        if (current != null && current.id == gift.id) return;
+        if (gift == null || gift.getDocument() == null || QrGiftModels.sameGift(current, gift)) return;
         int at = -1;
         for (int k = 0; k < gifts.size(); k++)
-            if (gifts.get(k).id == gift.id) {
+            if (gifts.get(k).id == gift.id
+                    && (gifts.get(k) instanceof TL_stars.TL_starGiftUnique) == (gift instanceof TL_stars.TL_starGiftUnique)) {
+                // A different model of the same collection replaces the existing local tile.
+                gifts.set(k, gift);
                 at = k;
                 break;
             }
@@ -1306,6 +1311,7 @@ public class QrShareView extends View {
     private Bitmap lastSymbol;
 
     private void setPattern(Pattern p) {
+        cancelPendingExport();
         if (instantTheme) {
             if (oldPattern != null && oldPattern != pattern) releasePattern(oldPattern);
             if (pattern != p) releasePattern(pattern);
@@ -1532,7 +1538,17 @@ public class QrShareView extends View {
         return id != null ? id : 0;
     }
 
-    private AnimatedEmojiDrawable giftThumb(long id, TLRPC.Document model) {
+    ArrayList<TL_stars.StarGift> ownedCatalogGifts() {
+        ArrayList<TL_stars.StarGift> result = new ArrayList<>();
+        for (TL_stars.StarGift gift : gifts) {
+            if (gift instanceof TL_stars.TL_starGiftUnique && giftSavedIds.containsKey(gift.id)
+                    && !gift.burned && gift.getDocument() != null) result.add(gift);
+        }
+        return result;
+    }
+
+    private AnimatedEmojiDrawable giftThumb(TLRPC.Document model) {
+        final long id = model.id;
         AnimatedEmojiDrawable d = giftThumbs.get(id);
         if (d == null) {
             // 140 dp frame cache (was ~40 dp for ALERT_PREVIEW_LARGE, upscaled ×2.5 on a ~95 dp tile: smeared); still cached
@@ -1550,7 +1566,7 @@ public class QrShareView extends View {
         for (int i = 0; i < Math.min(gifts.size(), 9); i++) { // the first visible rows only
             final TL_stars.StarGift g = gifts.get(i);
             TLRPC.Document document = g.getDocument();
-            if (document != null) giftThumb(g.id, document);
+            if (document != null) giftThumb(document);
             tilePattern(g);
         }
     }
@@ -1576,7 +1592,7 @@ public class QrShareView extends View {
             // the gift of the theme keeps its place in the list, so the pattern still points at it
             int at = -1;
             for (int k = 0; k < gifts.size(); k++)
-                if (gifts.get(k).id == selectedId) {
+                if (QrGiftModels.sameGift(gifts.get(k), selected)) {
                     at = k;
                     break;
                 }
@@ -2147,6 +2163,43 @@ public class QrShareView extends View {
     private @Nullable Bitmap logoOptimal;
     private final Paint logoOptimalPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private boolean sharing;
+    private final NexogramQrExport pendingExport = new NexogramQrExport();
+    private final Runnable finishExport = () -> {
+        Runnable action = pendingExport.take(pattern);
+        if (action == null) return;
+        removeCallbacksOnExport();
+        if (isAttachedToWindow()) action.run();
+    };
+    private final Runnable expireExport = () -> {
+        if (pendingExport.cancel()) {
+            removeCallbacks(finishExport);
+            showToast(R.drawable.menu_gift, org.telegram.messenger.LocaleController.getString(R.string.NexogramQrGiftFrameMissing));
+        }
+    };
+
+    private void removeCallbacksOnExport() {
+        removeCallbacks(finishExport);
+        removeCallbacks(expireExport);
+    }
+
+    void cancelPendingExport() {
+        if (pendingExport.cancel()) removeCallbacksOnExport();
+    }
+
+    void whenGiftReady(Runnable action) {
+        cancelPendingExport();
+        if (pattern.type == PAT_GIFT && pattern.model != null) {
+            Bitmap frame = emojiFrame(pattern.model);
+            if (frame == null || frame.isRecycled()) {
+                pendingExport.await(pattern, action);
+                showToast(R.drawable.menu_gift, org.telegram.messenger.LocaleController.getString(R.string.NexogramQrGiftLoading));
+                postDelayed(expireExport, 8000);
+                invalidate();
+                return;
+            }
+        }
+        action.run();
+    }
 
     void setLogoStyle(NexogramQrStyle style) {
         if (style == logoStyle && logo != null) return;
@@ -2213,6 +2266,7 @@ public class QrShareView extends View {
      */
     @Nullable
     public Bitmap renderShareImage() {
+        if (getCurrentLink() == null) return null;
         final int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return null;
         final float wasSheet = sheet;
@@ -2230,13 +2284,16 @@ public class QrShareView extends View {
         ensureLogoOptimal();
         final Canvas c = new Canvas(bitmap);
         c.translate(0, -top);
-        drawBackground(c, w, h, System.currentTimeMillis());
         sharing = true;
-        drawCard(c, w);
-        sharing = false;
-        c.setBitmap(null);
-        sheet = wasSheet;
-        return bitmap;
+        try {
+            drawBackground(c, w, h, System.currentTimeMillis());
+            drawCardInner(c, w);
+            return bitmap;
+        } finally {
+            sharing = false;
+            c.setBitmap(null);
+            sheet = wasSheet;
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------- drawing
@@ -2378,7 +2435,7 @@ public class QrShareView extends View {
     // --- background + wave
 
     private void drawBackground(Canvas c, int w, int h, long now) {
-        final boolean waving = wave < 1f && oldScene != null && scene != null;
+        final boolean waving = !sharing && wave < 1f && oldScene != null && scene != null;
         drawBackdrop(c, w, h, waving);
         drawPattern(c, w, h);
         if (waving && backdropRingOn) drawBackdropBitmap(c, backdropRing); // the wave's ring glows over the pattern
@@ -2942,6 +2999,11 @@ public class QrShareView extends View {
         stepTiltShine(w, h);
         if (shining && pattern.type != PAT_NONE) {
             drawBackgroundLight(c, w, h);
+        }
+        if (sharing) {
+            // Export only the new pattern, without ending the live transition or releasing its previous frame.
+            drawField(c, w, h, pattern, false, true, 100f);
+            return;
         }
         final float st = (now - patternStart) / 1000f;
         final boolean swapping = oldPattern != null && st < (pattern.waveSwap ? WAVE_MS / 1000f : SWAP_SPREAD) + GROW_AT + GROW;
@@ -3559,9 +3621,9 @@ public class QrShareView extends View {
         ensureSymbolBitmap(p);
         final long nowMs = AnimationUtils.currentAnimationTimeMillis();
         final Bitmap real = p.symbolBitmap;
-        final Bitmap b = real != null ? real : p.fallback;
+        final Bitmap b = real != null || sharing ? real : p.fallback;
         // the real symbol replaces the stand-in with a quick crossfade
-        final float fresh = real != null && p.fallback != null ? Utilities.clamp01((nowMs - p.readyAt) / 150f) : 1f;
+        final float fresh = !sharing && real != null && p.fallback != null ? Utilities.clamp01((nowMs - p.readyAt) / 150f) : 1f;
         if (b != null) {
             final float bh = b.getWidth() / 2f;
             final float dx = dp(SY_DX), dy = dp(SY_DY);
@@ -3639,6 +3701,7 @@ public class QrShareView extends View {
         // devices, Lite mode)
         final Bitmap frameNow = p.model != null ? emojiFrame(p.model) : null;
         final Bitmap frame = frameNow != null && !frameNow.isRecycled() ? frameNow : null;
+        if (frame != null && !sharing && pendingExport.frame(p)) post(finishExport);
         final Bitmap outline = p.modelOutline; // until the model has a frame: its outline at 15%
         {
             if (frame != null || outline != null) {
@@ -3649,7 +3712,8 @@ public class QrShareView extends View {
                 final long nowMs2 = android.os.SystemClock.elapsedRealtime();
                 if (frame != null && p.modelFrameAt == 0)
                     p.modelFrameAt = outline != null && p.modelReadyAt != 0 ? nowMs2 : 1; // crossfade only from a shown outline
-                final float frameK = frame == null ? 0f : p.modelFrameAt == 1 ? 1f : Utilities.clamp01((nowMs2 - p.modelFrameAt) / 150f);
+                final float frameK = NexogramQrExport.modelOpacity(sharing, frame != null,
+                        p.modelFrameAt == 1 ? 1f : (nowMs2 - p.modelFrameAt) / 150f);
                 if (frameK > 0f && frameK < 1f) invalidate();
                 final long appearMs = sharing ? Long.MAX_VALUE : p.modelReadyAt == 0 ? -1 : nowMs2 - p.modelReadyAt;
                 placeMin = dp(41);
@@ -3689,7 +3753,7 @@ public class QrShareView extends View {
 
     private int qrColor() {
         if (scene == null) return Color.BLACK;
-        if (wave < 1f && oldScene != null) {
+        if (!sharing && wave < 1f && oldScene != null) {
             // the code takes the new colour as the wave front passes the card centre
             final float cardCY = cardTop() + cardH() / 2f;
             final float maxR = (float) Math.hypot(Math.max(waveX, getWidth() - waveX), Math.max(waveY, getHeight() - waveY)) + dp(60);
@@ -3923,7 +3987,7 @@ public class QrShareView extends View {
         // a soft lift tinted with the scene (darkened QR colour), not grey: 6% alpha, 24dp blur, 4dp drop (was black 13%, 18dp, 6dp)
         drawCardShadow(c, rect, cardShadowColorFor(qrColor()));
         c.drawRoundRect(rect, dp(30), dp(30), cardPaint);
-        qr.setCardBounds(left, top, left + cw, top + ch);
+        if (!sharing) qr.setCardBounds(left, top, left + cw, top + ch);
         final int color = qrColor();
         final float qs = cw * 0.70f, ql = left + (cw - qs) / 2f, qt = top + lerp(cw * 0.12f, (cw - qs) / 2f, tempK); // centred in the square
         // Keep the original text, backdrop and controls. Only the data modules need scanner contrast.
@@ -3931,9 +3995,16 @@ public class QrShareView extends View {
             lastSceneColor = color;
             lastInk = NexogramQrColorLogic.scanInk(color);
         }
-        qr.setColor(lastInk);
-        qr.draw(c, ql, qt, qs);
-        float half = NexogramQrStyle.halfSize(qr.logoSize(qs));
+        final float half;
+        if (sharing) {
+            QrCodeLayer.Code selected = free ? freeCode : feeCode;
+            QrCodeLayer.drawStill(c, selected, ql, qt, qs, lastInk);
+            half = NexogramQrStyle.halfSize(QrCodeLayer.logoShare(selected) * qs);
+        } else {
+            qr.setColor(lastInk);
+            qr.draw(c, ql, qt, qs);
+            half = NexogramQrStyle.halfSize(qr.logoSize(qs));
+        }
         if (half > 0 && logo != null) {
             float cx = ql + qs / 2f, cy = qt + qs / 2f;
             float hitRadius = Math.max(dp(24), half);
@@ -4466,9 +4537,8 @@ public class QrShareView extends View {
         chipText.draw(c);
     }
 
-    /** The filled premium star; crossed = the same star with a cut gap and a slash, like the app's "off" icons. */
+    /** The gold Stars currency icon; crossed = the same star with a cut gap and a slash, like the app's "off" icons. */
     private void drawStar(Canvas c, float x, float cy, float is, int color, boolean crossed) {
-        icStar.setColorFilter(tint(color));
         icStar.setAlpha(255);
         icStar.setBounds((int) x, (int) (cy - is / 2f), (int) (x + is), (int) (cy + is / 2f));
         if (!crossed) {
@@ -4997,6 +5067,7 @@ public class QrShareView extends View {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        cancelPendingExport();
         if (logo != null) logo.stop();
         org.telegram.messenger.NotificationCenter.getInstance(currentAccount).removeObserver(giftsObserver, org.telegram.messenger.NotificationCenter.starUserGiftsLoaded);
         removeCallbacks(prewarmGiftsRunnable);
@@ -6065,7 +6136,7 @@ public class QrShareView extends View {
             c.drawRoundRect(rect2, Math.max(0f, TILE_R - in), Math.max(0f, TILE_R - in), stroke); // concentric
         }
         if (model != null) {
-            final AnimatedEmojiDrawable d = giftThumb(g.id, model);
+            final AnimatedEmojiDrawable d = giftThumb(model);
             final float ms = s * 0.82f * giftModelScale(index); // the gift; pressed into the ring while selected
             d.setBounds((int) (rect.centerX() - ms / 2), (int) (rect.centerY() - ms / 2), (int) (rect.centerX() + ms / 2), (int) (rect.centerY() + ms / 2));
             // the shared instance keeps the pattern's last slot alpha / lit filter: reset them for the tile
@@ -6444,12 +6515,11 @@ public class QrShareView extends View {
 
     private int shownToastIcon;
     private long toastOpenedAt;
-    private RLottieDrawable toastStar; // "Message fee restored": the animated premium star, 34dp, white, plays once
+    private RLottieDrawable toastStar; // "Message fee restored": Telegram Stars, plays once
 
     private RLottieDrawable toastStar() {
         if (toastStar == null) {
-            toastStar = new RLottieDrawable(R.raw.star_premium_2, dp(27), dp(27));
-            toastStar.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+            toastStar = new RLottieDrawable(R.raw.stars_topup, dp(27), dp(27));
             toastStar.setAutoRepeat(0);
             toastStar.setMasterParent(this);
             toastStar.setAllowDecodeSingleFrame(true);
@@ -6713,7 +6783,11 @@ public class QrShareView extends View {
                 sv.setBounds((int) (left + dp(26) - sz / 2f), (int) (cy - sz / 2f), (int) (left + dp(26) - sz / 2f) + sz, (int) (cy - sz / 2f) + sz);
                 sv.draw(c);
             } else
-                icon(c, shownToastIcon == R.drawable.msg_retry ? icRetry : shownToastIcon == R.drawable.msg_copy ? icCopy : icClock, left + dp(26), cy, dp(20), Color.WHITE, 1f);
+                icon(c, shownToastIcon == R.drawable.msg_retry ? icRetry
+                        : shownToastIcon == R.drawable.menu_gift ? icGift
+                        : shownToastIcon == R.drawable.menu_premium_main ? icPremiumMain
+                        : shownToastIcon == R.drawable.msg_copy ? icCopy : icClock,
+                        left + dp(26), cy, dp(20), Color.WHITE, 1f);
         } else {
             final RLottieDrawable st = toastStar();
             final int sz = dp(27);
@@ -7307,7 +7381,16 @@ public class QrShareView extends View {
     }
 
     public void release() {
+        cancelPendingExport();
         releaseLogo();
+        if (toastStar != null) {
+            toastStar.recycle(false);
+            toastStar = null;
+        }
+        if (toastCheck != null) {
+            toastCheck.recycle(false);
+            toastCheck = null;
+        }
         if (toastSave != null) {
             toastSave.recycle(false);
             toastSave = null;

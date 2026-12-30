@@ -11,6 +11,7 @@ package org.telegram.ui;
 import com.radolyn.ayugram.nexogram.NexogramArchiveView;
 import com.radolyn.ayugram.nexogram.NexogramDeletedMessages;
 import com.radolyn.ayugram.nexogram.NexogramHistory;
+import com.radolyn.ayugram.nexogram.NexogramForwardSheet;
 
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -4360,8 +4361,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     createDeleteMessagesAlert(null, null);
                 } else if (id == forward || id == forward_noquote) {
-                    setForwardParams(id == forward_noquote);
-                    openForward(true);
+                    openForward(true, id == forward_noquote);
                 } else if (id == share) {
                     share();
                 } else if (id == export_image) {
@@ -8746,12 +8746,10 @@ public class ChatActivity extends BaseFragment implements
 
         actionsButtonsLayout = new ChatActivityActionsButtonsLayout(context, getResourceProvider(), blurredBackgroundButtonsColorProvider, glassBackgroundDrawableFactory);
         actionsButtonsLayout.setForwardButtonOnClickListener(v -> {
-            setForwardParams(false);
-            openForward(false);
+            openForward(false, false);
         });
         actionsButtonsLayout.setForwardButtonOnLongClickListener(v -> {
-            setForwardParams(true);
-            openForward(false);
+            openForward(false, true);
             return true;
         });
         actionsButtonsLayout.setReplyButtonOnClickListener(v -> {
@@ -11635,8 +11633,7 @@ public class ChatActivity extends BaseFragment implements
                 ActionBarMenuItem forwardItem = actionMode.getItem(forward);
                 if (forwardItem != null) {
                     forwardItem.setOnLongClickListener(v -> {
-                        setForwardParams(true);
-                        openForward(true);
+                        openForward(true, true);
                         return true;
                     });
                 }
@@ -12472,7 +12469,6 @@ public class ChatActivity extends BaseFragment implements
                     if (!forward) {
                         ignoreDraft = true;
                     }
-                    setForwardParams(messagePreviewParams.hideForwardSendersName);
                     int hasPoll = 0;
                     boolean hasInvoice = false;
                     ArrayList<MessageObject> selectedForwardMessages = new ArrayList<>();
@@ -12498,6 +12494,7 @@ public class ChatActivity extends BaseFragment implements
                     args.putBoolean("onlySelect", true);
                     args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
                     args.putBoolean("quote", !forward);
+                    if (forward) args.putBoolean(ForwardContext.FORWARD_NOQUOTE, messagePreviewParams.hideForwardSendersName);
                     final boolean reply = !forward && messagePreviewParams.replyMessage != null && !messagePreviewParams.replyMessage.messages.isEmpty() && messagePreviewParams.quote == null;
                     args.putBoolean("reply_to", reply);
                     if (reply) {
@@ -13656,7 +13653,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean isForwardNoQuote() {
-        return getForwardParams().noQuote;
+        return ForwardContext.super.isForwardNoQuote();
     }
 
     @Override
@@ -13697,9 +13694,20 @@ public class ChatActivity extends BaseFragment implements
             }
             return true;
         }
-        setForwardParams(noQuote);
-        forwardingMessage = selectedObject;
-        forwardingMessageGroup = selectedObjectGroup;
+        MessageObject item = selectedObject;
+        MessageObject.GroupedMessages group = selectedObjectGroup;
+        if (noQuote) {
+            presentForwardRecipients(item, group, true);
+        } else {
+            NexogramForwardSheet.choose(this, hide -> presentForwardRecipients(item, group, hide));
+        }
+        return true;
+    }
+
+    private void presentForwardRecipients(MessageObject item, MessageObject.GroupedMessages group, boolean hide) {
+        if (item.nexogramDeleted || item.deleted || isPeerNoForwards() || getMessagesController().isFrozen()) return;
+        forwardingMessage = item;
+        forwardingMessageGroup = group;
         Bundle args = new Bundle();
         args.putBoolean("onlySelect", true);
         args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
@@ -13710,14 +13718,13 @@ public class ChatActivity extends BaseFragment implements
         }
         args.putBoolean("hasInvoice", forwardingMessage.isInvoice());
         args.putBoolean("canSelectTopics", true);
-        writeForwardParams(args);
+        args.putBoolean(ForwardContext.FORWARD_NOQUOTE, hide);
         DialogsActivity fragment = new DialogsActivity(args);
         fragment.setDelegate(this);
         presentFragment(fragment);
-        return true;
     }
 
-    private void openForward(boolean fromActionBar) {
+    private void openForward(boolean fromActionBar, boolean quickHide) {
         if (isPeerNoForwards() || hasSelectedNoforwardsMessage()) {
             // We should update text if user changed locale without re-opening chat activity
             String str;
@@ -13759,6 +13766,15 @@ public class ChatActivity extends BaseFragment implements
             }
             return;
         }
+        if (quickHide) {
+            openForwardSelection(fromActionBar, true);
+        } else {
+            NexogramForwardSheet.choose(this, hide -> openForwardSelection(fromActionBar, hide));
+        }
+    }
+
+    private void openForwardSelection(boolean fromActionBar, boolean hide) {
+        if (isPeerNoForwards() || hasSelectedNoforwardsMessage() || getMessagesController().isFrozen()) return;
         int hasPoll = 0;
         boolean hasInvoice = false;
         for (int a = 0; a < 2; a++) {
@@ -13787,6 +13803,7 @@ public class ChatActivity extends BaseFragment implements
             args.putBoolean("onlySelect", true);
             args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
             args.putInt("messagesCount", canForwardMessagesCount);
+            args.putBoolean(ForwardContext.FORWARD_NOQUOTE, hide);
             args.putInt("hasPoll", hasPoll);
             args.putBoolean("hasInvoice", hasInvoice);
             args.putBoolean("canSelectTopics", true);
@@ -13795,6 +13812,8 @@ public class ChatActivity extends BaseFragment implements
             presentFragment(fragment);
         } else {
             ArrayList<MessageObject> fmessages = getForwardingMessages();
+            if (fmessages.isEmpty()) return;
+            setForwardParams(hide);
             ShareAlert alert = new ShareAlert(getParentActivity(), ChatActivity.this, fmessages, null, null, null, ChatObject.isChannel(currentChat), null, null, false, false, false, null, themeDelegate) {
                 @Override
                 public void dismissInternal() {
@@ -13823,6 +13842,7 @@ public class ChatActivity extends BaseFragment implements
                     clearSelectionMode();
                 }
             };
+            forwardParams.clear();
             showDialog(alert);
             alert.setCalcMandatoryInsets(isKeyboardVisible());
         }
@@ -16118,7 +16138,7 @@ public class ChatActivity extends BaseFragment implements
                 chatAdapter.checkRemoveBotForumRowsStartThreadRow(true);
             }
         }
-        int result = getSendMessagesHelper().sendMessage(arrayList, id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+        int result = getSendMessagesHelper().sendForwardWithAuthorChoice(arrayList, id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
         AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
         if (result != 0) {
             AndroidUtilities.runOnUIThread(() -> {
@@ -17001,13 +17021,14 @@ public class ChatActivity extends BaseFragment implements
                     messagePreviewParams = new MessagePreviewParams(currentEncryptedChat != null, isPeerNoForwards(), ChatObject.isMonoForum(currentChat));
                     messagePreviewParams.attach(forwardingPreviewView);
                 }
+                if (forwardParams.hasChoice() || messagePreviewParams.forwardMessages == null) {
+                    messagePreviewParams.hideForwardSendersName = forwardParams.consume(
+                            com.radolyn.ayugram.nexogram.NexogramConfig.isHideAuthorOnForward());
+                    if (!messagePreviewParams.hideForwardSendersName) messagePreviewParams.hideCaption = false;
+                }
                 messagePreviewParams.updateForward(messageObjectsToForward, dialog_id);
                 if (messagePreviewParams.isEmpty() && editingMessageObject == null) {
                     messagePreviewParams = null;
-                }
-                if (messagePreviewParams != null && isForwardNoQuote()) {
-                    messagePreviewParams.hideForwardSendersName = true;
-                    setForwardParams(false);
                 }
                 editingMessageObject = null;
                 chatActivityEnterView.setEditingMessageObject(null, null, false);
@@ -23854,11 +23875,13 @@ public class ChatActivity extends BaseFragment implements
         }
         boolean createUnreadLoading = false;
         boolean showDateAfter = waitingForReplyMessageLoad;
+        NexogramDeletedMessages.Page savedPage = args.length > 15 && args[15] instanceof NexogramDeletedMessages.Page page
+                && chatMode == MODE_DEFAULT && !isFeedSearch() && !isTopic && threadMessageId == 0 ? page : null;
         SparseArray<MessageObject> oldMessagesDict = null;
         if (waitingForReplyMessageLoad) {
             if (chatMode != MODE_SCHEDULED && !createUnreadMessageAfterIdLoading) {
-                boolean found = false;
-                for (int a = 0; a < messArr.size(); a++) {
+                boolean found = savedPage != null && savedPage.contains(currentAccount, (Long) args[0], startLoadFromMessageId);
+                for (int a = 0; !found && a < messArr.size(); a++) {
                     MessageObject obj = messArr.get(a);
                     if (obj.getId() == startLoadFromMessageId) {
                         found = true;
@@ -23950,8 +23973,8 @@ public class ChatActivity extends BaseFragment implements
                 clearChatData(true);
             } else {
                 if (showScrollToMessageError) {
-                    boolean found = false;
-                    for (int k = 0; k < messArr.size(); k++) {
+                    boolean found = savedPage != null && savedPage.contains(currentAccount, did, postponedScrollMessageId);
+                    for (int k = 0; !found && k < messArr.size(); k++) {
                         if (messArr.get(k).getId() == postponedScrollMessageId) {
                             found = true;
                             break;
@@ -24241,10 +24264,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         final int telegramPageSize = messArr.size();
-        if (args.length > 15 && args[15] instanceof NexogramDeletedMessages.Page copies
-                && chatMode == MODE_DEFAULT && !isFeedSearch() && !isTopic && threadMessageId == 0) {
-            messArr = copies.combine(currentAccount, did, messArr);
-        }
+        if (savedPage != null) messArr = savedPage.combine(currentAccount, did, messArr);
         for (int a = 0; a < messArr.size(); a++) {
             MessageObject obj = messArr.get(a);
             if (obj.replyMessageObject != null) {
@@ -37410,7 +37430,7 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     addForwardingMessageObject(messages, selectedObject);
                 }
-                forwardMessages(messages, false, false, true, 0, getUserConfig().getClientUserId(), 0);
+                forwardMessages(messages, com.radolyn.ayugram.nexogram.NexogramConfig.isHideAuthorOnForward(), false, true, 0, getUserConfig().getClientUserId(), 0);
                 createUndoView();
                 if (undoView == null) {
                     return;
@@ -38609,7 +38629,7 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 messages.add(selectedObject);
             }
-            forwardMessages(messages, false, false, true, 0, 0);
+            forwardMessages(messages, com.radolyn.ayugram.nexogram.NexogramConfig.isHideAuthorOnForward(), false, true, 0, 0);
             return true;
         }
 
@@ -38803,7 +38823,9 @@ public class ChatActivity extends BaseFragment implements
         if ((messagePreviewParams == null && (!fragment.isQuote || replyingMessageObject == null) || fragment.isQuote && replyingMessageObject == null) && forwardingMessage == null && selectedMessagesIds[0].size() == 0 && selectedMessagesIds[1].size() == 0) {
             return false;
         }
-        final boolean forwardNoQuote = isForwardNoQuote();
+        Bundle choices = fragment.getArguments();
+        final boolean forwardNoQuote = choices != null && choices.containsKey(ForwardContext.FORWARD_NOQUOTE)
+                ? choices.getBoolean(ForwardContext.FORWARD_NOQUOTE) : isForwardNoQuote();
         ArrayList<MessageObject> fmessages = getForwardingMessages();
         for (int j = 0; j < dids.size(); j++) {
             TLRPC.Chat chat = getMessagesController().getChat(-dids.get(j).dialogId);
@@ -38851,7 +38873,7 @@ public class ChatActivity extends BaseFragment implements
                         params.suggestionParams = messageSuggestionParams;
                         getSendMessagesHelper().sendMessage(params);
                     }
-                    getSendMessagesHelper().sendMessage(fmessages, did, forwardNoQuote, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    getSendMessagesHelper().sendForwardWithAuthorChoice(fmessages, did, forwardNoQuote, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
             }
             fragment.finishFragment();
             createUndoView();

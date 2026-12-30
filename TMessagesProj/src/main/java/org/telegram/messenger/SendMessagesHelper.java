@@ -2249,10 +2249,29 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         long monoForumPeerId,
         MessageSuggestionParams suggestionParams
     ) {
+        boolean hide = forwardFromMyName || com.radolyn.ayugram.nexogram.NexogramConfig.isHideAuthorOnForward();
+        return sendForwardWithAuthorChoice(messages, peer, hide, hideCaption, notify, scheduleDate,
+                scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+    }
+
+    /** The preview or chooser already resolved the default. A paid retry must reuse that exact choice. */
+    public int sendForwardWithAuthorChoice(
+        ArrayList<MessageObject> messages,
+        final long peer,
+        boolean hideAuthor,
+        boolean hideCaption,
+        boolean notify,
+        int scheduleDate,
+        int scheduleRepeatPeriod,
+        MessageObject replyToTopMsg,
+        int video_timestamp,
+        long payStars,
+        long monoForumPeerId,
+        MessageSuggestionParams suggestionParams
+    ) {
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
-        final boolean hideAuthor = forwardFromMyName || com.radolyn.ayugram.nexogram.NexogramConfig.isHideAuthorOnForward();
         int sendResult = 0;
         long myId = getUserConfig().getClientUserId();
         boolean isChannel = false;
@@ -2277,7 +2296,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
             if (currentPayStars != payStars) {
                 AlertsCreator.ensurePaidMessageConfirmation(currentAccount, peer, Math.max(1, messages.size()), newPayStars -> {
-                    sendMessage(messages, peer, hideAuthor, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams);
+                    sendForwardWithAuthorChoice(messages, peer, hideAuthor, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, newPayStars, monoForumPeerId, suggestionParams);
                 });
                 return 0;
             }

@@ -30,4 +30,21 @@
     <string name="SharedMediaSelectedAuthor">Выбранный отправитель</string>
     <string name="SharedMediaOnlyYou">Вы</string>
     <string name="NexogramQrEmptyHint">Выберите подарок из каталога или вставьте ссылку t.me/nft.</string>
+    <string name="NexogramQrGiftModels">Модели</string>
+    <string name="NexogramQrGiftChooseModel">Выбрать модель</string>
+    <string name="NexogramQrGiftOriginal">Оригинал</string>
+    <string name="NexogramQrGiftModelSearch">Найти модель</string>
+    <string name="NexogramQrGiftModelHint">Выберите модель или оригинал. Изменится только оформление QR-кода.</string>
+    <string name="NexogramQrGiftModelsRetry">Не удалось загрузить модели. Повторить</string>
+    <string name="NexogramQrGiftModelMissing">Модели с таким названием нет</string>
+    <string name="NexogramQrGiftModelOnlyBase">Для этого подарка доступен только оригинал</string>
+    <string name="NexogramQrGiftSamples">Telegram прислал часть моделей</string>
+    <string name="NexogramQrGiftBrowse">Посмотреть доступные модели</string>
+    <string name="NexogramQrGiftLimited">Telegram ограничил частоту запросов. Попробуйте позже.</string>
+    <string name="NexogramQrGiftCollections">Вернуться к подаркам</string>
+    <string name="NexogramQrGiftSkip">Открыть следующую коллекцию</string>
+    <string name="NexogramQrGiftListings">Ищите по названию коллекции или вставьте ссылку t.me/nft на конкретный подарок.</string>
+    <string name="NexogramQrGiftOptions">Выберите модель во «Всех подарках» или найдите подарок по номеру.</string>
+    <string name="NexogramQrGiftLoading">Загружаем модель подарка…</string>
+    <string name="NexogramQrGiftFrameMissing">Модель ещё не загрузилась. Повторите, когда она появится.</string>
 </resources>

@@ -2,6 +2,7 @@ package com.radolyn.ayugram.nexogram;
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -20,6 +21,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.DialogObject;
+import org.telegram.ui.ChatActivity;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
@@ -154,6 +157,11 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
         scope.setVisibility(View.GONE);
         scope.setOnClickListener(v -> {
             legacy = !legacy;
+            rows.clear();
+            more = false;
+            adapter.notifyDataSetChanged();
+            empty.setText(getString(R.string.Loading));
+            empty.setVisibility(View.VISIBLE);
             scope.checked(legacy, true);
             scope.setText(getString(legacy ? R.string.NexogramArchiveAccount : R.string.NexogramArchiveUnassigned));
             updateStatus();
@@ -415,6 +423,38 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
         });
     }
 
+    private static boolean canJump(BaseFragment parent, long source, Entry entry) {
+        return NexogramHistory.canJump(parent.getUserConfig().getClientUserId(), source, entry.dialog,
+                entry.message, entry.deleted, NexogramConfig.isSaveDeletedMessages())
+                && !DialogObject.isEncryptedDialog(entry.dialog) && !DialogObject.isFolderDialogId(entry.dialog);
+    }
+
+    private static void jump(BaseFragment parent, long source, Entry entry) {
+        if (!canJump(parent, source, entry) || parent.getParentLayout() == null
+                || parent.getParentLayout().getLastFragment() != parent
+                || !NexogramArchiveClient.active(parent.getCurrentAccount(), source)) return;
+        BaseFragment previous = parent.getParentLayout().getBackgroundFragment();
+        if (previous instanceof ChatActivity chat && previous.getCurrentAccount() == parent.getCurrentAccount()
+                && chat.getDialogId() == entry.dialog && chat.getChatMode() == ChatActivity.MODE_DEFAULT
+                && !chat.isThreadChat()) {
+            parent.finishFragment();
+            chat.getNotificationCenter().doOnIdle(() -> {
+                if (chat.getParentActivity() != null && canJump(chat, source, entry)) {
+                    chat.scrollToMessageId(entry.message, 0, true, 0, true, 0);
+                }
+            });
+            return;
+        }
+        Bundle args = new Bundle();
+        if (entry.dialog > 0) args.putLong("user_id", entry.dialog);
+        else args.putLong("chat_id", -entry.dialog);
+        args.putInt("message_id", entry.message);
+        if (!parent.getMessagesController().checkCanOpenChat(args, parent)) return;
+        ChatActivity chat = new ChatActivity(args);
+        chat.setCurrentAccount(parent.getCurrentAccount());
+        if (!parent.presentFragment(chat)) toast(parent, R.string.NexogramArchiveMissingChat);
+    }
+
     private static void details(BaseFragment parent, long source, Entry entry, boolean fromChat) {
         Context context = parent.getParentActivity();
         if (context == null || (source > 0 && source != parent.getUserConfig().getClientUserId())) return;
@@ -422,6 +462,11 @@ public final class NexogramArchiveView extends BaseFragment implements Notificat
         ArrayList<Integer> icons = new ArrayList<>();
         ArrayList<Runnable> actions = new ArrayList<>();
         String content = body(entry);
+        if (!fromChat && canJump(parent, source, entry)) {
+            labels.add(getString(R.string.NexogramArchiveShowInChat));
+            icons.add(R.drawable.msg_search);
+            actions.add(() -> jump(parent, source, entry));
+        }
         if (entry.deleted && source > 0 && NexogramArchiveAttachment.supported(entry.media) && !TextUtils.isEmpty(entry.origin)) {
             labels.add(getString(R.string.NexogramArchiveOpenMedia));
             icons.add(R.drawable.msg_download);

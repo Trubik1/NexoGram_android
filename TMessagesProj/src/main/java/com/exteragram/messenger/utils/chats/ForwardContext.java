@@ -28,11 +28,11 @@ public interface ForwardContext {
     ArrayList<MessageObject> getForwardingMessages();
 
     default void setForwardParams(boolean noQuote) {
-        getForwardParams().noQuote = noQuote;
+        getForwardParams().set(noQuote);
     }
 
     default boolean isForwardNoQuote() {
-        return getForwardParams().noQuote;
+        return getForwardParams().resolve(com.radolyn.ayugram.nexogram.NexogramConfig.isHideAuthorOnForward());
     }
 
     default void writeForwardParams(Bundle args) {
@@ -43,10 +43,11 @@ public interface ForwardContext {
     }
 
     default void readForwardParams(Bundle args) {
-        if (args == null) {
+        if (args == null || !args.containsKey(FORWARD_NOQUOTE)) {
+            getForwardParams().clear();
             return;
         }
-        setForwardParams(args.getBoolean(FORWARD_NOQUOTE, false));
+        setForwardParams(args.getBoolean(FORWARD_NOQUOTE));
     }
 
     class ForwardParams {
@@ -58,14 +59,22 @@ public interface ForwardContext {
             this.override = noQuote;
         }
 
+        public boolean hasChoice() {
+            return override != null || noQuote;
+        }
+
         public boolean resolve(boolean defaultNoQuote) {
-            return override != null ? override : defaultNoQuote;
+            return override != null ? override : noQuote || defaultNoQuote;
+        }
+
+        public void clear() {
+            override = null;
+            noQuote = false;
         }
 
         public boolean consume(boolean defaultNoQuote) {
             boolean result = resolve(defaultNoQuote);
-            this.override = null;
-            this.noQuote = false;
+            clear();
             return result;
         }
     }

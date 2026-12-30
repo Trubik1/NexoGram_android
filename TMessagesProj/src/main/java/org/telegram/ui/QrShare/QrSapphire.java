@@ -83,7 +83,6 @@ public final class QrSapphire {
             GradientDrawable surface = new GradientDrawable();
             surface.setCornerRadius(dp(18));
             surface.setColor(ColorUtils.setAlphaComponent(active ? accent : normal, active ? 30 : 12));
-            if (active) surface.setStroke(dp(2), accent);
             tile.setBackground(surface);
             tile.setSelected(active);
             tile.setContentDescription(style.title);
@@ -98,11 +97,11 @@ public final class QrSapphire {
             icons.add(icon);
             tile.addView(icon, dp(60), dp(60));
             TextView title = new TextView(context);
-            title.setText(style.title);
+            title.setText(active ? "✓ " + style.title : style.title);
             title.setSingleLine(true);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             title.setTextSize(14);
-            title.setTextColor(normal);
+            title.setTextColor(active ? accent : normal);
             if (active) title.setTypeface(AndroidUtilities.bold());
             title.setPadding(0, dp(6), 0, 0);
             title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

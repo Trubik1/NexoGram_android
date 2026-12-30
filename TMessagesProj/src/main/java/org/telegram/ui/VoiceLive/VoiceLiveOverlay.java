@@ -55,6 +55,9 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 
+import com.radolyn.ayugram.nexogram.NexogramConfig;
+import com.radolyn.ayugram.nexogram.NexogramDesign;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -92,9 +95,10 @@ public class VoiceLiveOverlay extends View {
     private static final float BLUR_DP = 30;
     private static final long FADE_MS = 360, STAGGER_MS = 45;
     // [VOICE-LIVE-TINT] user 11-13: the newest words arrive in the accent with a soft glow and settle into the text colour
-    private static final long TINT_MS = 1900; // user 11-13: the newest words a bit bluer for longer
-    private static int tintAccent, tintText;
-    private static float tintGlow;
+    private static final long TINT_MS = 1900;
+    private NexogramDesign liveDesign = NexogramDesign.DEFAULT;
+    private int tintAccent;
+    private float tintGlow;
 
     private final Delegate delegate;
     private final Theme.ResourcesProvider rp;
@@ -399,7 +403,7 @@ public class VoiceLiveOverlay extends View {
     }
 
     // [VOICE-LIVE-STABLE] the text up to here is final (tinyasr's committed words + the second pass's); the streaming
-    // tail after it may still change and is drawn at half the text colour. -1: all of it is final
+    // tail after it may still change and is drawn at reduced opacity. -1: all of it is final
     private int stableLen = -1;
 
     public void setText(String full, int stable) {
@@ -500,9 +504,9 @@ public class VoiceLiveOverlay extends View {
         float from;
     }
 
-    private static long frameNow;
+    private long frameNow;
 
-    private static final class FadeSpan extends CharacterStyle implements UpdateAppearance {
+    private final class FadeSpan extends CharacterStyle implements UpdateAppearance {
         final Fade f;
 
         FadeSpan(Fade f) {
@@ -517,23 +521,26 @@ public class VoiceLiveOverlay extends View {
             else if (p >= 1) a = 1f;
             else a = f.from + (1f - f.from) * (1f - (float) Math.pow(1f - p, 3));
             // accent → text colour, eased, over TINT_MS; a soft accent glow fades with it
-            final float q = clamp01(((frameNow - f.startTime) / (float) TINT_MS - .2f) / .8f); // full blue for the first 20 %
-            final float t = q * q * (3 - 2 * q);
+            final float t = NexogramDesign.liveWordProgress((frameNow - f.startTime) / (float) TINT_MS);
             final int baseA = tp.getAlpha();
-            tp.setColor(androidx.core.graphics.ColorUtils.blendARGB(tintAccent, tintText, t));
+            tp.setColor(NexogramDesign.blend(tintAccent, textColor, t));
             tp.setAlpha((int) (baseA * a));
             if (t < 1f) tp.setShadowLayer(tintGlow, 0, 0, Theme.multAlpha(tintAccent, .55f * (1f - t) * a));
         }
     }
 
-    /** [VOICE-LIVE-STABLE] words still being recognised: the text colour at 50 %, no accent / glow yet */
-    private static final class InProgressSpan extends CharacterStyle implements UpdateAppearance {
+    /** Unconfirmed words stay dimmer. A custom tint keeps the same fade as the rest of the line. */
+    private final class InProgressSpan extends CharacterStyle implements UpdateAppearance {
         @Override
         public void updateDrawState(TextPaint tp) {
             final int a = tp.getAlpha();
-            tp.setColor(tintText);
-            tp.setAlpha(a / 2);
-            tp.clearShadowLayer();
+            if (liveDesign.has(NexogramDesign.Slot.VOICE)) {
+                tp.setAlpha(Math.round(a * .82f));
+            } else {
+                tp.setColor(textColor);
+                tp.setAlpha(a / 2);
+                tp.clearShadowLayer();
+            }
         }
     }
 
@@ -546,7 +553,7 @@ public class VoiceLiveOverlay extends View {
         final SpannableString s = new SpannableString(shownText);
         for (Fade f : fades) {
             if (f.end > f.start && f.end <= s.length()) {
-                // a higher priority: applied before the in-progress span below, which then halves the colour
+                // a higher priority: applied before the in-progress span below, which adjusts the opacity
                 s.setSpan(new FadeSpan(f), f.start, f.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE | (1 << Spanned.SPAN_PRIORITY_SHIFT));
             }
         }
@@ -569,10 +576,10 @@ public class VoiceLiveOverlay extends View {
         dark = AndroidUtilities.computePerceivedBrightness(white) < .5f;
         textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp) | 0xFF000000;
         textPaint.setColor(textColor);
-        tintText = textColor;
-        // a lighter accent at night so the arriving words read on the dark frost; the chat's own accent by day
-        tintAccent = dark ? androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .12f) // user 11-13: bluer
-            : androidx.core.graphics.ColorUtils.blendARGB(accent, textColor, .32f); // user 11-13: day — a deeper blue (the mid-fade tone), the bright one sat badly on the grey-green wallpaper
+        liveDesign = NexogramConfig.getDesign();
+        tintAccent = liveDesign.liveWordStart(dark
+            ? androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .12f)
+            : androidx.core.graphics.ColorUtils.blendARGB(accent, textColor, .32f));
         tintGlow = dp(7);
         placeholderPaint.setColor(Theme.multAlpha(textColor, dark ? .42f : .36f));
         blurOk = Build.VERSION.SDK_INT >= 31 && org.telegram.messenger.SharedConfig.getDevicePerformanceClass() != org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW;
@@ -624,6 +631,7 @@ public class VoiceLiveOverlay extends View {
         final long now = SystemClock.uptimeMillis();
         final float dt = lastFrame == 0 ? 16 : Math.max(1, Math.min(48, now - lastFrame));
         lastFrame = now;
+        if (liveDesign != NexogramConfig.getDesign()) updateColors();
         frameNow = now;
         final int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
@@ -1000,7 +1008,7 @@ public class VoiceLiveOverlay extends View {
             final java.util.Random r = new java.util.Random();
             final int[] tones = {
                 tintAccent, androidx.core.graphics.ColorUtils.blendARGB(tintAccent, 0xFFFFFFFF, .45f),
-                androidx.core.graphics.ColorUtils.blendARGB(tintAccent, 0xFF5FE0FF, .5f), 0xFFFFFFFF };
+                androidx.core.graphics.ColorUtils.blendARGB(tintAccent, liveDesign.has(NexogramDesign.Slot.VOICE) ? textColor : 0xFF5FE0FF, .5f), 0xFFFFFFFF };
             for (int i = 0; i < oldLayout.getLineCount(); i++) {
                 final float l = oldLayout.getLineLeft(i), rr = oldLayout.getLineRight(i);
                 final float t = oldLayout.getLineTop(i), b = oldLayout.getLineBottom(i);

@@ -34,6 +34,28 @@ public class ForwardParamsTest {
     }
 
     @Test
+    public void dismissalClearsChoiceAndExplicitShowIsDifferentFromUnset() {
+        assertFalse(params.hasChoice());
+        params.set(false);
+        assertTrue(params.hasChoice());
+        assertFalse(params.resolve(true));
+        params.clear();
+        assertFalse(params.hasChoice());
+        assertTrue(params.resolve(true));
+    }
+
+    @Test
+    public void consumedChoiceDoesNotReachTheNextBatch() {
+        params.set(true);
+        assertTrue(params.hasChoice());
+        assertTrue(params.resolve(false));
+        assertTrue(params.resolve(false));
+        assertTrue(params.consume(false));
+        assertFalse(params.hasChoice());
+        assertFalse(params.resolve(false));
+    }
+
+    @Test
     public void unsetFollowsTheCurrentDefault() {
         assertTrue(params.consume(true));
         assertFalse(params.consume(false));

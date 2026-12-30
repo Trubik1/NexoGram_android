@@ -36,6 +36,9 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 
+import com.radolyn.ayugram.nexogram.NexogramConfig;
+import com.radolyn.ayugram.nexogram.NexogramDesign;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
@@ -174,13 +177,13 @@ public class VoiceFieldOverlay extends View {
     private int[] cutRanges = new int[0]; // pairs [start, end) of highlighted (to be cut) words in shownText
     // user 11-14: the to-be-cut words: a softly rounded background per line run, the words paler
     private final java.util.ArrayList<RectF> cutRects = new java.util.ArrayList<>();
-    private static int cutText;
+    private int cutText;
     private static final float CUT_DIM = 1f, CUT_PAD_X = AndroidUtilities.dp(3), CUT_PAD_Y = AndroidUtilities.dpf2(.5f), CUT_R = AndroidUtilities.dp(6);
     private final Paint cutPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float cutBgT;
     private boolean cutBgOn = true;
 
-    private static final class DimSpan extends CharacterStyle implements UpdateAppearance {
+    private final class DimSpan extends CharacterStyle implements UpdateAppearance {
         @Override
         public void updateDrawState(TextPaint tp) {
             final int a = tp.getAlpha();
@@ -243,6 +246,7 @@ public class VoiceFieldOverlay extends View {
 
     private int wallpaperSig;
     private int themeSendSig;
+    private NexogramDesign liveDesign = NexogramDesign.DEFAULT;
 
     @Override
     protected void onAttachedToWindow() {
@@ -253,13 +257,14 @@ public class VoiceFieldOverlay extends View {
     /** [VOICE-FIELD-WALLPAPER] a chat theme / wallpaper changed while the field lives: colours again (cheap check per show) */
     private void checkThemeColors() {
         final int send = Theme.getColor(Theme.key_chat_messagePanelSend, rp);
-        if (send != themeSendSig) {
+        if (send != themeSendSig || liveDesign != NexogramConfig.getDesign()) {
             themeSendSig = send;
             updateColors();
         }
     }
 
     public void updateColors() {
+        liveDesign = NexogramConfig.getDesign();
         final int white = Theme.getColor(Theme.key_windowBackgroundWhite, rp);
         dark = DictationGlow.isDark(white);
         glow.setDark(dark);
@@ -275,6 +280,7 @@ public class VoiceFieldOverlay extends View {
         // contrast-pushed near-white tone; Day keeps the readable tone
         accent = dark ? ColorUtils.blendARGB(sendColor, 0xFFFFFFFF, .12f)
             : DictationController.readableTone(sendColor, white, dark);
+        tintAccent = liveDesign.liveWordStart(accent);
         tintGlowR = dark ? dp(7) : 0;
         // user 11-14: the to-be-cut mark lighter and clearer — the theme's light accent (the new words' tone), not the
         // send colour half-transparent over the dark glass (it read murky); the pale words lean to the same accent
@@ -563,11 +569,11 @@ public class VoiceFieldOverlay extends View {
         float from;
     }
 
-    private static long frameNow;
-    private static int tintAccent, tintText;
-    private static float tintGlowR;
+    private long frameNow;
+    private int tintAccent;
+    private float tintGlowR;
 
-    private static final class FadeSpan extends CharacterStyle implements UpdateAppearance {
+    private final class FadeSpan extends CharacterStyle implements UpdateAppearance {
         final Fade f;
 
         FadeSpan(Fade f) {
@@ -578,10 +584,9 @@ public class VoiceFieldOverlay extends View {
         public void updateDrawState(TextPaint tp) {
             final float p = (frameNow - f.startTime) / (float) FADE_MS;
             final float a = p <= 0 ? f.from : p >= 1 ? 1f : f.from + (1f - f.from) * (1f - (float) Math.pow(1f - p, 3));
-            final float q = Math.max(0, Math.min(1, ((frameNow - f.startTime) / (float) TINT_MS - .2f) / .8f));
-            final float t = q * q * (3 - 2 * q);
+            final float t = NexogramDesign.liveWordProgress((frameNow - f.startTime) / (float) TINT_MS);
             final int baseA = tp.getAlpha();
-            tp.setColor(ColorUtils.blendARGB(tintAccent, tintText, t));
+            tp.setColor(NexogramDesign.blend(tintAccent, textColor, t));
             tp.setAlpha((int) (baseA * a));
             if (tintGlowR > 0 && t < 1f) tp.setShadowLayer(tintGlowR, 0, 0, Theme.multAlpha(tintAccent, .55f * (1f - t) * a)); // as full-screen
         }
@@ -699,8 +704,6 @@ public class VoiceFieldOverlay extends View {
         final float dt = lastFrame == 0 ? .016f : Math.min(.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
         frameNow = now;
-        tintAccent = accent;
-        tintText = textColor;
 
         visT = shown ? Math.min(1f, visT + dt / .30f) : Math.max(0f, visT - dt / .26f); // user 11-25: 170 → 260 ms (a delete read abrupt; the cancel's linger came from the late start, fixed at the tap)
         if (!shown && visT <= 0f) {
@@ -2175,7 +2178,7 @@ public class VoiceFieldOverlay extends View {
                 final float fx = w.nx + (w.ww + soft) * k;
                 final float fl = w.rev ? w.nx + w.ww - (w.ww + soft) * k : w.nx - dp(4); // the end returns right → left
                 final float q = Math.max(0f, Math.min(1f, (t - w.delay - TM_LAND - TM_WIPE) / TM_TINT));
-                textPaint.setColor(ColorUtils.blendARGB(accent, w.newCut ? cutText : textColor, q * q * (3 - 2 * q)));
+                textPaint.setColor(ColorUtils.blendARGB(tintAccent, w.newCut ? cutText : textColor, q * q * (3 - 2 * q)));
                 textPaint.setAlpha((int) (255 * alpha * (w.newCut ? CUT_DIM : 1f)));
                 canvas.save();
                 canvas.clipRect(tx + fl, ty + w.ny - dp(40), w.rev ? tx + w.nx + w.ww + dp(4) : tx + fx, ty + w.ny + dp(20));
@@ -2303,11 +2306,12 @@ public class VoiceFieldOverlay extends View {
 
     private void shimmerOn(long now) {
         if (!busy) return;
+        final boolean stockNight = dark && !liveDesign.has(NexogramDesign.Slot.VOICE);
         if (shimmer == null) {
             // [VOICE-FIELD-SHIMMER-ACCENT] user 11-24: Day — a brighter coloured accent while Enhance loads, in the theme's
             // own accent (a deeper and a lighter tone of it) instead of fixed blue / teal at 75 %
-            final int mid = dark ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
-            final int end = dark ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(accent | 0xFF000000, 0xFFFFFFFF, .30f);
+            final int mid = stockNight ? DictationGlow.nightTint(0xFF5B8CFF) : tintAccent;
+            final int end = stockNight ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(tintAccent, 0xFFFFFFFF, .30f);
             final float k = dark ? .6f : .95f;
             final int a = ColorUtils.blendARGB(textColor, mid, k), b = ColorUtils.blendARGB(textColor, end, k);
             shimmer = new LinearGradient(0, 0, dp(150), 0, new int[]{textColor, a, ColorUtils.blendARGB(a, b, .5f), b, textColor},
@@ -2319,8 +2323,8 @@ public class VoiceFieldOverlay extends View {
             // gradient); now one even progress wave: a single accent band sweeps left → right across the whole text,
             // slightly tilted, and starts again (1.4 s per pass)
             if (shimmerSweep == null) {
-                final int a = dark ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
-                final int b = dark ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(a, 0xFFFFFFFF, .30f);
+                final int a = stockNight ? DictationGlow.nightTint(0xFF5B8CFF) : tintAccent;
+                final int b = stockNight ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(a, 0xFFFFFFFF, .30f);
                 shimmerSweep = new LinearGradient(0, 0, dp(140), 0, new int[]{textColor, a, b, a, textColor},
                     new float[]{0f, .3f, .5f, .7f, 1f}, Shader.TileMode.CLAMP);
             }
@@ -2369,7 +2373,7 @@ public class VoiceFieldOverlay extends View {
             rbMaskPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
             rbTintPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
         }
-        rbTintPaint.setColorFilter(new PorterDuffColorFilter(DictationGlow.nightTint(dark ? 0xFF8FB6FF : 0xFF1593A8), PorterDuff.Mode.SRC_IN));
+        rbTintPaint.setColorFilter(new PorterDuffColorFilter(liveDesign.liveWordStart(DictationGlow.nightTint(dark ? 0xFF8FB6FF : 0xFF1593A8)), PorterDuff.Mode.SRC_IN));
         rbOldTx = rbLastTx;
         rbOldTy = rbLastTy;
         rbOldScroll = rbLastScroll;

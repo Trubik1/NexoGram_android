@@ -25,6 +25,7 @@ import org.telegram.ui.ActionBar.Theme;
 /** Self-contained example chat, never reads messages or calls the microphone or camera. */
 public final class NexogramDesignPreview extends View {
     private static final float HEIGHT = 184f;
+    private static final String[] ZOOM_STOPS = {"0.6", "1×", "3×", "5×"};
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip = new Path();
     private final Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -266,11 +267,28 @@ public final class NexogramDesignPreview extends View {
                 100 + 114 * (1f - (float) Math.cos(6.283f * t)), false, p);
         p.setStyle(Paint.Style.FILL);
         panel(canvas, 13, 61, w - 117, 54, 18);
-        glyph(canvas, pause, 38, 88, 24, control);
-        for (int i = 0; i < (w - 178) / 5; i++) {
-            float amplitude = 3 + 11 * Math.abs((float) Math.sin(.56f * i + t * 18.85f))
-                    * (.6f + .4f * (float) Math.sin(t * 6.283f - .95f * i));
-            rect(canvas, 60 + i * 5, 88 - amplitude, 63 + i * 5, 88 + amplitude, 1.5f, wave);
+        if (video) {
+            float step = (w - 125) / ZOOM_STOPS.length;
+            int text = design.zoomLabel(over(glass, wallpaper), ink);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(medium);
+            for (int i = 0; i < ZOOM_STOPS.length; i++) {
+                float center = 17 + (i + .5f) * step;
+                if (i == 1) {
+                    p.setColor(button);
+                    canvas.drawCircle(center, 88, Math.min(20, step * .47f), p);
+                }
+                label(canvas, ZOOM_STOPS[i], center, 88, i == 1 ? foreground(button) : text, 14, step - 4);
+            }
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextAlign(Paint.Align.LEFT);
+        } else {
+            glyph(canvas, pause, 38, 88, 24, control);
+            for (int i = 0; i < (w - 178) / 5; i++) {
+                float amplitude = 3 + 11 * Math.abs((float) Math.sin(.56f * i + t * 18.85f))
+                        * (.6f + .4f * (float) Math.sin(t * 6.283f - .95f * i));
+                rect(canvas, 60 + i * 5, 88 - amplitude, 63 + i * 5, 88 + amplitude, 1.5f, wave);
+            }
         }
         panel(canvas, 10, 134, w - 20, 40, 20);
         p.setStyle(Paint.Style.STROKE);
@@ -282,6 +300,12 @@ public final class NexogramDesignPreview extends View {
         p.setStyle(Paint.Style.FILL);
         rect(canvas, 56, 149, 65, 158, 4.5f, wave);
         label(canvas, "0:12", 73, 154, ink, 15, 54);
+        if (!video) {
+            float phase = animate ? t * 2f % 1f : .25f;
+            float age = phase < .8f ? phase / .8f : (1f - phase) / .2f;
+            int word = blend(design.liveWordStart(accent), ink, liveWordProgress(age));
+            label(canvas, outgoing, 122, 154, word, 15, w - 178);
+        }
         glyph(canvas, cross, Math.round(w) - 34, 154, 23, control);
     }
 }

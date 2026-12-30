@@ -38,6 +38,28 @@ public class NexogramHistoryTest {
         assertTrue(NexogramHistory.changed("a", "b"));
     }
 
+    @Test public void jumpNeverGuessesAnAccountOrAnUnsignedDialog() {
+        assertTrue(NexogramHistory.canJump(42,42,7,5,true,true));
+        assertTrue(NexogramHistory.canJump(42,42,-7,8,false,false));
+        assertFalse(NexogramHistory.canJump(42,0,7,5,true,true));
+        assertFalse(NexogramHistory.canJump(42,88,7,5,true,true));
+        assertFalse(NexogramHistory.canJump(42,42,7,5,true,false));
+        assertFalse(NexogramHistory.canJump(42,42,0,5,true,true));
+        assertFalse(NexogramHistory.canJump(42,42,Long.MIN_VALUE,5,false,true));
+        assertFalse(NexogramHistory.canJump(42,42,-7,-5,false,true));
+    }
+
+    @Test public void jumpIncludesTheExactCopyBeyondPageEdgesWithoutWideningThePage() {
+        List<Integer> loaded = Arrays.asList(10,9,8);
+        NexogramHistory.Window target = NexogramHistory.missingTarget(loaded, i -> i, 3, 92);
+        assertEquals(92, target.first);
+        assertEquals(92, target.last);
+        assertNull(NexogramHistory.missingTarget(loaded, i -> i, 3, 9));
+        assertNull(NexogramHistory.missingTarget(loaded, i -> i, 3, -1));
+        assertNull(NexogramHistory.missingTarget(loaded, i -> i, 0, 7));
+        assertEquals(42, NexogramHistory.missingTarget(Collections.<Integer>emptyList(), i -> i, 3, 42).first);
+    }
+
     @Test public void initialPageIncludesTheMostRecentDeletionAndSkipsPendingIds() {
         NexogramHistory.Window w = NexogramHistory.window(Arrays.asList(-5, 0, 71, 68), i -> i, 0, 0, 0, false);
         assertEquals(68, w.first);

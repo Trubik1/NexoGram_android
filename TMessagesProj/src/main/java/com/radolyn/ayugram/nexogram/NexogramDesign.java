@@ -191,6 +191,21 @@ public final class NexogramDesign {
     }
 
     /** The shader and the grain brush need the same three stops, including for neutral colors. */
+    /** The transient transcript belongs to the recording. The send button and the glass have separate colors. */
+    public int liveWordStart(int adaptiveThemeTint) {
+        return color(Slot.VOICE, adaptiveThemeTint);
+    }
+
+    /** Hold the arrival color for the first fifth, then ease into the unchanged chat text. */
+    public static float liveWordProgress(float ageFraction) {
+        float t = Math.max(0f, Math.min(1f, (ageFraction - .2f) / .8f));
+        return t * t * (3f - 2f * t);
+    }
+
+    public int zoomLabel(int panel, int themeLabel) {
+        return has(Slot.VIDEO) ? readable(color(Slot.VIDEO, themeLabel), panel, 4.5) : themeLabel;
+    }
+
     public int waveTone(int index, int stock) {
         if (!has(Slot.WAVE)) return stock;
         int color = color(Slot.WAVE, stock);

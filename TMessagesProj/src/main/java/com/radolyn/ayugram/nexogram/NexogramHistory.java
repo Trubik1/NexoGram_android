@@ -40,6 +40,18 @@ public final class NexogramHistory {
         return server + (deletes ? "#d" : "#") + (edits ? "e" : "");
     }
 
+    static boolean canJump(long account, long source, long dialog, int mid, boolean deleted, boolean keepDeleted) {
+        return account > 0 && source == account && dialog != 0 && dialog != Long.MIN_VALUE
+                && mid > 0 && (!deleted || keepDeleted);
+    }
+
+    /** A Telegram page around an absent id may end just before the desired archived row. */
+    static <T> Window missingTarget(List<T> copies, ToIntFunction<T> id, int type, int anchor) {
+        if (type != 3 || anchor <= 0) return null;
+        for (T row : copies) if (id.applyAsInt(row) == anchor) return null;
+        return new Window(anchor, anchor);
+    }
+
     public static final class Window {
         public final int first, last;
         private Window(int first, int last) {

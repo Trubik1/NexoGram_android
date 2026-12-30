@@ -47,7 +47,7 @@
     <string name="NexogramStudioPreviewTap">Tap to switch between voice and video</string>
     <string name="NexogramStudioAsk">Discard your design changes?</string>
     <string name="NexogramStudioHintPalette">Choose a preset or edit the accent. Individual colors override it.</string>
-    <string name="NexogramStudioHintRecording">One microphone color sets the entire recording palette. Tap the preview to try the camera.</string>
+    <string name="NexogramStudioHintRecording">New Live words use the microphone color. Tap the preview to see the video button and zoom controls.</string>
     <string name="NexogramStudioHintInput">Focus the field to see its outline. The scrollbar appears for long messages.</string>
     <string name="NexogramStudioHintChat">Choose a color for each side. Text contrast adjusts automatically.</string>
     <string name="NexogramStudioHintGlass">Glass tints the header, tabs and panels. Blur depends on device support and power saving.</string>

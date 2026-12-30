@@ -47,7 +47,7 @@
     <string name="NexogramStudioPreviewTap">Нажмите для переключения между голосом и видео</string>
     <string name="NexogramStudioAsk">Сбросить изменения оформления?</string>
     <string name="NexogramStudioHintPalette">Выберите пресет или общий акцент. У каждого элемента можно задать свой цвет.</string>
-    <string name="NexogramStudioHintRecording">Цвет микрофона задаёт всю палитру записи. Нажмите на превью, чтобы увидеть видеокружок.</string>
+    <string name="NexogramStudioHintRecording">Цвет микрофона задаёт тон новым словам в Live. Нажмите на превью, чтобы увидеть видеокружок и зум.</string>
     <string name="NexogramStudioHintInput">Подсветка видна при вводе. Полоса прокрутки появляется в длинных сообщениях.</string>
     <string name="NexogramStudioHintChat">Задайте цвет для каждой стороны. Контраст текста подстроится автоматически.</string>
     <string name="NexogramStudioHintGlass">Стекло меняет шапку, вкладки и панели. Размытие зависит от устройства и режима энергосбережения.</string>

@@ -51,4 +51,7 @@
     <string name="NexogramArchivePreview">Preview</string>
     <string name="NexogramArchivePlay">Play</string>
     <string name="NexogramArchivePause">Pause</string>
+    <string name="NexogramArchiveShowInChat">Show in chat</string>
+    <string name="NexogramArchiveMissingChat">This chat is unavailable. The saved copy is still here.</string>
+    <string name="NexogramArchiveOnDevice">Local history</string>
 </resources>

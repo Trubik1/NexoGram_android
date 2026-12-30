@@ -95,6 +95,14 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     private boolean backdropWaitsForIds;
     private boolean released;
     private int restoreGiftRequest;
+    private QrGiftModelLoader restoreModel;
+
+    private void cancelGiftRestore() {
+        if (restoreGiftRequest != 0) ConnectionsManager.getInstance(account).cancelRequest(restoreGiftRequest, true);
+        restoreGiftRequest = 0;
+        if (restoreModel != null) restoreModel.cancel();
+        restoreModel = null;
+    }
 
     private String giftKey() {
         return com.radolyn.ayugram.nexogram.NexogramQrGiftQuery.localKey(
@@ -112,6 +120,17 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         }
         String choice = getPrefs().getString(giftKey(), null);
         if (TextUtils.isEmpty(choice)) return;
+        QrGiftModels.Ref model = QrGiftModels.parse(choice);
+        if (model != null) {
+            restoreModel = new QrGiftModelLoader(ConnectionsManager.getInstance(account));
+            restoreModel.load(model.collection, model.document, (models, failed, throttled) -> {
+                restoreModel = null;
+                if (released || themeChangedByUser || !choice.equals(getPrefs().getString(giftKey(), null))) return;
+                // Never silently substitute a different model when one is unavailable.
+                applyLocalGift(models.find(model.document));
+            });
+            return;
+        }
         TLObject request;
         if (choice.startsWith("#")) {
             for (TL_stars.StarGift gift : org.telegram.ui.Stars.StarsController.getInstance(account).gifts) {
@@ -231,7 +250,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
 
     void release() {
         released = true;
-        if (restoreGiftRequest != 0) ConnectionsManager.getInstance(account).cancelRequest(restoreGiftRequest, true);
+        cancelGiftRestore();
         NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.privacyRulesUpdated);
         NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.userInfoDidLoad);
         NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.chatInfoDidLoad);
@@ -614,6 +633,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     /** The user has changed the theme: it is saved from what the screen shows (a gift, else the emoji with the colour). */
     void onThemeChanged() {
         themeChangedByUser = true;
+        cancelGiftRestore();
         backdropWaitsForIds = false;
         if (!link.themeEditable) {
             return;
@@ -629,7 +649,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         if (view.isLocalGift()) {
             // Remember a public identifier, never the owner's object or an invented saved id.
             TL_stars.StarGift localGift = view.selectedGift();
-            String key = TextUtils.isEmpty(localGift.slug) ? "#" + localGift.id : localGift.slug;
+            String key = QrGiftModels.key(localGift);
             getPrefs().edit().putString(giftKey(), key).apply();
             cancelThemeSave();
             return;
