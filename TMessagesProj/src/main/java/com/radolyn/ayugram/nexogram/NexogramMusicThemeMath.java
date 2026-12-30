@@ -10,6 +10,13 @@ public final class NexogramMusicThemeMath {
 
     private NexogramMusicThemeMath() {}
 
+    /** A temporary view of the studio snapshot. Explicit child slots keep their own colors. */
+    static NexogramDesign forPlayback(NexogramDesign saved, int cover, boolean overrideStudio) {
+        NexogramDesign.Slot accent = NexogramDesign.Slot.ACCENT;
+        if (cover == 0 || (saved.has(accent) && !overrideStudio) || saved.raw(accent) == cover) return saved;
+        return saved.withColor(accent, cover);
+    }
+
     /**
      * Picks a tasteful, non-muddy accent color from sampled album art pixels.
      * Prefers saturated mid-tone hues, falling back to average color for monochrome covers.

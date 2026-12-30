@@ -685,13 +685,17 @@ public final class NexogramConfig {
         return prefs().getBoolean("music_theme_enabled", false);
     }
 
-    public static void setMusicThemeEnabled(boolean v) {
-        prefs().edit().putBoolean("music_theme_enabled", v).apply();
-        if (v) {
-            NexogramMusicTheme.ensureRegistered();
-            NexogramMusicTheme.updateFromCurrentTrack();
-        } else {
-            NexogramMusicTheme.clear();
-        }
+    public static boolean isMusicThemeOverrideEnabled() {
+        return prefs().getBoolean("music_theme_override_accent", false);
+    }
+
+    public static void setMusicThemeEnabled(boolean enabled) {
+        setMusicTheme(enabled, isMusicThemeOverrideEnabled());
+    }
+
+    public static void setMusicTheme(boolean enabled, boolean overrideStudio) {
+        prefs().edit().putBoolean("music_theme_enabled", enabled)
+                .putBoolean("music_theme_override_accent", enabled && overrideStudio).apply();
+        NexogramMusicTheme.refresh();
     }
 }

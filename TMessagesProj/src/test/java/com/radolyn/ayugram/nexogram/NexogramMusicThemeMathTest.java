@@ -4,6 +4,34 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NexogramMusicThemeMathTest {
+    @Test public void automaticModeRespectsEveryPresetAndAnExplicitAccent() {
+        int cover = 0xffaa3300;
+        for (NexogramDesign.Preset preset : NexogramDesign.Preset.values()) {
+            NexogramDesign saved = preset.design();
+            assertSame(saved, NexogramMusicThemeMath.forPlayback(saved, cover, false));
+            assertSame(saved, NexogramMusicThemeMath.forPlayback(saved, 0, true));
+        }
+        NexogramDesign manual = NexogramDesign.DEFAULT.withColor(NexogramDesign.Slot.ACCENT, 0xff123456);
+        assertSame(manual, NexogramMusicThemeMath.forPlayback(manual, cover, false));
+        assertEquals(cover, NexogramMusicThemeMath.forPlayback(NexogramDesign.DEFAULT, cover, false)
+                .color(NexogramDesign.Slot.BUTTONS, 0));
+    }
+
+    @Test public void overrideIsTemporaryAndDoesNotReplaceIndividualSlotChoices() {
+        int cover = 0xffcc4400;
+        NexogramDesign saved = NexogramDesign.Preset.SAPPHIRE.design()
+                .withColor(NexogramDesign.Slot.SEND, 0xffaa1122).theme(NexogramDesign.Slot.VOICE);
+        int original = saved.raw(NexogramDesign.Slot.ACCENT);
+        NexogramDesign playing = NexogramMusicThemeMath.forPlayback(saved, cover, true);
+        assertEquals(cover, playing.color(NexogramDesign.Slot.ACCENT, 0));
+        assertEquals(cover, playing.color(NexogramDesign.Slot.SLIDERS, 0));
+        assertEquals(0xffaa1122, playing.color(NexogramDesign.Slot.SEND, 0));
+        assertEquals(123, playing.color(NexogramDesign.Slot.VOICE, 123));
+        assertEquals(saved.raw(NexogramDesign.Slot.GLASS), playing.raw(NexogramDesign.Slot.GLASS));
+        assertEquals(original, saved.raw(NexogramDesign.Slot.ACCENT));
+        assertSame(saved, NexogramMusicThemeMath.forPlayback(saved, 0, true));
+    }
+
     @Test public void extractsVibrantHueOverNeutralBackground() {
         int[] pixels = {
                 0xFF101010, 0xFF121212, 0xFF151515, 0xFFEAEAEA,

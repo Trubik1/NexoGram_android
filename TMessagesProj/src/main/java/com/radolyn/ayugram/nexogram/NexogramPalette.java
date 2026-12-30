@@ -8,12 +8,12 @@ import org.telegram.ui.ActionBar.Theme;
 public final class NexogramPalette {
     private NexogramPalette() {}
 
+    public static NexogramDesign displayDesign() {
+        return NexogramMusicTheme.forDisplay(NexogramConfig.getDesign());
+    }
+
     public static int apply(int key, int base) {
-        NexogramDesign d = NexogramConfig.getDesign();
-        int musicAccent = NexogramMusicTheme.getActiveAccent();
-        if (musicAccent != 0 && !d.has(ACCENT)) {
-            d = d.withColor(ACCENT, musicAccent);
-        }
+        NexogramDesign d = displayDesign();
         if (!d.isCustomized()) return base;
         if (key == Theme.key_chat_inBubble || key == Theme.key_chat_inBubbleSelected)
             return d.bubble(false, base, key == Theme.key_chat_inBubbleSelected);
@@ -112,7 +112,7 @@ public final class NexogramPalette {
 
     /** Composer-only keys such as glass_defaultIcon also exist outside the input panel. */
     public static int composer(int key, int base, boolean video) {
-        NexogramDesign d = NexogramConfig.getDesign();
+        NexogramDesign d = displayDesign();
         if (key == Theme.key_chat_messagePanelVoiceBackground) return d.color(video ? VIDEO : VOICE, base);
         if (key == Theme.key_chat_recordVoiceCancel || key == Theme.key_chat_messagePanelVoiceLock
                 || key == Theme.key_chat_messagePanelVoiceDelete || key == Theme.key_chat_recordedVoicePlayPause)
@@ -127,7 +127,7 @@ public final class NexogramPalette {
     }
 
     public static int recording(boolean video, int base) {
-        return NexogramConfig.getDesign().color(video ? VIDEO : VOICE, base);
+        return displayDesign().color(video ? VIDEO : VOICE, base);
     }
 
     public static int recordingIcon(boolean video, int base) {
@@ -136,23 +136,23 @@ public final class NexogramPalette {
     }
 
     public static int control(int base) {
-        return NexogramConfig.getDesign().color(RECORD_CONTROLS, base);
+        return displayDesign().color(RECORD_CONTROLS, base);
     }
 
     public static int wave(int base) {
-        return NexogramConfig.getDesign().color(WAVE, base);
+        return displayDesign().color(WAVE, base);
     }
 
     public static int send(int base) {
-        return NexogramConfig.getDesign().color(SEND, base);
+        return displayDesign().color(SEND, base);
     }
 
     public static int inputIcon(int base) {
-        return NexogramConfig.getDesign().color(INPUT_ICONS, base);
+        return displayDesign().color(INPUT_ICONS, base);
     }
 
     public static int chips(int accent, int background) {
-        NexogramDesign d = NexogramConfig.getDesign();
+        NexogramDesign d = displayDesign();
         return NexogramDesign.readable(d.color(CHIPS, accent), background, 4.5);
     }
 }
