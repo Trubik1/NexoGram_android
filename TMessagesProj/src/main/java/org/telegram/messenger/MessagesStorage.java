@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import com.radolyn.ayugram.nexogram.NexogramDeletedMessages;
+
 import static org.telegram.messenger.MessagesController.LOAD_AROUND_DATE;
 import static org.telegram.messenger.MessagesController.LOAD_AROUND_MESSAGE;
 import static org.telegram.messenger.MessagesController.LOAD_BACKWARD;
@@ -4253,7 +4255,7 @@ public class MessagesStorage extends BaseController {
                             }
                         }
                         if (secretChatsMap != null) {
-                            for (LinkedHashMap.Entry<Integer, Long> entry : secretChatsMap.entrySet()) {
+                            for (Map.Entry<Integer, Long> entry : secretChatsMap.entrySet()) {
                                 filter.pinnedDialogs.put(entry.getValue(), filter.pinnedDialogs.size());
                             }
                         }
@@ -15663,6 +15665,8 @@ public class MessagesStorage extends BaseController {
                 }
             } else {
                 long currentUser = getUserConfig().getClientUserId();
+                boolean archiveEnabled = currentUser > 0 && mode == 0
+                        && com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages();
 
                 ArrayList<Integer> unknownMessages = new ArrayList<>(messages);
                 ArrayList<Integer> unknownMessagesInTopics = new ArrayList<>(messages);
@@ -15711,35 +15715,26 @@ public class MessagesStorage extends BaseController {
                             }
                         }
                         boolean needFullRead = DialogObject.isEncryptedDialog(did) || deleteFiles || did == currentUser;
-                        boolean needArchiveSave = com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages();
+                        boolean needArchiveSave = archiveEnabled && mid > 0 && !DialogObject.isEncryptedDialog(did);
                         if (!needFullRead && !needArchiveSave) {
                             continue;
                         }
                         NativeByteBuffer data = cursor.byteBufferValue(1);
                         if (data != null) {
-                            TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                            message.readAttachPath(data, currentUser);
-                            if (needArchiveSave && message != null) {
-                                long senderId = message.from_id != null ? MessageObject.getPeerId(message.from_id) : did;
-                                String mediaKind = "";
-                                if (message.media instanceof TLRPC.TL_messageMediaPhoto) {
-                                    mediaKind = "photo";
-                                } else if (message.media instanceof TLRPC.TL_messageMediaDocument) {
-                                    mediaKind = "document";
-                                } else if (message.media != null && !(message.media instanceof TLRPC.TL_messageMediaEmpty)) {
-                                    mediaKind = "media";
-                                }
-                                com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveDeleted(did, mid, senderId, message.message != null ? message.message : "", mediaKind, message.date);
-                            }
-                            if (!needFullRead) {
+                            TLRPC.Message message;
+                            try {
+                                message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                                if (message == null) continue;
+                                message.readAttachPath(data, currentUser);
+                            } finally {
                                 data.reuse();
-                                continue;
                             }
+                            boolean archived = needArchiveSave && NexogramDeletedMessages.capture(currentUser, did, mid, message);
+                            if (!needFullRead) continue;
                             if (deletedMessages != null) {
                                 deletedMessages.add(message);
                             }
-                            data.reuse();
-                            if (DialogObject.isEncryptedDialog(did) || deleteFiles) {
+                            if (!archived && (DialogObject.isEncryptedDialog(did) || deleteFiles)) {
                                 addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
                             }
 
@@ -15778,10 +15773,17 @@ public class MessagesStorage extends BaseController {
 
                         NativeByteBuffer data = cursor.byteBufferValue(1);
                         if (data != null) {
-                            TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                            message.readAttachPath(data, getUserConfig().clientUserId);
-                            data.reuse();
-                            addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
+                            TLRPC.Message message;
+                            try {
+                                message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                                if (message == null) continue;
+                                message.readAttachPath(data, currentUser);
+                            } finally {
+                                data.reuse();
+                            }
+                            if (!archiveEnabled || !NexogramDeletedMessages.capture(currentUser, did, mid, message)) {
+                                addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, false);
+                            }
                             if (message.action instanceof TLRPC.TL_messageActionTopicCreate) {
                                 if (topicsToDelete == null) {
                                     topicsToDelete = new ArrayList<>();

@@ -263,6 +263,27 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
     private final Rect tmpRect = new Rect();
     private final RectF tmpRectF = new RectF();
+    private final android.graphics.Paint designFocusPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final org.telegram.ui.Components.AnimatedFloat designFocus = new org.telegram.ui.Components.AnimatedFloat(
+            this, 0, 170, org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT);
+
+    private void drawFocusOutline(Canvas canvas) {
+        com.radolyn.ayugram.nexogram.NexogramDesign design =
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+        boolean listening = dictationDrawer != null;
+        int color = design.color(listening ? com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION
+                : com.radolyn.ayugram.nexogram.NexogramDesign.Slot.FOCUS, 0);
+        if (color == 0) return;
+        float focus = designFocus.set(listening || findFocus() instanceof android.widget.EditText);
+        if (focus <= 0) return;
+        tmpRectF.set(blurredBackgroundDrawable.getPaddedBounds());
+        tmpRectF.inset(dp(1), dp(1));
+        designFocusPaint.setColor(color);
+        designFocusPaint.setStyle(android.graphics.Paint.Style.STROKE);
+        designFocusPaint.setStrokeWidth(dp(1.25f));
+        designFocusPaint.setAlpha(Math.round((listening ? 200 : 138) * focus));
+        canvas.drawRoundRect(tmpRectF, dp(INPUT_BUBBLE_RADIUS), dp(INPUT_BUBBLE_RADIUS), designFocusPaint);
+    }
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
@@ -285,8 +306,10 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         tmpRect.offset(0, blurTop + (int) bubbleInputTranlationY);
 
         blurredBackgroundDrawable.setBounds(tmpRect);
-        if (drawInputBackground)
+        if (drawInputBackground) {
             blurredBackgroundDrawable.draw(canvas);
+            drawFocusOutline(canvas);
+        }
         if (dictationDrawer != null && drawInputBackground) { // [DICTATION] glow above the island's glass, under its content
             dictationDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
         }

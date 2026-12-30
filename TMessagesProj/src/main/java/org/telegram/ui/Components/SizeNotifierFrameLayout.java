@@ -308,6 +308,8 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     AndroidUtilities.runOnUIThread(staticChangedListener);
                 }
             }
+            int tint = getWallpaperTint();
+            if ((tint >>> 24) != 0) canvas.drawColor(tint);
             if (themeAnimationValue != 1f) {
                 backgroundView.invalidate();
             }
@@ -318,6 +320,10 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             super.invalidate();
             onBackgroundViewInvalidate();
         }
+    }
+
+    protected int getWallpaperTint() {
+        return 0;
     }
 
     protected void onBackgroundViewInvalidate() {

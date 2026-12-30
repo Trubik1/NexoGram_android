@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import com.radolyn.ayugram.nexogram.NexogramDeletedMessages;
+
 import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -7546,47 +7548,11 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (welcomeMessages) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_WELCOME_MESSAGES, topicId);
             } else {
-                boolean saveDeleted = com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages();
-                com.radolyn.ayugram.nexogram.NexogramArchiveDb archiveDb = com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance();
-                ArrayList<Integer> permIds = new ArrayList<>();
-                for (int a = 0; a < messages.size(); a++) {
-                    Integer id = messages.get(a);
-                    if (saveDeleted && !archiveDb.isMessageDeleted(dialogId, id)) {
-                        MessageObject obj = dialogMessagesByIds.get(id);
-                        if (obj != null) {
-                            archiveDb.saveDeleted(
-                                    obj.getDialogId(),
-                                    obj.getId(),
-                                    obj.getSenderId(),
-                                    obj.messageText != null ? obj.messageText.toString() : "",
-                                    "",
-                                    obj.messageOwner != null ? obj.messageOwner.date : 0
-                            );
-                        } else {
-                            archiveDb.saveDeleted(dialogId, id, 0L, "", "", 0);
-                        }
-                    } else {
-                        permIds.add(id);
-                    }
-                }
-                if (!saveDeleted) {
-                    permIds = messages;
-                }
-                if (!permIds.isEmpty()) {
-                    if (channelId == 0) {
-                        for (int a = 0; a < permIds.size(); a++) {
-                            Integer id = permIds.get(a);
-                            MessageObject obj = dialogMessagesByIds.get(id);
-                            if (obj != null) {
-                                obj.deleted = true;
-                            }
-                        }
-                    } else {
-                        markDialogMessageAsDeleted(dialogId, permIds);
-                    }
-                    getMessagesStorage().markMessagesAsDeleted(dialogId, permIds, true, forAll, 0, topicId);
-                    getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, permIds, null);
-                }
+                // The storage queue captures the actual row before deletion. Never leave a stale
+                // Telegram row in place, or fabricate an empty archive entry from the dialog list.
+                markDeletedForDialog(dialogId, channelId, messages);
+                getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, forAll, 0, topicId);
+                getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, messages, null);
             }
             getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, messages, channelId, scheduled, false, movedToScheduled, movedToScheduledMessageId);
         } else {
@@ -10537,6 +10503,10 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
 
+        final NexogramDeletedMessages.Page archivePage = needProcess && mode == ChatActivity.MODE_DEFAULT
+                && threadMessageId == 0 && !isTopic && !DialogObject.isEncryptedDialog(dialogId)
+                ? NexogramDeletedMessages.load(currentAccount, dialogId, objects, load_type, max_id, last_message_id,
+                        !isCache && (isEnd || objects.isEmpty())) : null;
         Timer.done(t1);
         Timer.Task t2 = Timer.start(loaderLogger, "processLoadedMessages: runOnUIThread");
         AndroidUtilities.runOnUIThread(() -> {
@@ -10577,11 +10547,11 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (!needProcess) {
                         getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoadWithoutProcess, classGuid, resCount, isCache, isEnd, last_message_id);
                     } else {
-                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, finalFirst_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
+                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, finalFirst_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode, archivePage);
                     }
                 }, classGuid, loaderLogger);
             } else {
-                getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, first_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
+                getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, first_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode, archivePage);
             }
 
             if (!messagesToReload.isEmpty()) {
@@ -16064,70 +16034,29 @@ public class MessagesController extends BaseController implements NotificationCe
         });
     }
 
+    private void markDeletedForDialog(long dialogId, long channelId, ArrayList<Integer> ids) {
+        if (channelId != 0) {
+            markDialogMessageAsDeleted(-channelId, ids);
+        } else {
+            for (int id : ids) {
+                MessageObject obj = dialogMessagesByIds.get(id);
+                if (obj != null && (dialogId == 0 || obj.getDialogId() == dialogId)) {
+                    obj.deleted = true;
+                }
+            }
+        }
+    }
+
     protected void deleteMessagesByPush(long dialogId, ArrayList<Integer> ids, long channelId) {
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            long did = channelId != 0 ? -channelId : dialogId;
+            getMessagesStorage().deletePushMessages(did, ids);
+            ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(did, ids, false, true, 0, 0);
+            getMessagesStorage().updateDialogsWithDeletedMessages(did, channelId, ids, dialogIds);
             AndroidUtilities.runOnUIThread(() -> {
+                markDeletedForDialog(did, channelId, ids);
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, ids, channelId, false);
-                ArrayList<Integer> permDeleteIds = new ArrayList<>();
-                boolean saveDeleted = com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages();
-                com.radolyn.ayugram.nexogram.NexogramArchiveDb archiveDb = com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance();
-                if (channelId == 0) {
-                    for (int b = 0, size2 = ids.size(); b < size2; b++) {
-                        Integer id = ids.get(b);
-                        MessageObject obj = dialogMessagesByIds.get(id);
-                        if (obj != null) {
-                            if (saveDeleted && !archiveDb.isMessageDeleted(obj.getDialogId(), obj.getId())) {
-                                archiveDb.saveDeleted(
-                                        obj.getDialogId(),
-                                        obj.getId(),
-                                        obj.getSenderId(),
-                                        obj.messageText != null ? obj.messageText.toString() : "",
-                                        "",
-                                        obj.messageOwner != null ? obj.messageOwner.date : 0
-                                );
-                            } else {
-                                obj.deleted = true;
-                                permDeleteIds.add(id);
-                            }
-                        } else {
-                            permDeleteIds.add(id);
-                        }
-                    }
-                } else {
-                    ArrayList<MessageObject> objs = dialogMessage.get(-channelId);
-                    if (objs != null) {
-                        for (int i = 0; i < objs.size(); ++i) {
-                            MessageObject obj = objs.get(i);
-                            for (int b = 0, size2 = ids.size(); b < size2; b++) {
-                                if (obj.getId() == ids.get(b)) {
-                                    if (saveDeleted && !archiveDb.isMessageDeleted(obj.getDialogId(), obj.getId())) {
-                                        archiveDb.saveDeleted(
-                                                obj.getDialogId(),
-                                                obj.getId(),
-                                                obj.getSenderId(),
-                                                obj.messageText != null ? obj.messageText.toString() : "",
-                                                "",
-                                                obj.messageOwner != null ? obj.messageOwner.date : 0
-                                        );
-                                    } else {
-                                        obj.deleted = true;
-                                        permDeleteIds.add(ids.get(b));
-                                    }
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                if (!saveDeleted) {
-                    permDeleteIds = ids;
-                }
             });
-            getMessagesStorage().deletePushMessages(dialogId, ids);
-            if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages()) {
-                ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(dialogId, ids, false, true, 0, 0);
-                getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, ids, dialogIds);
-            }
         });
     }
 
@@ -17091,12 +17020,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
                 if (!fromGetDifference) {
-                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveEdit(
-                            MessageObject.getDialogId(message),
-                            message.id,
-                            "",
-                            message.message != null ? message.message : ""
-                    );
                     if (chatId != 0) {
                         if (chat == null) {
                             if (BuildVars.LOGS_ENABLED) {
@@ -18026,13 +17949,13 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
+                if (com.radolyn.ayugram.nexogram.NexogramConfig.isSaveEditedMessages()) {
+                    long editDialogId = MessageObject.getDialogId(message);
+                    if (NexogramDeletedMessages.allowed(editDialogId, message, false)) {
+                        NexogramDeletedMessages.captureEdit(currentAccount, editDialogId, message.id, message.message);
+                    }
+                }
                 if (!fromGetDifference) {
-                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveEdit(
-                            MessageObject.getDialogId(message),
-                            message.id,
-                            "",
-                            message.message != null ? message.message : ""
-                    );
                     for (int a = 0, count = message.entities.size(); a < count; a++) {
                         TLRPC.MessageEntity entity = message.entities.get(a);
                         if (entity instanceof TLRPC.TL_messageEntityMentionName) {

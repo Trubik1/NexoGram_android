@@ -26,6 +26,9 @@ import androidx.dynamicanimation.animation.SpringForce;
 
 import android.util.Log;
 
+import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
+import com.radolyn.ayugram.nexogram.NexogramChoiceChip;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
@@ -385,7 +388,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             }
 
             if (child instanceof GlassTabView) {
-                ((GlassTabView) child).setSkipDrawSelector(skipDrawSelector);
+                ((GlassTabView) child).setSkipDrawSelector(skipDrawSelector || drawTopDivider);
             }
         }
         invalidate();
@@ -399,9 +402,9 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (!drawTopDivider) {
+        if (!drawTopDivider || !drawCustomSelector) {
             drawDroplet(canvas);
-        } else if (drawCustomSelector) {
+        } else {
             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
             final float sWidth = getInterpolatedWidthByX(x, this);
             final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
@@ -480,6 +483,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
     }
 
+    private static float tabWidth(View target) {
+        return target instanceof GlassTabView ? ((GlassTabView) target).getIndicatorWidth() : target.getWidth();
+    }
+
     public void setDropletTarget(@Nullable View target, boolean animated) {
         if (target == null || !isViewVisible(target)) {
             return;
@@ -491,10 +498,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             return;
         }
         final float tLeft = target.getX();
-        final float tRight = tLeft + target.getWidth();
+        final float tRight = tLeft + tabWidth(target);
         dropletTargetWidth = Math.max(dp(44), tRight - tLeft);
 
-        if (!animated || !dropletInitialized) {
+        if (!animated || !dropletInitialized || !NexogramChoiceChip.motionEnabled()) {
             dropletLeftSpring.cancel();
             dropletRightSpring.cancel();
             dropletLeft = dropletDestinationLeft = tLeft;
@@ -544,15 +551,13 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         dropletLeftSpring.cancel();
         dropletRightSpring.cancel();
         final float l0 = leftTab.getX();
-        final float r0 = l0 + leftTab.getWidth();
+        final float r0 = l0 + tabWidth(leftTab);
         final float l1 = rightTab.getX();
-        final float r1 = l1 + rightTab.getWidth();
+        final float r1 = l1 + tabWidth(rightTab);
         // Smooth rubber stretch peaking in the middle of the swipe
         final float stretch = (float) Math.sin(Math.max(0f, Math.min(1f, fraction)) * Math.PI);
-        final float fastF = Math.min(1f, fraction * 1.18f);
-        final float slowF = Math.max(0f, (fraction - 0.14f) / 0.86f);
-        dropletLeft = lerp(l0, l1, slowF);
-        dropletRight = lerp(r0, r1, fastF);
+        dropletLeft = MainTabOrder.gestureEdge(l0, l1, fraction, false);
+        dropletRight = MainTabOrder.gestureEdge(r0, r1, fraction, true);
         dropletTargetWidth = Math.max(dp(44), lerp(r0 - l0, r1 - l1, fraction));
         if (stretch > 0.01f) {
             final float extra = Math.min(dp(10), stretch * dp(8));
@@ -564,7 +569,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     }
 
     private void syncDropletAfterLayout() {
-        if (drawTopDivider || dropletGestureActive || isInLongPress) return;
+        if (dropletGestureActive || isInLongPress) return;
         View target = findSelectedTab();
         if (target == null) target = dropletTargetView;
         if (target != null && isViewVisible(target) && target.getWidth() > 0) {
@@ -579,14 +584,22 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
         final float minX = getPaddingLeft();
         final float maxX = getWidth() - getPaddingRight();
-        final float left = Math.max(minX, Math.min(dropletLeft, dropletRight));
-        final float right = Math.min(maxX, Math.max(dropletLeft, dropletRight));
         final float baseH = getHeight() - getPaddingTop() - getPaddingBottom();
-        if (right <= left || baseH <= 0) {
+        final float curW = MainTabOrder.visibleWidth(dropletLeft, dropletRight, dropletTargetWidth, maxX - minX, dp(44));
+        if (curW <= 0 || baseH <= 0) return;
+        final float center = (dropletLeft + dropletRight) * .5f;
+        final float left = Math.max(minX, Math.min(maxX - curW, center - curW * .5f));
+        final float right = left + curW;
+        if (drawTopDivider) {
+            // One moving Material indicator instead of an independent fade on each icon.
+            MainTabsUiHelper.setMainTabSelectedIndicatorBounds(dropletRect, curW, (int) baseH, 1f);
+            dropletRect.offset(left, getPaddingTop());
+            int accent = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
+            selectorPaint.setColor(MainTabsUiHelper.getMainTabSelectedIndicatorColor(accent, 1f));
+            float radius = dropletRect.height() / 2f;
+            canvas.drawRoundRect(dropletRect, radius, radius, selectorPaint);
             return;
         }
-
-        final float curW = right - left;
         final float excess = Math.max(0f, curW - Math.max(dp(48), dropletTargetWidth));
         final float squash = Math.min(dp(5.5f), excess * 0.085f);
         final float top = getPaddingTop() + squash;

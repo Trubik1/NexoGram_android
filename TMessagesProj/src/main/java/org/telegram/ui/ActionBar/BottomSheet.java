@@ -1506,7 +1506,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         Rect padding = new Rect();
         shadowDrawable = new FilterTrackingDrawable(context.getResources().getDrawable(R.drawable.sheet_shadow_round).mutate());
-        shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(internalBackgroundColor = getThemedColor(Theme.key_dialogBackground), PorterDuff.Mode.MULTIPLY));
+        shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(internalBackgroundColor = sheetColor(Theme.key_dialogBackground), PorterDuff.Mode.MULTIPLY));
         shadowDrawable.getPadding(padding);
         backgroundPaddingLeft = padding.left;
         backgroundPaddingTop = padding.top;
@@ -1634,7 +1634,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     /** re-reads the background / navigation bar colors that came from theme keys */
     private void updateThemedSheetColors() {
         if (backgroundColorKey >= 0 && shadowDrawable != null && themedBackgroundFilter != null && shadowDrawable.getColorFilter() == themedBackgroundFilter) {
-            final int color = getThemedColor(backgroundColorKey);
+            final int color = sheetColor(backgroundColorKey);
             if (color != internalBackgroundColor) {
                 shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
                 internalBackgroundColor = color;
@@ -1897,12 +1897,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     private int internalBackgroundColor;
+    private int sheetColor(int key) {
+        int color = getThemedColor(key);
+        return key == Theme.key_dialogBackground
+                ? com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().dialogGlass(color) : color;
+    }
+
     private int backgroundColorKey = Theme.key_dialogBackground;
     private PorterDuffColorFilter themedBackgroundFilter;
 
     /** like setBackgroundColor(int), but the color follows theme switches (until something else recolors the sheet) */
     public void setBackgroundColorKey(int key) {
-        setBackgroundColor(getThemedColor(key));
+        setBackgroundColor(sheetColor(key));
         shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(internalBackgroundColor, PorterDuff.Mode.MULTIPLY));
         backgroundColorKey = key;
     }

@@ -10,4 +10,24 @@
     <string name="SharedMediaVoiceEmpty">No messages of this type</string>
     <string name="SharedMediaVoiceReset">Show both types</string>
     <string name="SharedMediaVoiceBoth">Voice and video notes</string>
+    <string name="NexogramQrLogo">QR logo</string>
+    <string name="NexogramQrChooseLogo">Logo · %1$s</string>
+    <string name="NexogramQrCatalog">Gift catalog</string>
+    <string name="NexogramQrCatalogHint">Any gift can decorate your QR image. Gifts you do not own stay on this device.</string>
+    <string name="NexogramQrGiftSearch">Name, slug or t.me/nft link</string>
+    <string name="NexogramQrGiftsAll">All gifts</string>
+    <string name="NexogramQrGiftsUnique">Collectibles</string>
+    <string name="NexogramQrGiftMissing">No matches. Try a name and number, e.g. Plush Pepe #42.</string>
+    <string name="NexogramQrGiftRetry">Could not load gifts. Tap to retry</string>
+    <string name="NexogramQrGiftPick">Tap a gift to preview it on your QR</string>
+    <string name="NexogramQrGiftLocal">Applied to this QR image only</string>
+    <string name="SharedMediaType">Media type</string>
+    <string name="SharedMediaAnyType">Both</string>
+    <string name="SharedMediaPhotoType">Photos</string>
+    <string name="SharedMediaVideoType">Videos</string>
+    <string name="SharedMediaClearType">Clear media type filter</string>
+    <string name="SharedMediaEveryone">All senders</string>
+    <string name="SharedMediaSelectedAuthor">Selected sender</string>
+    <string name="SharedMediaOnlyYou">You</string>
+    <string name="NexogramQrEmptyHint">Choose any gift in the catalog or paste a t.me/nft link.</string>
 </resources>

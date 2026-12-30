@@ -26,6 +26,9 @@ import androidx.annotation.StringRes;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
+import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.utils.ui.tabs.MainTabsUiHelper;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DocumentObject;
@@ -103,6 +106,33 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         counter.setTextSize(dp(10));
     }
 
+    private boolean mainNavigation;
+    private boolean hideLabel;
+    private float counterCenterY = dpf2(10);
+
+    /** Only the main pager uses the Material 3 insets. Attachment and story tabs keep their own layout. */
+    public void applyMainNavigationStyle() {
+        mainNavigation = true;
+        hideLabel = ExteraConfig.getHideNavigationBarLabels();
+        textView.setVisibility(hideLabel ? GONE : VISIBLE);
+        setContentDescription(textView.getText());
+        textView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (MainTabsUiHelper.isMaterial3NavigationBar()) {
+            MainTabsUiHelper.applyMaterial3MainTabStyle(textView);
+            defaultTextPaint.set(textView.getPaint());
+        }
+        counterCenterY = MainTabsUiHelper.getMainTabCounterCenterY(true);
+        ((LayoutParams) imageView.getLayoutParams()).topMargin = dp(MainTabsUiHelper.getMainTabIconTopDp());
+        if (backupImageView != null) {
+            ((LayoutParams) backupImageView.getLayoutParams()).topMargin = dp(MainTabsUiHelper.getMainTabAvatarTopDp());
+        }
+        requestLayout();
+    }
+
+    public float getIndicatorWidth() {
+        return hasVisualWidth && visualWidth > 0 ? visualWidth : getWidth();
+    }
+
     private boolean hasVisualWidth;
     private float visualWidth;
     public void setVisualWidth(float width) {
@@ -124,6 +154,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (hasVisualWidth) {
             final float offset = (visualWidth - getMeasuredWidth()) / 2f;
             imageView.setTranslationX(offset);
+            if (mainNavigation && backupImageView != null) backupImageView.setTranslationX(offset);
             textView.setTranslationX(offset);
         }
     }
@@ -177,7 +208,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
             final float gap = dpf2(1.33f);
             final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = dpf2(10);
+            final float cy = counterCenterY;
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
@@ -231,6 +262,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void setSelected(boolean selected, boolean animated) {
+        if (mainNavigation) super.setSelected(selected);
         isSelectedAnimator.setValue(selected, animated);
         checkPlayAnimation(animated);
 
@@ -586,6 +618,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth() {
+        if (hideLabel) return MainTabsUiHelper.getMainTabIconOnlyWidth();
         return defaultTextPaint.measureText(textView.getText().toString());
     }
 
@@ -593,6 +626,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth(float textSizeDp) {
+        if (hideLabel) return MainTabsUiHelper.getMainTabIconOnlyWidth();
         if (scaledTextPaint == null) {
             scaledTextPaint = new TextPaint(defaultTextPaint);
         }

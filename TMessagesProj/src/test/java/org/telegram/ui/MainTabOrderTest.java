@@ -37,6 +37,27 @@ public class MainTabOrderTest {
         assertFalse(needsMotion(true, 30, 120, 160, 240, 160, 240));
     }
 
+    @Test public void swipingInEitherDirectionStretchesTheLeadingEdgeWithoutLosingWidth() {
+        for (int step = 0; step <= 100; step++) {
+            float t = step / 100f;
+            float left = gestureEdge(0, 80, t, false);
+            float right = gestureEdge(80, 160, t, true);
+            assertTrue(right - left >= 79.99f);
+            assertEquals(160 - right, gestureEdge(80, 0, t, false), .001f);
+            assertEquals(160 - left, gestureEdge(160, 80, t, true), .001f);
+        }
+        assertEquals(0, gestureEdge(0, 80, -.02f, true), .001f);
+        assertEquals(80, gestureEdge(0, 80, 1.02f, false), .001f);
+    }
+
+    @Test public void springReversalsKeepThePillVisibleAndInsideTheBar() {
+        assertEquals(44, visibleWidth(52, 48, 80, 320, 44), .001f);
+        assertEquals(30, visibleWidth(52, 52, 30, 320, 44), .001f);
+        assertEquals(20, visibleWidth(52, 52, 80, 20, 44), .001f);
+        assertEquals(120, visibleWidth(68, 188, 80, 320, 44), .001f);
+        assertEquals(320, visibleWidth(-40, 350, 80, 320, 44), .001f);
+    }
+
     @Test public void allDistinctPairsSlideAndRepeatedSelectionStaysStill() {
         for (int from = 0; from < COUNT; from++) {
             for (int to = 0; to < COUNT; to++) {

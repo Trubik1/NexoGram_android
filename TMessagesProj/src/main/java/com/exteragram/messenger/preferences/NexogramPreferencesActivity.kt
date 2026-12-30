@@ -7,9 +7,13 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import com.exteragram.messenger.preferences.NexogramSetting as ItemId
 import com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper
-import com.radolyn.ayugram.nexogram.NexogramArchiveDb
+import com.radolyn.ayugram.nexogram.NexogramArchiveClient
+import com.radolyn.ayugram.nexogram.NexogramArchiveView
 import com.radolyn.ayugram.nexogram.NexogramDictationSettingsSheet
 import com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic
+import com.radolyn.ayugram.nexogram.NexogramDesignStudio
+import com.radolyn.ayugram.nexogram.NexogramStudioSession
+import org.telegram.ui.QrShare.QrSapphire
 import com.radolyn.ayugram.nexogram.NexogramCloudClient
 import com.radolyn.ayugram.nexogram.NexogramConfig
 import com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper
@@ -61,8 +65,9 @@ class NexogramPreferencesActivity private constructor(
             if (setting == ItemId.DELETE_SHATTER_COUNT && NexogramConfig.getDeleteAnimationStyle() != NexogramConfig.DELETE_ANIM_SHATTER) continue
             when (setting) {
                 ItemId.SEND_READ -> items.add(UItem.asShadow("Режим призрака временно скрывает прочтение, набор текста и статус в сети. После выключения вернутся ваши настройки."))
+                ItemId.ELAPSED_TIME -> startGroup(items, "Сообщения и статус")
                 ItemId.BLACK_HOLE_DELETE -> startGroup(items, "Удаление сообщений")
-                ItemId.LOCAL_PREMIUM -> startGroup(items, "Оформление")
+                ItemId.LOCAL_PREMIUM -> startGroup(items, "Профиль")
                 ItemId.AUTO_REPLIES -> startGroup(items, "Автоматизация")
                 ItemId.ANTI_TTL -> startGroup(items, "Исчезающие медиа")
                 ItemId.VAULT_PIN -> startGroup(items, "Сейф")
@@ -103,6 +108,10 @@ class NexogramPreferencesActivity private constructor(
             ItemId.STORY_GHOST -> toggle("Скрывать просмотр историй", NexogramConfig.isStoryGhostMode())
             ItemId.MARK_READ_AFTER_SEND -> toggle("Отмечать чат прочитанным после ответа", NexogramConfig.isMarkReadAfterSend())
 
+            ItemId.DESIGN_STUDIO -> uButton(id, getString(R.string.NexogramStudioTitle),
+                R.drawable.msg_palette, subtext = NexogramDesignStudio.summary())
+            ItemId.QR_LOGO -> uButton(id, getString(R.string.NexogramQrLogo),
+                R.drawable.msg_qrcode, subtext = "Sapphire · " + NexogramConfig.getQrStyle().title)
             ItemId.ELAPSED_TIME -> UItem.asCheck(id, getString(R.string.NexogramElapsedTime),
                 getString(R.string.NexogramElapsedTimeHint), true).setChecked(NexogramConfig.isElapsedTimeEnabled())
             ItemId.SHOW_GIFT_CAPTIONS -> toggle("Подписи под подарками", NexogramConfig.isShowGiftCaptions())
@@ -120,7 +129,7 @@ class NexogramPreferencesActivity private constructor(
 
             ItemId.SAVE_DELETED -> toggle("Сохранять удалённые сообщения", NexogramConfig.isSaveDeletedMessages())
             ItemId.SAVE_EDITED -> toggle("Сохранять историю правок", NexogramConfig.isSaveEditedMessages())
-            ItemId.VIEW_ARCHIVE -> action("Открыть архив", NexogramArchiveDb.getInstance().getTotalCount().toString())
+            ItemId.VIEW_ARCHIVE -> action(getString(R.string.NexogramArchiveTitle), getString(R.string.NexogramArchiveSyncHint))
             ItemId.ANTI_TTL -> toggle("Сохранять исчезающие медиа", NexogramConfig.isAntiTtlEnabled())
             ItemId.ANTI_TTL_ARCHIVE -> action("Сохранённые медиа", NexogramAntiTtlHelper.getSavedCount().toString())
             ItemId.VAULT_PIN -> action("ПИН-код сейфа", configured(NexogramConfig.hasVaultPin()))
@@ -186,10 +195,12 @@ class NexogramPreferencesActivity private constructor(
             }
             ItemId.SAVE_DELETED -> {
                 NexogramConfig.setSaveDeletedMessages(!NexogramConfig.isSaveDeletedMessages())
+                NexogramArchiveClient.request(currentAccount, true)
                 listView.adapter?.update(true)
             }
             ItemId.SAVE_EDITED -> {
                 NexogramConfig.setSaveEditedMessages(!NexogramConfig.isSaveEditedMessages())
+                NexogramArchiveClient.request(currentAccount, true)
                 listView.adapter?.update(true)
             }
             ItemId.HIDE_FORWARD_AUTHOR -> {
@@ -200,28 +211,18 @@ class NexogramPreferencesActivity private constructor(
                 NexogramConfig.setDisableAds(!NexogramConfig.isDisableAds())
                 listView.adapter?.update(true)
             }
-            ItemId.VIEW_ARCHIVE -> showArchiveDialog()
-            ItemId.CLEAR_ARCHIVE -> {
-                val activity = parentActivity ?: return
-                AlertDialog.Builder(activity)
-                    .setTitle("Очистить локальный архив?")
-                    .setMessage("С этого устройства будут удалены сохранённые сообщения и история правок. Отменить это действие нельзя.")
-                    .setNegativeButton("Отмена", null)
-                    .setPositiveButton("Очистить") { _, _ ->
-                        NexogramArchiveDb.getInstance().clearAll()
-                        Toast.makeText(activity, "Локальный архив очищен", Toast.LENGTH_SHORT).show()
-                        listView.adapter?.update(true)
-                    }
-                    .show()
-            }
+            ItemId.VIEW_ARCHIVE -> NexogramArchiveView.open(this, 0L)
+            ItemId.CLEAR_ARCHIVE -> NexogramArchiveView.confirmClear(this, false)
             ItemId.CLOUD_URL -> showInputDialog("URL облачного сервера", NexogramConfig.getCloudUrl(), false) { v ->
                 NexogramConfig.setCloudUrl(v)
                 NexogramCloudClient.getInstance(parentActivity).setServerUrl(v)
+                NexogramArchiveClient.request(currentAccount, true)
                 listView.adapter?.update(true)
             }
             ItemId.CLOUD_TOKEN -> showInputDialog("Токен сервера (SYNC_AUTH_TOKEN)", NexogramConfig.getCloudToken(), true) { v ->
                 NexogramConfig.setCloudToken(v)
                 NexogramCloudClient.getInstance(parentActivity).setAuthToken(v)
+                NexogramArchiveClient.request(currentAccount, true)
                 listView.adapter?.update(true)
             }
             ItemId.ALWAYS_ONLINE -> {
@@ -344,9 +345,9 @@ class NexogramPreferencesActivity private constructor(
             ItemId.DICTATION -> NexogramDictationSettingsSheet.show(parentActivity ?: return, resourceProvider) {
                 listView.adapter?.update(true)
             }
-            ItemId.VOICE_RECORD_COLOR -> {
-                showVoiceRecordColorDialog()
-            }
+            ItemId.DESIGN_STUDIO -> presentFragment(NexogramDesignStudio())
+            ItemId.QR_LOGO -> QrSapphire.show(this) { listView.adapter?.update(true) }
+            ItemId.VOICE_RECORD_COLOR -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.RECORDING))
             ItemId.CHECK_UPDATES -> {
                 val act = parentActivity
                 if (act != null) {
@@ -451,125 +452,6 @@ class NexogramPreferencesActivity private constructor(
                     6 -> NexogramConfig.setAlwaysOnline24x7(false)
                 }
                 Toast.makeText(ctx, NexogramConfig.getAlwaysOnlineStatusSummary(), Toast.LENGTH_SHORT).show()
-                listView.adapter?.update(true)
-            }
-            .show()
-    }
-
-    private fun showArchiveDialog() {
-        val ctx = parentActivity ?: return
-        val entries = NexogramArchiveDb.getInstance().getRecentAllEntries(60)
-        if (entries.isEmpty()) {
-            AlertDialog.Builder(ctx)
-                .setTitle("Архив удалённых и правок")
-                .setMessage("Пока нет сохранённых удалённых или изменённых сообщений.")
-                .setPositiveButton("Закрыть", null)
-                .show()
-            return
-        }
-        val scroll = android.widget.ScrollView(ctx)
-        val container = LinearLayout(ctx)
-        container.orientation = LinearLayout.VERTICAL
-        val pad = AndroidUtilities.dp(14f)
-        container.setPadding(pad, AndroidUtilities.dp(6f), pad, AndroidUtilities.dp(6f))
-
-        val cardBg = Theme.getColor(Theme.key_windowBackgroundGray)
-        val textCol = Theme.getColor(Theme.key_dialogTextBlack)
-        val subCol = Theme.getColor(Theme.key_dialogTextGray3)
-        val accentCol = Theme.getColor(Theme.key_dialogTextBlue2)
-        val mc = org.telegram.messenger.MessagesController.getInstance(currentAccount)
-
-        for (entry in entries) {
-            val card = LinearLayout(ctx)
-            card.orientation = LinearLayout.VERTICAL
-            val bg = android.graphics.drawable.GradientDrawable()
-            bg.setColor(cardBg)
-            bg.cornerRadius = AndroidUtilities.dp(16f).toFloat()
-            card.background = bg
-            card.setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(10f), AndroidUtilities.dp(12f), AndroidUtilities.dp(10f))
-
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.bottomMargin = AndroidUtilities.dp(8f)
-
-            val headerRow = LinearLayout(ctx)
-            headerRow.orientation = LinearLayout.HORIZONTAL
-            headerRow.gravity = android.view.Gravity.CENTER_VERTICAL
-
-            val avatarView = org.telegram.ui.Components.BackupImageView(ctx)
-            avatarView.setRoundRadius(AndroidUtilities.dp(18f))
-            val avatarDrawable = org.telegram.ui.Components.AvatarDrawable()
-            var chatTitle = "Чат ${entry.dialogId}"
-            if (entry.dialogId > 0) {
-                val user = mc.getUser(entry.dialogId)
-                if (user != null) {
-                    chatTitle = org.telegram.messenger.UserObject.getUserName(user)
-                    avatarDrawable.setInfo(currentAccount, user)
-                    avatarView.setForUserOrChat(user, avatarDrawable)
-                } else {
-                    avatarDrawable.setInfo(entry.dialogId, "?", "")
-                    avatarView.setImageDrawable(avatarDrawable)
-                }
-            } else {
-                val chat = mc.getChat(-entry.dialogId)
-                if (chat != null) {
-                    chatTitle = chat.title ?: chatTitle
-                    avatarDrawable.setInfo(currentAccount, chat)
-                    avatarView.setForUserOrChat(chat, avatarDrawable)
-                } else {
-                    avatarDrawable.setInfo(-entry.dialogId, "#", "")
-                    avatarView.setImageDrawable(avatarDrawable)
-                }
-            }
-            val avLp = LinearLayout.LayoutParams(AndroidUtilities.dp(34f), AndroidUtilities.dp(34f))
-            avLp.rightMargin = AndroidUtilities.dp(10f)
-            headerRow.addView(avatarView, avLp)
-
-            val metaCol = LinearLayout(ctx)
-            metaCol.orientation = LinearLayout.VERTICAL
-            metaCol.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-
-            val titleTv = android.widget.TextView(ctx)
-            titleTv.text = chatTitle
-            titleTv.textSize = 13.5f
-            titleTv.setTextColor(textCol)
-            titleTv.typeface = AndroidUtilities.bold()
-            titleTv.setSingleLine()
-            titleTv.ellipsize = android.text.TextUtils.TruncateAt.END
-            metaCol.addView(titleTv)
-
-            val subTv = android.widget.TextView(ctx)
-            val kindLabel = if (entry.kind == "deleted") "УДАЛЕНО" else "ИЗМЕНЕНО"
-            subTv.text = "$kindLabel · ${entry.timeStr}"
-            subTv.textSize = 11.5f
-            subTv.setTextColor(if (entry.kind == "deleted") 0xFFEF4444.toInt() else accentCol)
-            subTv.typeface = AndroidUtilities.bold()
-            metaCol.addView(subTv)
-
-            headerRow.addView(metaCol)
-            card.addView(headerRow)
-
-            val bodyTv = android.widget.TextView(ctx)
-            bodyTv.text = if (entry.kind == "deleted") {
-                if (entry.text.isEmpty()) "[Медиафайл]" else entry.text
-            } else {
-                "Было: ${entry.text}\nСтало: ${entry.newText}"
-            }
-            bodyTv.textSize = 13.5f
-            bodyTv.setTextColor(textCol)
-            bodyTv.setPadding(0, AndroidUtilities.dp(6f), 0, 0)
-            card.addView(bodyTv)
-
-            container.addView(card, lp)
-        }
-        scroll.addView(container)
-
-        AlertDialog.Builder(ctx)
-            .setTitle("Архив удалёнок (${entries.size})")
-            .setView(scroll)
-            .setPositiveButton("Закрыть", null)
-            .setNegativeButton("Очистить") { _, _ ->
-                NexogramArchiveDb.getInstance().clearAll()
-                Toast.makeText(ctx, "Локальный архив очищен", Toast.LENGTH_SHORT).show()
                 listView.adapter?.update(true)
             }
             .show()
@@ -739,22 +621,87 @@ class NexogramPreferencesActivity private constructor(
     private fun showDeleteAnimationPicker() {
         val ctx = context ?: return
         val options = arrayOf(
-            "Отключено",
-            "1. Распад в пыль (Thanos)",
-            "2. Кристальные осколки (Shatter)",
-            "3. Отклеивание стикера (Sticker Peel)",
-            "4. Пиксельные блоки (Pixel Blocks)",
-            "5. Гравитационный песок (Gravity Sand)"
+            "Отключено" to "Обычное мгновенное исчезновение без эффекта.",
+            "1. Распад в пыль (Thanos)" to "Сообщение рассыпается на пылинки слева направо.",
+            "2. Кристальные осколки" to "Пузырь разбивается на стеклянные треугольники с бликом.",
+            "3. Отклеивание стикера" to "Сообщение сворачивается и отклеивается с тенью.",
+            "4. Пиксельные блоки" to "Крупные квадратные тайлы разлетаются и падают вниз.",
+            "5. Гравитационный песок" to "Сообщение осыпается снизу вверх, как мелкий песок."
         )
-        val dlg = AlertDialog.Builder(ctx)
+        var selected = NexogramConfig.getDeleteAnimationStyle().coerceIn(0, options.lastIndex)
+        val pad = AndroidUtilities.dp(18f)
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, AndroidUtilities.dp(10f), pad, AndroidUtilities.dp(4f))
+        }
+
+        val preview = com.radolyn.ayugram.nexogram.NexogramDeletePreviewView(ctx, selected)
+        root.addView(preview, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            AndroidUtilities.dp(116f)
+        ))
+
+        val descTv = android.widget.TextView(ctx).apply {
+            text = options[selected].second + " (нажмите на превью, чтобы повторить)"
+            textSize = 12.5f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
+            setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(10f))
+        }
+        root.addView(descTv)
+
+        val rows = ArrayList<android.widget.TextView>()
+        val accent = Theme.getColor(Theme.key_featuredStickers_addButton)
+        val textPri = Theme.getColor(Theme.key_dialogTextBlack)
+        val cardBg = Theme.getColor(Theme.key_windowBackgroundGray)
+
+        fun refreshRows() {
+            for (i in rows.indices) {
+                val tv = rows[i]
+                val active = i == selected
+                val bg = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = AndroidUtilities.dp(12f).toFloat()
+                    setColor(if (active) androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 38) else cardBg)
+                    if (active) setStroke(AndroidUtilities.dp(1.4f), accent)
+                }
+                tv.background = bg
+                tv.setTextColor(if (active) accent else textPri)
+                tv.text = (if (active) "●  " else "○  ") + options[i].first
+            }
+            descTv.text = options[selected].second + " (нажмите на превью, чтобы повторить)"
+        }
+
+        for (i in options.indices) {
+            val tv = android.widget.TextView(ctx).apply {
+                textSize = 14f
+                typeface = AndroidUtilities.bold()
+                setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(10f), AndroidUtilities.dp(14f), AndroidUtilities.dp(10f))
+                setOnClickListener {
+                    selected = i
+                    preview.setStyle(i)
+                    refreshRows()
+                }
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = AndroidUtilities.dp(6f)
+            }
+            rows.add(tv)
+            root.addView(tv, lp)
+        }
+        refreshRows()
+
+        val scroll = android.widget.ScrollView(ctx).apply { addView(root) }
+        AlertDialog.Builder(ctx)
             .setTitle("Анимация удаления сообщений")
-            .setItems(options) { _, which ->
-                NexogramConfig.setDeleteAnimationStyle(which)
+            .setView(scroll)
+            .setPositiveButton("Выбрать") { _, _ ->
+                NexogramConfig.setDeleteAnimationStyle(selected)
                 listView.adapter?.update(true)
             }
-            .setNegativeButton("Закрыть", null)
-            .create()
-        dlg.show()
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun showShatterCountDialog() {
@@ -796,157 +743,6 @@ class NexogramPreferencesActivity private constructor(
             .setNegativeButton("Отмена", null)
             .create()
         dlg.show()
-    }
-
-    private fun showVoiceRecordColorDialog() {
-        val ctx = parentActivity ?: return
-        var selectedColor = NexogramConfig.getVoiceRecordColor()
-        val wheelHsv = floatArrayOf(270f, 0.72f, 0.96f)
-        if (selectedColor != 0) {
-            android.graphics.Color.colorToHSV(selectedColor or -0x1000000, wheelHsv)
-        }
-
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
-            setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(14f), AndroidUtilities.dp(20f), AndroidUtilities.dp(8f))
-        }
-
-        // Live preview bar mimicking "Голосовой ввод..." glow pill
-        val previewTv = android.widget.TextView(ctx).apply {
-            text = "Голосовой ввод..."
-            textSize = 14f
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(11f), AndroidUtilities.dp(16f), AndroidUtilities.dp(11f))
-            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-        }
-        val previewBg = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = AndroidUtilities.dp(22f).toFloat()
-        }
-        previewTv.background = previewBg
-        root.addView(previewTv, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0f, 0f, 0f, 12f))
-
-        val statusTv = android.widget.TextView(ctx).apply {
-            textSize = 13f
-            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
-            gravity = android.view.Gravity.CENTER
-        }
-        root.addView(statusTv, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0f, 0f, 0f, 10f))
-
-        val updatePreview = {
-            val active = if (selectedColor == 0) Theme.getColor(Theme.key_featuredStickers_addButton) else (selectedColor or -0x1000000)
-            previewBg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(active, 38))
-            previewBg.setStroke(AndroidUtilities.dp(1.8f), active)
-            statusTv.text = NexogramVoiceColorLogic.formatVoiceColorLabel(selectedColor)
-        }
-
-        // Preset color swatches
-        val presets = intArrayOf(
-            0,
-            NexogramVoiceColorLogic.COLOR_VIOLET,
-            NexogramVoiceColorLogic.COLOR_PINK,
-            NexogramVoiceColorLogic.COLOR_EMERALD,
-            NexogramVoiceColorLogic.COLOR_GOLD,
-            NexogramVoiceColorLogic.COLOR_CRIMSON,
-            NexogramVoiceColorLogic.COLOR_SKY
-        )
-        val swatchRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER
-        }
-        for (c in presets) {
-            val dot = View(ctx)
-            val bg = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                val fill = if (c == 0) Theme.getColor(Theme.key_featuredStickers_addButton) else c
-                setColor(fill)
-                setStroke(AndroidUtilities.dp(2f), if (c == 0) 0x80FFFFFF.toInt() else 0x40FFFFFF)
-            }
-            dot.background = bg
-            dot.setOnClickListener {
-                selectedColor = c
-                if (c != 0) {
-                    android.graphics.Color.colorToHSV(c, wheelHsv)
-                }
-                updatePreview()
-            }
-            swatchRow.addView(dot, org.telegram.ui.Components.LayoutHelper.createLinear(32, 32, 4f, 0f, 4f, 0f))
-        }
-        root.addView(swatchRow, org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, 36, 0f, 0f, 0f, 12f))
-
-        // Interactive Color Wheel
-        val wheelView = object : View(ctx) {
-            private val wPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            private val sPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            private val kPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            private val kStroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                style = android.graphics.Paint.Style.STROKE
-                strokeWidth = AndroidUtilities.dpf2(2.2f)
-                color = -0x1
-            }
-            private var lastSz = -1
-
-            override fun onDraw(canvas: android.graphics.Canvas) {
-                val sz = Math.min(width, height)
-                if (sz <= 0) return
-                val cx = width / 2f
-                val cy = height / 2f
-                val r = sz / 2f - AndroidUtilities.dp(8f)
-                if (lastSz != sz) {
-                    lastSz = sz
-                    val cols = intArrayOf(-0x10000, -0x100, -0xff0100, -0xff0001, -0xffff01, -0xff01, -0x10000)
-                    wPaint.shader = android.graphics.SweepGradient(cx, cy, cols, null)
-                    sPaint.shader = android.graphics.RadialGradient(cx, cy, r, -0x1, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP)
-                }
-                canvas.drawCircle(cx, cy, r, wPaint)
-                canvas.drawCircle(cx, cy, r, sPaint)
-
-                val rad = Math.toRadians(wheelHsv[0].toDouble())
-                val kx = cx + (Math.cos(rad) * wheelHsv[1] * r).toFloat()
-                val ky = cy + (Math.sin(rad) * wheelHsv[1] * r).toFloat()
-                kPaint.color = android.graphics.Color.HSVToColor(wheelHsv)
-                canvas.drawCircle(kx, ky, AndroidUtilities.dp(10f).toFloat(), kPaint)
-                canvas.drawCircle(kx, ky, AndroidUtilities.dp(10f).toFloat(), kStroke)
-            }
-
-            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-                val act = event.actionMasked
-                if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_MOVE || act == android.view.MotionEvent.ACTION_UP) {
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    val cx = width / 2f
-                    val cy = height / 2f
-                    val r = Math.min(width, height) / 2f - AndroidUtilities.dp(8f)
-                    val dx = event.x - cx
-                    val dy = event.y - cy
-                    val dist = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                    var ang = Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble()))
-                    if (ang < 0) ang += 360.0
-                    wheelHsv[0] = ang.toFloat()
-                    wheelHsv[1] = Math.min(1f, dist / Math.max(1f, r))
-                    selectedColor = android.graphics.Color.HSVToColor(wheelHsv)
-                    invalidate()
-                    updatePreview()
-                    return true
-                }
-                return super.onTouchEvent(event)
-            }
-        }
-        root.addView(wheelView, org.telegram.ui.Components.LayoutHelper.createLinear(200, 200, android.view.Gravity.CENTER_HORIZONTAL, 0, 0, 0, 8))
-        updatePreview()
-
-        AlertDialog.Builder(ctx)
-            .setTitle("Цвет записи голосовых")
-            .setView(root)
-            .setPositiveButton("Сохранить") { _, _ ->
-                NexogramConfig.setVoiceRecordColor(selectedColor)
-                listView.adapter?.update(true)
-            }
-            .setNeutralButton("По теме") { _, _ ->
-                NexogramConfig.setVoiceRecordColor(0)
-                listView.adapter?.update(true)
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
     }
 
     private fun showScheduledOnlineCloudDialog() {

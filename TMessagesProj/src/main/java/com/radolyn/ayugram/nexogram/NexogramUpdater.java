@@ -594,13 +594,24 @@ public final class NexogramUpdater {
         FrameLayout screenRoot = new FrameLayout(activity);
         screenRoot.setClipChildren(false);
         screenRoot.setClipToPadding(false);
-        int sidePad = AndroidUtilities.dp(22f);
+        int sidePad = AndroidUtilities.dp(16f);
         screenRoot.setPadding(sidePad, AndroidUtilities.dp(24f), sidePad, AndroidUtilities.dp(24f));
 
-        // Rounded Liquid Glass card container
-        FrameLayout glassCard = new FrameLayout(activity);
-        glassCard.setClipToOutline(true);
+        // Rounded Liquid Glass card container — measures backdrop & overlay to match content height exactly
+        final LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padH = AndroidUtilities.dp(20f);
+        content.setPadding(padH, AndroidUtilities.dp(20f), padH, AndroidUtilities.dp(18f));
+
+        final ImageView blurBackdrop = new ImageView(activity);
+        blurBackdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        blurBackdrop.setVisibility(View.INVISIBLE);
+
         final float cardRadius = AndroidUtilities.dpf2(28f);
+        final View glassOverlay = new LiquidGlassSurfaceView(activity, cardRadius, isDark);
+
+        FrameLayout glassCard = NexogramUpdateUi.card(activity, content, blurBackdrop, glassOverlay);
+        glassCard.setClipToOutline(true);
         glassCard.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
@@ -608,88 +619,28 @@ public final class NexogramUpdater {
             }
         });
 
-        // 1) Real blurred snapshot of the Activity window right behind the card
-        ImageView blurBackdrop = new ImageView(activity);
-        blurBackdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        blurBackdrop.setVisibility(View.INVISIBLE);
-        glassCard.addView(blurBackdrop, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // 2) Frosted Liquid Glass tint + specular gradient + crisp reflective rim
-        View glassOverlay = new LiquidGlassSurfaceView(activity, cardRadius, isDark);
-        glassCard.addView(glassOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // 3) Card content
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int padH = AndroidUtilities.dp(20f);
-        content.setPadding(padH, AndroidUtilities.dp(20f), padH, AndroidUtilities.dp(18f));
-
-        // Top row: pill badge + gradient download icon + minimize button
-        LinearLayout topRow = new LinearLayout(activity);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        LinearLayout badgeWrap = new LinearLayout(activity);
-        badgeWrap.setOrientation(LinearLayout.HORIZONTAL);
-        badgeWrap.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(isDark ? 0x26FFFFFF : 0x66FFFFFF);
-        badgeBg.setStroke(Math.max(1, AndroidUtilities.dp(0.8f)), isDark ? 0x33FFFFFF : 0x44000000);
-        badgeBg.setCornerRadius(AndroidUtilities.dp(999f));
-        badgeWrap.setBackground(badgeBg);
-        badgeWrap.setPadding(AndroidUtilities.dp(10f), AndroidUtilities.dp(5f), AndroidUtilities.dp(12f), AndroidUtilities.dp(5f));
-
-        View dot = new View(activity);
-        GradientDrawable dotBg = new GradientDrawable();
-        dotBg.setShape(GradientDrawable.OVAL);
-        dotBg.setColor(0xFF3FA4FF);
-        dot.setBackground(dotBg);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(AndroidUtilities.dp(7f), AndroidUtilities.dp(7f));
-        dotLp.setMargins(0, 0, AndroidUtilities.dp(7f), 0);
-        badgeWrap.addView(dot, dotLp);
-
-        TextView badge = new TextView(activity);
-        badge.setText("NEXOGRAM  •  " + initial.versionName + " (#" + initial.versionCode + ")");
-        badge.setTextSize(11f);
-        badge.setLetterSpacing(0.05f);
-        badge.setTypeface(AndroidUtilities.bold());
-        badge.setTextColor(isDark ? 0xFFE6EDF7 : 0xFF1E293B);
-        badgeWrap.addView(badge);
-        topRow.addView(badgeWrap, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        topRow.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
-
-        View heroIcon = createUpdateHeroIconView(activity);
-        topRow.addView(heroIcon, new LinearLayout.LayoutParams(AndroidUtilities.dp(26f), AndroidUtilities.dp(26f)));
-        content.addView(topRow);
-
-        // Title
+        // The card measures its own scrollable content, with no extra banner or footer space.
         TextView title = new TextView(activity);
         title.setText("Доступно обновление");
         title.setTextSize(22f);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(isDark ? 0xFFFFFFFF : 0xFF0F172A);
-        title.setPadding(0, AndroidUtilities.dp(14f), 0, AndroidUtilities.dp(12f));
+        title.setPadding(0, 0, 0, AndroidUtilities.dp(12f));
         content.addView(title);
 
         // Section label
         TextView whatsNewLbl = new TextView(activity);
         whatsNewLbl.setText("ЧТО НОВОГО");
-        whatsNewLbl.setTextSize(11f);
-        whatsNewLbl.setLetterSpacing(0.08f);
+        whatsNewLbl.setTextSize(13f);
         whatsNewLbl.setTypeface(AndroidUtilities.bold());
-        whatsNewLbl.setTextColor(isDark ? 0xAACBD5E1 : 0xAA334155);
+
         whatsNewLbl.setPadding(0, 0, 0, AndroidUtilities.dp(7f));
         content.addView(whatsNewLbl);
 
         // Changelog
         TextView body = new TextView(activity);
         body.setText(initial.changelog);
-        body.setTextSize(13.5f);
-        body.setTextColor(isDark ? 0xEDF1F5F9 : 0xFF1E293B);
+
         body.setLineSpacing(AndroidUtilities.dp(3.5f), 1.0f);
         content.addView(body);
 
@@ -703,7 +654,8 @@ public final class NexogramUpdater {
 
         // In-app wavy progress bar (shown when active/paused/error/ready)
         NexogramM3Ui.WavyProgressView progressBar = new NexogramM3Ui.WavyProgressView(
-                activity, 0xFF3FA4FF, isDark ? 0x33FFFFFF : 0x220F172A);
+                activity, new NexogramUpdateStyle(NexogramConfig.getDesign(), isDark).progress,
+                isDark ? 0x33FFFFFF : 0x220F172A);
         LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(20f));
         progLp.setMargins(0, 0, 0, AndroidUtilities.dp(6f));
@@ -715,21 +667,14 @@ public final class NexogramUpdater {
         metaRow.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView statusText = new TextView(activity);
-        statusText.setTextSize(12f);
-        statusText.setTextColor(isDark ? 0xCCB6C2D4 : 0xCC334155);
+
         statusText.setLineSpacing(AndroidUtilities.dp(1.5f), 1.0f);
         metaRow.addView(statusText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView sizeChip = new TextView(activity);
-        sizeChip.setText("Размер: ~88 МБ");
-        sizeChip.setTextSize(11f);
+        sizeChip.setVisibility(View.GONE);
         sizeChip.setTypeface(AndroidUtilities.bold());
-        sizeChip.setTextColor(isDark ? 0xFFE2E8F0 : 0xFF334155);
-        GradientDrawable sizeBg = new GradientDrawable();
-        sizeBg.setColor(isDark ? 0x24FFFFFF : 0x220F172A);
-        sizeBg.setStroke(Math.max(1, AndroidUtilities.dp(0.7f)), isDark ? 0x26FFFFFF : 0x180F172A);
-        sizeBg.setCornerRadius(AndroidUtilities.dp(8f));
-        sizeChip.setBackground(sizeBg);
+
         sizeChip.setPadding(AndroidUtilities.dp(8f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f), AndroidUtilities.dp(4f));
         LinearLayout.LayoutParams sizeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -737,43 +682,24 @@ public final class NexogramUpdater {
         metaRow.addView(sizeChip, sizeLp);
         content.addView(metaRow);
 
-        // 50/50 glass buttons
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout actions = new NexogramUpdateUi.Actions(activity);
         actions.setPadding(0, AndroidUtilities.dp(16f), 0, 0);
 
         TextView btnSecondary = new TextView(activity);
-        btnSecondary.setTextSize(14.5f);
+
         btnSecondary.setTypeface(AndroidUtilities.bold());
         btnSecondary.setGravity(Gravity.CENTER);
-        btnSecondary.setTextColor(isDark ? 0xFFF1F5F9 : 0xFF1E293B);
-        GradientDrawable secBg = new GradientDrawable();
-        secBg.setColor(isDark ? 0x26FFFFFF : 0x220F172A);
-        secBg.setStroke(Math.max(1, AndroidUtilities.dp(0.9f)), isDark ? 0x38FFFFFF : 0x220F172A);
-        secBg.setCornerRadius(AndroidUtilities.dp(15f));
-        btnSecondary.setBackground(secBg);
-        actions.addView(btnSecondary, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(46f), 1f));
+        actions.addView(btnSecondary, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         actions.addView(new View(activity), new LinearLayout.LayoutParams(AndroidUtilities.dp(10f), 1));
 
         TextView btnPrimary = new TextView(activity);
-        btnPrimary.setTextSize(14.5f);
+
         btnPrimary.setTypeface(AndroidUtilities.bold());
         btnPrimary.setGravity(Gravity.CENTER);
-        btnPrimary.setTextColor(0xFFFFFFFF);
-        GradientDrawable primBg = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFF28A3FF, 0xFF0A66E8}
-        );
-        primBg.setCornerRadius(AndroidUtilities.dp(15f));
-        primBg.setStroke(Math.max(1, AndroidUtilities.dp(0.8f)), 0x44FFFFFF);
-        btnPrimary.setBackground(primBg);
-        actions.addView(btnPrimary, new LinearLayout.LayoutParams(0, AndroidUtilities.dp(46f), 1f));
+        actions.addView(btnPrimary, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         content.addView(actions);
-
-        glassCard.addView(content, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        NexogramUpdateUi.style(isDark, whatsNewLbl, body, statusText, sizeChip, btnSecondary, btnPrimary);
 
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
@@ -788,12 +714,14 @@ public final class NexogramUpdater {
         if (win != null) {
             win.setBackgroundDrawable(new ColorDrawable(0x00000000));
             win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            win.setGravity(Gravity.CENTER);
             win.setDimAmount(isDark ? 0.34f : 0.28f);
             win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && NexogramConfig.getDesign().level(NexogramDesign.Level.BLUR) != 0) {
                 win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
                 WindowManager.LayoutParams wlp = win.getAttributes();
-                wlp.setBlurBehindRadius(AndroidUtilities.dp(24f));
+                wlp.setBlurBehindRadius(Math.round(NexogramConfig.getDesign().blur(AndroidUtilities.dp(24f))));
                 win.setAttributes(wlp);
             }
         }
@@ -802,7 +730,7 @@ public final class NexogramUpdater {
         screenRoot.setOnClickListener(v -> dlg.dismiss());
         glassCard.setOnClickListener(v -> { /* consume */ });
 
-        UpdateDialogViews dv = new UpdateDialogViews(activity, dlg, title, badge, progressBar, statusText, sizeChip, btnSecondary, btnPrimary, dotBg);
+        UpdateDialogViews dv = new UpdateDialogViews(activity, dlg, title, progressBar, statusText, sizeChip, btnSecondary, btnPrimary);
         activeDialogRef = new WeakReference<>(dlg);
         dialogViewsRef = new WeakReference<>(dv);
         dv.bind(initial);
@@ -832,7 +760,9 @@ public final class NexogramUpdater {
         glassCard.getLocationOnScreen(loc);
         Rect srcRect = new Rect(loc[0], loc[1], loc[0] + glassCard.getWidth(), loc[1] + glassCard.getHeight());
 
-        int scale = 4;
+        int scale = NexogramUpdateStyle.sampleScale(NexogramConfig.getDesign(),
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
+        if (scale == 0) return;
         int bw = Math.max(16, glassCard.getWidth() / scale);
         int bh = Math.max(16, glassCard.getHeight() / scale);
 
@@ -871,17 +801,17 @@ public final class NexogramUpdater {
 
     private static void applyFrostedBitmap(ImageView target, Bitmap bmp) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                target.setImageBitmap(bmp);
-                target.setRenderEffect(RenderEffect.createBlurEffect(22f, 22f, Shader.TileMode.CLAMP));
-            } else {
-                // Fast box-like downscale/upscale blur on API < 31
-                Bitmap tiny = Bitmap.createScaledBitmap(bmp, Math.max(8, bmp.getWidth() / 6), Math.max(8, bmp.getHeight() / 6), true);
-                Bitmap soft = Bitmap.createScaledBitmap(tiny, bmp.getWidth(), bmp.getHeight(), true);
-                tiny.recycle();
+            if (!target.isAttachedToWindow()) {
                 bmp.recycle();
-                target.setImageBitmap(soft);
+                return;
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                float blur = NexogramConfig.getDesign().blur(22f);
+                target.setRenderEffect(blur <= 0 ? null
+                        : RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+            }
+            // On older devices the snapshot already has the desired sample scale.
+            target.setImageBitmap(bmp);
             target.setAlpha(0f);
             target.setVisibility(View.VISIBLE);
             target.animate().alpha(1f).setDuration(180).start();
@@ -917,17 +847,17 @@ public final class NexogramUpdater {
             if (w != lastW || h != lastH) {
                 lastW = w;
                 lastH = h;
-                // Frosted translucent base (lets blurred backdrop shine through clearly!)
+                NexogramUpdateStyle style = new NexogramUpdateStyle(NexogramConfig.getDesign(), isDark);
                 fillPaint.setShader(new LinearGradient(
                         0f, 0f, 0f, h,
-                        isDark ? new int[]{0x9E19202B, 0xB8141A24} : new int[]{0xB8FFFFFF, 0xCCF1F5F9},
-                        null, Shader.TileMode.CLAMP));
+                        style.frosted(isDark ? 0xC819202B : 0xD4FFFFFF),
+                        style.frosted(isDark ? 0xD8141A24 : 0xE2F1F5F9), Shader.TileMode.CLAMP));
 
                 // Top-left Liquid Glass specular highlight
                 sheenPaint.setShader(new RadialGradient(
                         w * 0.18f, h * 0.06f, Math.max(w, h) * 0.75f,
-                        isDark ? new int[]{0x2E8BE9FD, 0x12FFFFFF, 0x00000000}
-                               : new int[]{0x44FFFFFF, 0x14FFFFFF, 0x00FFFFFF},
+                        isDark ? new int[]{0x12FFFFFF, 0x08FFFFFF, 0x00FFFFFF}
+                                : new int[]{0x36FFFFFF, 0x10FFFFFF, 0x00FFFFFF},
                         new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
 
                 // Crisp angled glass rim border
@@ -951,42 +881,34 @@ public final class NexogramUpdater {
         final Activity activity;
         final Dialog dialog;
         final TextView title;
-        final TextView badge;
         final NexogramM3Ui.WavyProgressView progressBar;
         final TextView statusText;
         final TextView sizeChip;
         final TextView btnSecondary;
         final TextView btnPrimary;
-        final GradientDrawable dotBg;
 
-        UpdateDialogViews(Activity activity, Dialog dialog, TextView title, TextView badge,
+        UpdateDialogViews(Activity activity, Dialog dialog, TextView title,
                           NexogramM3Ui.WavyProgressView progressBar, TextView statusText, TextView sizeChip,
-                          TextView btnSecondary, TextView btnPrimary, GradientDrawable dotBg) {
+                          TextView btnSecondary, TextView btnPrimary) {
             this.activity = activity;
             this.dialog = dialog;
             this.title = title;
-            this.badge = badge;
             this.progressBar = progressBar;
             this.statusText = statusText;
             this.sizeChip = sizeChip;
             this.btnSecondary = btnSecondary;
             this.btnPrimary = btnPrimary;
-            this.dotBg = dotBg;
         }
 
         void bind(NexogramUpdateState.Snapshot s) {
-            badge.setText("NEXOGRAM  •  " + s.versionName + " (#" + s.versionCode + ")");
             statusText.setText(s.statusLine());
-            if (s.totalBytes > 0L) {
-                sizeChip.setText("Размер: " + NexogramUpdateState.formatMegabytes(s.totalBytes));
-            } else {
-                sizeChip.setText("Размер: ~88 МБ");
-            }
+            boolean knownSize = NexogramUpdateStyle.showSize(s.totalBytes);
+            sizeChip.setVisibility(knownSize ? View.VISIBLE : View.GONE);
+            if (knownSize) sizeChip.setText(NexogramUpdateState.formatMegabytes(s.totalBytes));
 
             switch (s.status) {
                 case DOWNLOADING:
                     title.setText("Загрузка обновления");
-                    dotBg.setColor(0xFF3FA4FF);
                     progressBar.setVisibility(View.VISIBLE);
                     progressBar.setIndeterminate(s.totalBytes <= 0L);
                     progressBar.setProgress(s.percent() / 100f);
@@ -999,7 +921,6 @@ public final class NexogramUpdater {
 
                 case RETRYING:
                     title.setText("Восстановление связи");
-                    dotBg.setColor(0xFFF59E0B);
                     progressBar.setVisibility(View.VISIBLE);
                     progressBar.setIndeterminate(false);
                     progressBar.setProgress(s.percent() / 100f);
@@ -1012,7 +933,6 @@ public final class NexogramUpdater {
 
                 case PAUSED:
                     title.setText("Загрузка на паузе");
-                    dotBg.setColor(0xFFF59E0B);
                     progressBar.setVisibility(View.VISIBLE);
                     progressBar.setIndeterminate(false);
                     progressBar.setProgress(s.percent() / 100f);
@@ -1025,7 +945,6 @@ public final class NexogramUpdater {
 
                 case READY:
                     title.setText("Обновление готово");
-                    dotBg.setColor(0xFF2EE59D);
                     progressBar.setVisibility(View.VISIBLE);
                     progressBar.setIndeterminate(false);
                     progressBar.setProgress(1f);
@@ -1048,7 +967,6 @@ public final class NexogramUpdater {
 
                 case ERROR:
                     title.setText("Ошибка загрузки");
-                    dotBg.setColor(0xFFEF4444);
                     progressBar.setVisibility(s.downloadedBytes > 0L ? View.VISIBLE : View.GONE);
                     progressBar.setIndeterminate(false);
                     progressBar.setProgress(s.percent() / 100f);
@@ -1062,7 +980,6 @@ public final class NexogramUpdater {
                 case IDLE:
                 default:
                     title.setText("Доступно обновление");
-                    dotBg.setColor(0xFF3FA4FF);
                     progressBar.setVisibility(View.GONE);
                     btnSecondary.setText("Позже");
                     btnSecondary.setOnClickListener(v -> dialog.dismiss());
@@ -1081,13 +998,15 @@ public final class NexogramUpdater {
         final View root;
         final TextView label;
         final TextView action;
+        final TextView close;
         final View barFill;
         final View barTrack;
 
-        FloatingPillViews(View root, TextView label, TextView action, View barTrack, View barFill) {
+        FloatingPillViews(View root, TextView label, TextView action, TextView close, View barTrack, View barFill) {
             this.root = root;
             this.label = label;
             this.action = action;
+            this.close = close;
             this.barTrack = barTrack;
             this.barFill = barFill;
         }
@@ -1095,7 +1014,7 @@ public final class NexogramUpdater {
         void bind(Activity activity, NexogramUpdateState.Snapshot s) {
             String txt;
             String actTxt;
-            int accent = 0xFF3FA4FF;
+            int accent = NexogramConfig.getDesign().color(NexogramDesign.Slot.SLIDERS, 0xFF69B8FF);
             switch (s.status) {
                 case DOWNLOADING:
                     txt = "Обновление • " + s.percent() + "%";
@@ -1124,6 +1043,8 @@ public final class NexogramUpdater {
                 default:
                     return;
             }
+            close.setContentDescription(s.status == NexogramUpdateState.Status.READY ? "Закрыть" : "Отменить загрузку");
+            accent = NexogramDesign.readable(accent, 0xff293240, 4.5);
             label.setText(txt);
             action.setText(actTxt);
             action.setTextColor(accent);
@@ -1170,11 +1091,11 @@ public final class NexogramUpdater {
         LinearLayout pill = new LinearLayout(activity);
         pill.setTag(PILL_TAG);
         pill.setOrientation(LinearLayout.VERTICAL);
-        pill.setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(8f), AndroidUtilities.dp(14f), AndroidUtilities.dp(8f));
+        pill.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(8f));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xD6161D28);
+        bg.setColor(0xF0161D28);
         bg.setStroke(Math.max(1, AndroidUtilities.dp(1f)), 0x44FFFFFF);
-        bg.setCornerRadius(AndroidUtilities.dp(999f));
+        bg.setCornerRadius(AndroidUtilities.dp(24f));
         pill.setBackground(bg);
         pill.setElevation(AndroidUtilities.dp(10f));
 
@@ -1183,22 +1104,28 @@ public final class NexogramUpdater {
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView label = new TextView(activity);
-        label.setTextSize(12.5f);
+        label.setTextSize(14f);
+        label.setMaxLines(2);
+        label.setEllipsize(TextUtils.TruncateAt.END);
         label.setTypeface(AndroidUtilities.bold());
         label.setTextColor(0xFFFFFFFF);
-        row.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView action = new TextView(activity);
-        action.setTextSize(12.5f);
+        action.setTextSize(14f);
+        action.setMinHeight(AndroidUtilities.dp(44f));
+        action.setGravity(Gravity.CENTER);
         action.setTypeface(AndroidUtilities.bold());
         action.setPadding(AndroidUtilities.dp(12f), AndroidUtilities.dp(2f), AndroidUtilities.dp(6f), AndroidUtilities.dp(2f));
         row.addView(action);
 
         TextView close = new TextView(activity);
         close.setText("✕");
-        close.setTextSize(12f);
-        close.setTextColor(0xAAFFFFFF);
-        close.setPadding(AndroidUtilities.dp(6f), AndroidUtilities.dp(2f), 0, AndroidUtilities.dp(2f));
+        close.setTextSize(16f);
+        close.setTextColor(0xE6FFFFFF);
+        close.setGravity(Gravity.CENTER);
+        close.setMinWidth(AndroidUtilities.dp(44f));
+        close.setMinHeight(AndroidUtilities.dp(44f));
         close.setOnClickListener(v -> {
             if (STATE.snapshot().status == NexogramUpdateState.Status.READY) {
                 hideFloatingPill(activity);
@@ -1215,16 +1142,17 @@ public final class NexogramUpdater {
         barTrack.addView(barFill, new FrameLayout.LayoutParams(AndroidUtilities.dp(8f), ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(3f));
-        barLp.setMargins(0, AndroidUtilities.dp(5f), 0, 0);
+        barLp.setMargins(AndroidUtilities.dp(2f), 0, AndroidUtilities.dp(14f), 0);
         pill.addView(barTrack, barLp);
 
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        flp.leftMargin = flp.rightMargin = AndroidUtilities.dp(16f);
         flp.topMargin = AndroidUtilities.statusBarHeight + AndroidUtilities.dp(56f);
         decor.addView(pill, flp);
 
-        FloatingPillViews views = new FloatingPillViews(pill, label, action, barTrack, barFill);
+        FloatingPillViews views = new FloatingPillViews(pill, label, action, close, barTrack, barFill);
         pillViewsRef = new WeakReference<>(views);
         views.bind(activity, snap);
     }

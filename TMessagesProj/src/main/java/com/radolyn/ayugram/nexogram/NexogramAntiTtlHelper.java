@@ -54,26 +54,46 @@ public final class NexogramAntiTtlHelper {
     }
 
     public static void saveIfTtl(MessageObject msg) {
-        if (!NexogramConfig.isAntiTtlEnabled() || msg == null || msg.messageOwner == null || msg.messageOwner.media == null) {
+        if (msg == null || msg.messageOwner == null) {
             return;
         }
-        if (msg.messageOwner.media.ttl_seconds <= 0) {
+        int mediaTtl = msg.messageOwner.media != null ? msg.messageOwner.media.ttl_seconds : 0;
+        int ownerTtl = msg.messageOwner.ttl;
+        if (!NexogramSpyPolicy.shouldSaveAntiTtl(NexogramConfig.isAntiTtlEnabled(), mediaTtl, ownerTtl)) {
             return;
         }
         new Thread(() -> {
             try {
-                File src = FileLoader.getInstance(msg.currentAccount).getPathToMessage(msg.messageOwner);
-                if (src == null || !src.exists() || src.length() == 0) {
+                FileLoader fl = FileLoader.getInstance(msg.currentAccount);
+                String attachPath = msg.messageOwner.attachPath;
+                File attachFile = attachPath != null && !attachPath.isEmpty() ? new File(attachPath) : null;
+                File baseFile = fl.getPathToMessage(msg.messageOwner);
+                if ((baseFile == null || !baseFile.exists()) && msg.getDocument() != null) {
+                    File docFile = fl.getPathToAttach(msg.getDocument());
+                    if (docFile != null && docFile.exists()) {
+                        baseFile = docFile;
+                    } else if (docFile != null) {
+                        baseFile = docFile;
+                    }
+                }
+                File encFile = baseFile != null ? new File(baseFile.getAbsolutePath() + ".enc") : null;
+                String picked = NexogramSpyPolicy.pickExistingSecretPath(
+                        attachFile != null ? attachFile.getAbsolutePath() : null,
+                        attachFile != null && attachFile.exists() && attachFile.length() > 0,
+                        baseFile != null ? baseFile.getAbsolutePath() : null,
+                        baseFile != null && baseFile.exists() && baseFile.length() > 0,
+                        encFile != null ? encFile.getAbsolutePath() : null,
+                        encFile != null && encFile.exists() && encFile.length() > 0
+                );
+                if (picked == null) {
                     return;
                 }
-                String name = src.getName();
-                String ext = ".jpg";
-                int dot = name.lastIndexOf('.');
-                if (dot >= 0 && dot < name.length() - 1) {
-                    ext = name.substring(dot);
-                } else if (msg.isVideo() || msg.isRoundVideo()) {
-                    ext = ".mp4";
-                }
+                File src = new File(picked);
+                String ext = NexogramSpyPolicy.extensionForMedia(
+                        src.getName(),
+                        msg.isVideo() || msg.isRoundVideo(),
+                        msg.isVoice()
+                );
                 String outName = "ttl_" + msg.getDialogId() + "_" + msg.getId() + ext;
                 File dst = new File(getTtlDir(), outName);
                 if (dst.exists() && dst.length() == src.length()) {
@@ -210,7 +230,7 @@ public final class NexogramAntiTtlHelper {
             Uri uri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                     ? FileProvider.getUriForFile(activity, activity.getPackageName() + ".provider", file)
                     : Uri.fromFile(file);
-            String mime = file.getName().endsWith(".mp4") ? "video/*" : "image/*";
+            String mime = NexogramSpyPolicy.mimeTypeForFileName(file.getName());
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(uri, mime);
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

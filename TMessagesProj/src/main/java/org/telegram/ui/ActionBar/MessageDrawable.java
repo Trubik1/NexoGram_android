@@ -193,6 +193,12 @@ public class MessageDrawable extends Drawable {
     }
 
     protected int getCurrentColor(int key) {
+        if (key == Theme.key_chat_outBubbleGradient1 || key == Theme.key_chat_outBubbleGradient2
+                || key == Theme.key_chat_outBubbleGradient3 || key == Theme.key_chat_outBubbleGradientAnimated) {
+            com.radolyn.ayugram.nexogram.NexogramDesign design = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+            if (design.has(com.radolyn.ayugram.nexogram.NexogramDesign.Slot.OUTGOING)
+                    || design.level(com.radolyn.ayugram.nexogram.NexogramDesign.Level.BUBBLE_OPACITY) >= 0) return 0;
+        }
         if (currentType == TYPE_PREVIEW) {
             return Theme.getColor(key);
         }

@@ -42,7 +42,9 @@ internal enum class NexogramSetting {
     VOICE_RECORD_COLOR,
     CHECK_UPDATES,
     ELAPSED_TIME,
-    DICTATION;
+    DICTATION,
+    DESIGN_STUDIO,
+    QR_LOGO;
 
     val id: Int = ordinal + 100
 }
@@ -50,7 +52,8 @@ internal enum class NexogramSetting {
 internal enum class NexogramSection(val title: String, val hint: String, vararg val settings: NexogramSetting) {
     PRIVACY("Режим призрака", "Прочтение, набор текста и истории",
         GHOST_MASTER, SEND_READ, SEND_TYPING, SEND_ONLINE, STORY_GHOST, MARK_READ_AFTER_SEND),
-    APPEARANCE("Интерфейс и эффекты", "Время визита, подарки, пузыри и анимации",
+    APPEARANCE("Оформление", "Студия дизайна, QR-код, сообщения и эффекты",
+        DESIGN_STUDIO, QR_LOGO,
         ELAPSED_TIME, SHOW_GIFT_CAPTIONS, BUBBLE_INPUT, SQUIRCLE_BUBBLES,
         BLACK_HOLE_DELETE, DELETE_SHATTER_COUNT, LOCAL_PREMIUM),
     CHATS("Чаты и уведомления", "Пересылка, задержка отправки и автоответы",

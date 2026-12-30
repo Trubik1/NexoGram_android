@@ -54,6 +54,13 @@ import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.Cells.SettingsSearchCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
+
+import com.radolyn.ayugram.nexogram.NexogramConfig;
+import com.radolyn.ayugram.nexogram.NexogramQrColorLogic;
+import com.radolyn.ayugram.nexogram.NexogramQrStyle;
+import com.radolyn.ayugram.nexogram.NexogramQrLayout;
+import com.radolyn.ayugram.nexogram.NexogramDesign;
+import com.radolyn.ayugram.nexogram.NexogramQrGiftQuery;
 import org.telegram.ui.Components.BatchParticlesDrawHelper;
 import org.telegram.ui.Stars.StarGiftPatterns;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -83,8 +90,8 @@ public class QrShareView extends View {
         /** The download button: the QR as an image to the gallery. */
         void onSave();
 
-        /** The empty gifts state → "Buy Gifts". */
-        void onBuyGifts();
+        /** Browse public decorations without opening a purchase flow. */
+        void onOpenGiftCatalog();
 
         /** The Premium-only toast → "Subscribe". */
         void onPremiumSubscribe();
@@ -105,6 +112,7 @@ public class QrShareView extends View {
 
         /** Opens the interactive color wheel picker from the first rainbow swatch. */
         default void onOpenColorWheel() {}
+        default void onChooseLogo() {}
 
         /** The user has picked a colour, a gift or emoji. */
         void onThemeChanged();
@@ -408,7 +416,7 @@ public class QrShareView extends View {
 
     private float toast;                // 0..1
     private long toastUntil;
-    private final ArrayList<TL_stars.TL_starGiftUnique> gifts = new ArrayList<>();
+    private final ArrayList<TL_stars.StarGift> gifts = new ArrayList<>();
     /** The owner of the gifts on the sheet (the user, or a chat as a negative id), 0 for none. */
     private long giftsOwner;
     private boolean giftsEndReached;
@@ -434,7 +442,10 @@ public class QrShareView extends View {
     private final Paint scanText = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final String scanLabel = org.telegram.messenger.LocaleController.getString(R.string.QrScanQr);
     private final BackDrawable icClose;     // the app's own close glyph (ActionBar back button in close state)
-    private final RLottieDrawable logo;     // the flying plane of the stock QR screen
+    private RLottieDrawable logo;
+    private NexogramQrStyle logoStyle;
+    private String logoLabel;
+    private final RectF logoHit = new RectF();
     private final Paint cutPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public QrShareView(Context context, int account, String baseLink, String caption, boolean captionIsUsername, Delegate delegate) {
@@ -458,11 +469,19 @@ public class QrShareView extends View {
         icCopy = d(R.drawable.msg_copy);
         icPremiumMain = d(R.drawable.menu_premium_main);
         tabIcons = new Drawable[]{icPalette, icSmile, icGift};
-        logo = new RLottieDrawable(R.raw.plane_logo_plain, dp(60), dp(60), false, null);
-        logo.setMasterParent(this);
-        logo.setAutoRepeat(1);
-        logo.setCallback(this);
-        logo.start();
+        setLogoStyle(NexogramConfig.getQrStyle());
+        androidx.core.view.ViewCompat.addAccessibilityAction(this,
+                org.telegram.messenger.LocaleController.getString(R.string.NexogramQrLogo), (view, args) -> {
+                    if (delegate == null || !themeEditable) return false;
+                    delegate.onChooseLogo();
+                    return true;
+                });
+        androidx.core.view.ViewCompat.addAccessibilityAction(this,
+                org.telegram.messenger.LocaleController.getString(R.string.NexogramQrCatalog), (view, args) -> {
+                    if (delegate == null || !themeEditable) return false;
+                    delegate.onOpenGiftCatalog();
+                    return true;
+                });
         cutPaint.setStyle(Paint.Style.STROKE);
         cutPaint.setStrokeCap(Paint.Cap.ROUND);
         cutPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
@@ -688,17 +707,42 @@ public class QrShareView extends View {
 
     static final int DEFAULT_TOP = 0xFF3FB1FF, DEFAULT_BOTTOM = 0xFF166ACE, DEFAULT_QR = 0xFF0075F1; // as tuned by the user 2026-10-15
 
-    public void applyCustomPalette(int centerColor, int edgeColor, int qrColor) {
-        final Scene s = new Scene();
+    int paletteSeed() {
+        return scene != null ? scene.center : DEFAULT_TOP;
+    }
+
+    boolean hasCustomPalette() {
+        return scene != null && scene.type == SCENE_COLOR && scene.index == -1;
+    }
+
+    void chooseCustomColor(int color) {
+        applyCustomColor(color);
+        notifyThemeChanged();
+    }
+
+    void applyCustomColor(int color) {
+        int[] palette = NexogramQrColorLogic.fromArgb(color);
+        Scene s = new Scene();
         s.type = SCENE_COLOR;
         s.index = -1;
-        s.center = centerColor;
-        s.edge = edgeColor;
+        s.center = palette[0];
+        s.edge = palette[1];
         s.pattern = Backdrops.PATTERN.length > 0 ? Backdrops.PATTERN[0] : 0x33FFFFFF;
         s.vertical = true;
-        s.qr = qrColor;
-        s.light = false;
-        setSceneFromCard(s);
+        s.qr = palette[2];
+        buildShaders(s);
+        chooseColorScene(s);
+    }
+
+    private void chooseColorScene(Scene target) {
+        boolean hadGift = pattern.type == PAT_GIFT;
+        if (hadGift) {
+            deselectAt = AnimationUtils.currentAnimationTimeMillis();
+            prevSelGift = -1;
+            selTarget = 0f;
+        }
+        setSceneFromCard(target);
+        if (hadGift) setPattern(emojiPatternOrNone());
         invalidate();
     }
 
@@ -773,7 +817,7 @@ public class QrShareView extends View {
 
     /** A gift sets the backdrop colours and its own floating pattern. */
     private void pickGift(int i, float x, float y) {
-        final TL_stars.TL_starGiftUnique g = gifts.get(i);
+        final TL_stars.StarGift g = gifts.get(i);
         final Scene s = new Scene();
         s.type = SCENE_GIFT;
         s.index = i;
@@ -785,10 +829,11 @@ public class QrShareView extends View {
             if (a instanceof TL_stars.starGiftAttributePattern && ((TL_stars.starGiftAttributePattern) a).document != null) {
                 p.symbolDoc = ((TL_stars.starGiftAttributePattern) a).document;
                 p.symbol = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_EMOJI_STATUS, p.symbolDoc); // as the gift sheet draws patterns: crisp
-            } else if (a instanceof TL_stars.starGiftAttributeModel && ((TL_stars.starGiftAttributeModel) a).document != null) {
-                p.modelDoc = ((TL_stars.starGiftAttributeModel) a).document;
-                p.model = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE_140, p.modelDoc); // same instance as the tile; sharp
             }
+        }
+        p.modelDoc = g.getDocument();
+        if (p.modelDoc != null) {
+            p.model = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE_140, p.modelDoc);
         }
         giftColors(i, giftCol);
         s.center = deepen(giftCol[0], false);
@@ -1099,9 +1144,30 @@ public class QrShareView extends View {
         return list;
     }
 
-    /** The gift of the backdrop, null for a colour. */
+    TL_stars.StarGift selectedGift() {
+        return pattern.type == PAT_GIFT && pattern.giftIndex >= 0 && pattern.giftIndex < gifts.size()
+                ? gifts.get(pattern.giftIndex) : null;
+    }
+
+    boolean isLocalGift() {
+        TL_stars.StarGift gift = selectedGift();
+        return gift != null && !NexogramQrGiftQuery.canSync(gift instanceof TL_stars.TL_starGiftUnique,
+                giftSavedIds.containsKey(gift.id), gift.burned);
+    }
+
     public TL_stars.TL_starGiftUnique getThemeGift() {
-        return pattern.type == PAT_GIFT && pattern.giftIndex >= 0 && pattern.giftIndex < gifts.size() ? gifts.get(pattern.giftIndex) : null;
+        TL_stars.StarGift gift = selectedGift();
+        return gift instanceof TL_stars.TL_starGiftUnique ? (TL_stars.TL_starGiftUnique) gift : null;
+    }
+
+    void chooseCatalogGift(TL_stars.StarGift gift) {
+        if (gift == null || gift.getDocument() == null) return;
+        applyThemeGift(gift);
+        sheetTarget = 0f;
+        notifyThemeChanged();
+        if (isLocalGift()) showToast(R.drawable.menu_gift,
+                org.telegram.messenger.LocaleController.getString(R.string.NexogramQrGiftLocal));
+        invalidate();
     }
 
     /** The palette index of the colour backdrop, -1 for a gift. */
@@ -1201,8 +1267,10 @@ public class QrShareView extends View {
         applyingTheme = false;
     }
 
-    /** The saved theme: a collectible gift, added to the list if it has not been loaded yet. */
-    public void applyThemeGift(TL_stars.TL_starGiftUnique gift) {
+    /** Loaded themes and local catalogue selections use the same rendering path. */
+    public void applyThemeGift(TL_stars.StarGift gift) {
+        TL_stars.StarGift current = selectedGift();
+        if (current != null && current.id == gift.id) return;
         int at = -1;
         for (int k = 0; k < gifts.size(); k++)
             if (gifts.get(k).id == gift.id) {
@@ -1213,7 +1281,6 @@ public class QrShareView extends View {
             gifts.add(0, gift);
             at = 0;
         }
-        if (pattern.type == PAT_GIFT && pattern.giftIndex == at) return;
         applyingTheme = true;
         picked.clear();
         if (onPicksChanged != null) onPicksChanged.run();
@@ -1246,7 +1313,7 @@ public class QrShareView extends View {
             pattern = p;
             if (p.type == PAT_GIFT) {
                 ensureSymbolBitmap(p);
-                if (p.symbolBitmap == null) p.fallback = lastSymbol;
+                if (NexogramQrLayout.needsPlaceholder(p.symbolDoc != null, p.symbolBitmap != null)) p.fallback = lastSymbol;
             }
             // already in place, nothing grows in
             patternStart = AnimationUtils.currentAnimationTimeMillis() - 10_000;
@@ -1256,7 +1323,7 @@ public class QrShareView extends View {
         p.waveSwap = wave < 1f && oldScene != null;
         if (p.type == PAT_GIFT) {
             ensureSymbolBitmap(p);
-            if (p.symbolBitmap == null) p.fallback = lastSymbol;
+            if (NexogramQrLayout.needsPlaceholder(p.symbolDoc != null, p.symbolBitmap != null)) p.fallback = lastSymbol;
         }
         if (oldPattern != null && oldPattern != pattern) releasePattern(oldPattern);
         // when a swap is still running its slots are mid-flight; the visible content is closest to the new one
@@ -1423,9 +1490,10 @@ public class QrShareView extends View {
 
     /** center, edge, pattern of gift i. */
     private void giftColors(int i, int[] out) {
-        out[0] = 0xFF888888;
-        out[1] = 0xFF555555;
-        out[2] = 0xFF333333;
+        // Plain catalogue stickers have no collectible backdrop.
+        out[0] = 0xFF477EC8;
+        out[1] = 0xFF173B75;
+        out[2] = 0xFF9AC4F2;
         for (TL_stars.StarGiftAttribute a : gifts.get(i).attributes) {
             if (a instanceof TL_stars.starGiftAttributeBackdrop) {
                 final TL_stars.starGiftAttributeBackdrop b = (TL_stars.starGiftAttributeBackdrop) a;
@@ -1480,12 +1548,9 @@ public class QrShareView extends View {
      *  gifts layer doesn't pop them in a frame or two after the reveal (the "blink"). */
     private void prewarmGiftDrawables() {
         for (int i = 0; i < Math.min(gifts.size(), 9); i++) { // the first visible rows only
-            final TL_stars.TL_starGiftUnique g = gifts.get(i);
-            for (TL_stars.StarGiftAttribute a : g.attributes) {
-                if (a instanceof TL_stars.starGiftAttributeModel && ((TL_stars.starGiftAttributeModel) a).document != null) {
-                    giftThumb(g.id, ((TL_stars.starGiftAttributeModel) a).document);
-                }
-            }
+            final TL_stars.StarGift g = gifts.get(i);
+            TLRPC.Document document = g.getDocument();
+            if (document != null) giftThumb(g.id, document);
             tilePattern(g);
         }
     }
@@ -1497,7 +1562,7 @@ public class QrShareView extends View {
         final StarsController.GiftsList list = giftsList;
         if (list == null) return;
         final long selectedId = pattern.type == PAT_GIFT && pattern.giftIndex >= 0 && pattern.giftIndex < gifts.size() ? gifts.get(pattern.giftIndex).id : 0;
-        final TL_stars.TL_starGiftUnique selected = selectedId != 0 ? gifts.get(pattern.giftIndex) : null;
+        final TL_stars.StarGift selected = selectedId != 0 ? gifts.get(pattern.giftIndex) : null;
         gifts.clear();
         giftSavedIds.clear();
         for (TL_stars.SavedStarGift sg : list.gifts) {
@@ -1525,7 +1590,6 @@ public class QrShareView extends View {
         // the next pages, one after another until the end (each page comes back through giftsObserver)
         giftsEndReached = list.endReached;
         if (!list.endReached && !list.loading) list.load();
-        appendPublicCatalogGifts();
         // prewarm the first tiles' drawables, but never on the open itself: once, after the intro has settled
         if (!gifts.isEmpty() && !giftsPrewarmed) {
             giftsPrewarmed = true;
@@ -2028,7 +2092,7 @@ public class QrShareView extends View {
         float target = full;
         if (tab == SCENE_GIFT && giftsEndReached && gifts.size() <= 3) {
             final float rowH = (getWidth() - dp(SHEET_INSET) * 2 - dp(8)) / 3f;
-            target = Math.min(full, gifts.isEmpty() ? dp(EMPTY_H) : rowH + dp(8));
+            target = Math.min(full, gifts.isEmpty() ? dp(EMPTY_H) : rowH + dp(8) + customizationHeader());
         }
         final long now = AnimationUtils.currentAnimationTimeMillis();
         if (sheetHCur < 0 || sheet < 0.01f) {
@@ -2046,7 +2110,7 @@ public class QrShareView extends View {
     private float sheetHCur = -1f;
     static final int CARD_CHIP_GAP = 13; // card bottom → chip top (chip centre 24dp below the card, 22dp tall)
     private long sheetHAt;
-    static final int EMPTY_H = 286; // the centred group (99 dog + 22 + title + 7 + line + 20 + 36 pill) + balanced padding
+    static final int EMPTY_H = 286; // the centred group with a 44dp catalog action
 
     private boolean giftsEmpty() {return giftsEndReached && gifts.isEmpty();}
 
@@ -2079,21 +2143,62 @@ public class QrShareView extends View {
 
     /** The longest share image, height to width (as the QR screen used to share). */
     private static final float SHARE_MAX_ASPECT = 1.92f;
-    /** The frame of the plane logo for a shared image, as the stock QR screen takes it. */
-    private static final int LOGO_OPTIMAL_FRAME = 33;
+    /** A deterministic frame is shared instead of whichever frame happens to be playing. */
     private @Nullable Bitmap logoOptimal;
     private final Paint logoOptimalPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private boolean sharing;
 
-    /** The plane at its best frame (the stock QR screen's frame), rendered once from the same animation. */
+    void setLogoStyle(NexogramQrStyle style) {
+        if (style == logoStyle && logo != null) return;
+        releaseLogo();
+        logoStyle = style;
+        logoLabel = org.telegram.messenger.LocaleController.formatString(R.string.NexogramQrChooseLogo, style.title);
+        logo = new RLottieDrawable(QrSapphire.resource(style), dp(80), dp(80), false, null);
+        logo.setMasterParent(this);
+        logo.setCallback(this);
+        logo.setAllowDecodeSingleFrame(true);
+        logo.setAutoRepeat(1);
+        updateLogoPlayback();
+        invalidate();
+    }
+
+    private void updateLogoPlayback() {
+        if (logo == null) return;
+        if (isAttachedToWindow() && getWindowVisibility() == VISIBLE && QrSapphire.canAnimate()) {
+            logo.start();
+        } else {
+            logo.stop();
+            if (!QrSapphire.canAnimate()) logo.setCurrentFrame(logoStyle.frame(logo.getFramesCount()));
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        updateLogoPlayback();
+    }
+
+    private void releaseLogo() {
+        if (logo != null) {
+            logo.stop();
+            logo.setCallback(null);
+            logo.recycle(false);
+            logo = null;
+        }
+        if (logoOptimal != null) {
+            logoOptimal.recycle();
+            logoOptimal = null;
+        }
+    }
+
     private void ensureLogoOptimal() {
-        if (logoOptimal != null || logo.getIntrinsicWidth() <= 0) return;
+        if (logoOptimal != null || logo == null || logo.getIntrinsicWidth() <= 0) return;
         org.telegram.ui.Components.RLottieNative frames = null;
         try {
-            frames = org.telegram.ui.Components.RLottieNative.createFromRawJson(AndroidUtilities.readRes(R.raw.plane_logo_plain));
+            frames = org.telegram.ui.Components.RLottieNative.createFromRawJson(AndroidUtilities.readRes(QrSapphire.resource(logoStyle)));
             if (frames == null) return;
             final Bitmap b = Bitmap.createBitmap(logo.getIntrinsicWidth(), logo.getIntrinsicHeight(), Bitmap.Config.ARGB_8888);
-            frames.getFrame(Math.min(LOGO_OPTIMAL_FRAME, frames.getFrameCount() - 1), b, true);
+            frames.getFrame(logoStyle.frame(frames.getFrameCount()), b, true);
             logoOptimal = b;
         } catch (Throwable e) {
             org.telegram.messenger.FileLog.e(e);
@@ -3580,6 +3685,8 @@ public class QrShareView extends View {
 
     // --- card
 
+    private int lastSceneColor, lastInk = Color.BLACK;
+
     private int qrColor() {
         if (scene == null) return Color.BLACK;
         if (wave < 1f && oldScene != null) {
@@ -3819,42 +3926,33 @@ public class QrShareView extends View {
         qr.setCardBounds(left, top, left + cw, top + ch);
         final int color = qrColor();
         final float qs = cw * 0.70f, ql = left + (cw - qs) / 2f, qt = top + lerp(cw * 0.12f, (cw - qs) / 2f, tempK); // centred in the square
-        qr.setColor(color);
+        // Keep the original text, backdrop and controls. Only the data modules need scanner contrast.
+        if (lastSceneColor != color) {
+            lastSceneColor = color;
+            lastInk = NexogramQrColorLogic.scanInk(color);
+        }
+        qr.setColor(lastInk);
         qr.draw(c, ql, qt, qs);
-        // logo: a qr-coloured circle with the white flying plane on top, as on the stock QR screen
-        final float lr = qr.logoSize(qs) / 2f, lcx = ql + qs / 2f, lcy = qt + qs / 2f;
-        final float bp = qr.buildProgress();
-        final float lp = 1f; // logo: part of the card (scales with it)
-        final float ls = elemScale(lp);
-        if (lp > 0.004f) {
+        float half = NexogramQrStyle.halfSize(qr.logoSize(qs));
+        if (half > 0 && logo != null) {
+            float cx = ql + qs / 2f, cy = qt + qs / 2f;
+            float hitRadius = Math.max(dp(24), half);
+            if (!sharing) logoHit.set(cx - hitRadius, cy - hitRadius, cx + hitRadius, cy + hitRadius);
+            rect.set(cx - half, cy - half, cx + half, cy + half);
             c.save();
-            c.scale(ls, ls, lcx, lcy);
-            if (lp < 1f) c.saveLayerAlpha(lcx - lr - 2, lcy - lr - 2, lcx + lr + 2, lcy + lr + 2, (int) (255 * lp));
-            fill.setColor(color);
-            c.drawCircle(lcx, lcy, lr, fill);
-            // the plane flies in from the circle's bottom-left (0.55 r), 0.5 → 1, clipped to the circle; lands by ~400 ms
-            final long be = qr.buildElapsedMs();
-            final float pu = sharing || be == Long.MAX_VALUE ? 1f : be < 0 ? 0f : Utilities.clamp01(be / 500f);
-            final float pe = pu >= 1f ? 1f : 1f - (float) Math.pow(1f - pu, 3) + 0.015f * (float) Math.sin(Math.PI * pu) * pu; // ≤ 2% settle
-            if (pe > 0.004f) {
-                c.save();
-                logoClip.rewind();
-                logoClip.addCircle(lcx, lcy, lr, Path.Direction.CW);
-                c.clipPath(logoClip);
-                final float off = (1f - Math.min(1f, pe)) * lr * 0.55f, psc = 0.5f + 0.5f * pe;
-                c.translate(-off, off);
-                c.scale(psc, psc, lcx, lcy);
-                if (sharing && logoOptimal != null) {
-                    // a shared image takes the plane's best frame, not the one the animation is at
-                    drawNexogramCenterLogo(c, lcx, lcy, lr, 255);
-                } else {
-                    int a = (int) (255 * Utilities.clamp01(pu * 2f));
-                    drawNexogramCenterLogo(c, lcx, lcy, lr, a);
-                }
-                c.restore();
+            // The plane and its orbit never touch data modules, even on a new temporary code.
+            c.clipRect(rect);
+            fill.setColor(Color.WHITE);
+            c.drawRect(rect, fill);
+            if (sharing && logoOptimal != null) {
+                c.drawBitmap(logoOptimal, null, rect, logoOptimalPaint);
+            } else {
+                logo.setBounds(Math.round(rect.left), Math.round(rect.top), Math.round(rect.right), Math.round(rect.bottom));
+                logo.draw(c);
             }
-            if (lp < 1f) c.restore();
             c.restore();
+        } else if (!sharing) {
+            logoHit.setEmpty();
         }
         // username: stock layout (condensed bold, "@" glyph drawable, 30/25/19dp until it fits)
         final StaticLayout name = nameLayout((int) cw);
@@ -4051,7 +4149,7 @@ public class QrShareView extends View {
         if (nbN > 0) invalidate();
     }
 
-    private final Path logoClip = new Path();
+
     private final TextPaint nameTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.LINEAR_TEXT_FLAG);
     private Drawable nameAt;
     private StaticLayout nameLayout;
@@ -4886,6 +4984,7 @@ public class QrShareView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        updateLogoPlayback();
         prepareCardShadow(); // ready before the open's first frame
         prewarmIslandColors(); // the packs island colours for all the backdrops, ahead of any open
         org.telegram.messenger.NotificationCenter.getInstance(currentAccount).addWeakObserver(giftsObserver, org.telegram.messenger.NotificationCenter.starUserGiftsLoaded);
@@ -4898,6 +4997,7 @@ public class QrShareView extends View {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (logo != null) logo.stop();
         org.telegram.messenger.NotificationCenter.getInstance(currentAccount).removeObserver(giftsObserver, org.telegram.messenger.NotificationCenter.starUserGiftsLoaded);
         removeCallbacks(prewarmGiftsRunnable);
         if (sensors != null) sensors.unregisterListener(gravityListener);
@@ -5346,7 +5446,40 @@ public class QrShareView extends View {
 
     /** The floating sheet: inset on all sides, every corner rounded. */
     /** Grid top padding inside the sheet: colours = the side gap (dp 4 + (cell − ball)/2) minus the cell's own margin; gifts = header gap. */
-    private float gridPad() {return dp(4);}
+    private final String catalogLabel = org.telegram.messenger.LocaleController.getString(R.string.NexogramQrCatalog);
+
+    private float customizationHeader() {
+        return tab == SCENE_COLOR || tab == SCENE_GIFT && !giftsEmpty() ? dp(52) : 0;
+    }
+
+    private float gridPad() {return dp(4) + customizationHeader();}
+
+    private final TextPaint customizationText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+    private void drawCustomizationHeader(Canvas canvas, float top) {
+        float height = customizationHeader();
+        if (height == 0) return;
+        rect.set(sheetRect.left + dp(8), top + dp(8), sheetRect.right - dp(8), top + height);
+        fill.setColor(0x99000000);
+        canvas.drawRoundRect(rect, dp(18), dp(18), fill);
+        customizationText.setTypeface(AndroidUtilities.bold());
+        customizationText.setTextSize(dp(15));
+        customizationText.setColor(Color.WHITE);
+        float cx = rect.centerX(), cy = rect.centerY();
+        String label = tab == SCENE_GIFT ? catalogLabel : logoLabel;
+        canvas.drawText(label, cx - customizationText.measureText(label) / 2,
+                cy - (customizationText.ascent() + customizationText.descent()) / 2f, customizationText);
+        if (customizationText.measureText(label) + dp(84) < rect.width()) {
+            icon(canvas, tab == SCENE_GIFT ? icGift : icPalette, rect.left + dp(23), cy, dp(21), Color.WHITE, 0.9f);
+        }
+    }
+
+    private void openCustomizationHeader() {
+        if (delegate == null) return;
+        haptic();
+        if (tab == SCENE_GIFT) delegate.onOpenGiftCatalog();
+        else delegate.onChooseLogo();
+    }
 
     private float sheetBottom() {return getHeight() - insetBottom - dp(10);}
 
@@ -5432,7 +5565,8 @@ public class QrShareView extends View {
         c.save();
         c.translate(0, (1f - contentA) * dp(14));
         c.translate(0, -sheetScroll);
-        final float gridTop = top + gridPad(); // the top gap equals the side gap
+        drawCustomizationHeader(c, top);
+        final float gridTop = top + gridPad();
         if (tab == SCENE_COLOR) {
             final int cols = 6;
             final float cell = (sheetRect.width() - dp(8)) / cols, ball = Math.min(cell - dp(10), dp(44));
@@ -5595,13 +5729,13 @@ public class QrShareView extends View {
 
     private final java.util.HashMap<Long, TilePattern> giftPatterns = new java.util.HashMap<>();
 
-    private void drawTilePattern(Canvas c, TL_stars.TL_starGiftUnique g, RectF tile, int color) {
+    private void drawTilePattern(Canvas c, TL_stars.StarGift g, RectF tile, int color) {
         final TilePattern tp = tilePattern(g);
         if (tp.d == null || tp.d.getDrawable() == null) return;
         drawTilePattern(c, tp, tile, color);
     }
 
-    private TilePattern tilePattern(TL_stars.TL_starGiftUnique g) {
+    private TilePattern tilePattern(TL_stars.StarGift g) {
         TilePattern tp = giftPatterns.get(g.id);
         if (tp == null) {
             tp = new TilePattern();
@@ -5724,19 +5858,15 @@ public class QrShareView extends View {
 
     private final RectF buyRect = new RectF();
     private final TextPaint emptyTitle = new TextPaint(Paint.ANTI_ALIAS_FLAG), emptySub = new TextPaint(Paint.ANTI_ALIAS_FLAG), buyText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private TextPaint buyDarken;
-    private final TextPaint buyKnock = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-
-    {buyKnock.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));}
 
     private StaticLayout emptySubLayout;
     private int emptySubW;
     private boolean emptySubChat;
     private final String emptyTitleText = org.telegram.messenger.LocaleController.getString(R.string.QrNoGiftsTitle);
-    private final String buyLabel = org.telegram.messenger.LocaleController.getString(R.string.QrBrowseGifts);
+    private final String buyLabel = catalogLabel;
 
-    /** The own gifts can be bought from the empty state; a chat's empty state only says there are none. */
-    private boolean canBuyGifts() {return giftsOwner > 0;}
+    /** Public decorations work even when the owner has no gifts. */
+    private boolean canOpenCatalog() {return themeEditable;}
 
     private AnimatedEmojiDrawable emptyDog;
     private org.telegram.ui.Components.RLottieDrawable emptyLottie;
@@ -5775,7 +5905,7 @@ public class QrShareView extends View {
         emptyTitle.setTextSize(dp(16));
         final Paint.FontMetrics tfm0 = emptyTitle.getFontMetrics();
         ensureEmptySub((int) (sheetRect.width() - dp(32)));
-        final float groupH = ps + dp(22) + (tfm0.descent - tfm0.ascent) + dp(7) + emptySubLayout.getHeight() + (canBuyGifts() ? dp(20) + dp(36) : 0);
+        final float groupH = ps + dp(22) + (tfm0.descent - tfm0.ascent) + dp(7) + emptySubLayout.getHeight() + (canOpenCatalog() ? dp(20) + dp(44) : 0);
         final float py = top + (dp(EMPTY_H + 14) - groupH) / 2f - dp(8); // padding: 8dp less above, 6dp less below
         // the dog = the first custom emoji of the Redo_edc21keMa pack (stock AnimatedEmojiDrawable, looping); the bundled
         // Resistance Dog Lottie stands in while the pack loads / offline and crossfades out (same box: no layout jump)
@@ -5840,15 +5970,15 @@ public class QrShareView extends View {
         c.translate(cx - emptySubLayout.getWidth() / 2f, sy);
         emptySubLayout.draw(c);
         c.restore();
-        if (canBuyGifts()) {
-            drawBuyButton(c, cx, sy + emptySubLayout.getHeight() + dp(20), a);
+        if (canOpenCatalog()) {
+            drawCatalogButton(c, cx, sy + emptySubLayout.getHeight() + dp(20), a);
         } else {
             buyRect.setEmpty();
         }
     }
 
     private void ensureEmptySub(int maxW) {
-        final boolean chat = !canBuyGifts();
+        final boolean chat = !canOpenCatalog();
         if (emptySubLayout == null || emptySubW != maxW || emptySubChat != chat) {
             emptySubW = maxW;
             emptySubChat = chat;
@@ -5856,44 +5986,28 @@ public class QrShareView extends View {
             emptySub.setTextSize(dp(14));
             final Paint.FontMetrics fm = emptySub.getFontMetrics();
             final float add = dp(18.5f) - (fm.descent - fm.ascent);
-            final String sub = org.telegram.messenger.LocaleController.getString(chat ? R.string.QrChatNoCollectibles : R.string.QrNoGiftsInfo);
+            final String sub = org.telegram.messenger.LocaleController.getString(chat ? R.string.QrChatNoCollectibles : R.string.NexogramQrEmptyHint);
             emptySubLayout = new StaticLayout(sub, emptySub, maxW, android.text.Layout.Alignment.ALIGN_CENTER, 1f, add, false);
         }
     }
 
-    /** "Buy Gifts" with its top at y. */
-    private void drawBuyButton(Canvas c, float cx, float by, float a) {
-        // the glass pill (our QR glass buttons), white label
+    private void drawCatalogButton(Canvas c, float cx, float by, float a) {
         buyText.setTypeface(AndroidUtilities.bold());
-        buyText.setTextSize(dp(14));
-        final float bw = buyText.measureText(buyLabel) + dp(19) * 2, bh = dp(36); // a neat pill: 36 high, 19 side padding
-        buyRect.set(cx - bw / 2f, by, cx + bw / 2f, by + bh);
-        // a solid white pill, no rim; the label is cut out of it (the backdrop shows through the letters)
-        final int sl = c.saveLayer(buyRect.left - 1, buyRect.top - 1, buyRect.right + 1, buyRect.bottom + 1, null);
+        buyText.setTextSize(dp(15));
+        float width = Math.min(sheetRect.width() - dp(24), buyText.measureText(buyLabel) + 2 * dp(22));
+        buyRect.set(cx - width / 2f, by, cx + width / 2f, by + dp(44));
         fill.setColor(Color.WHITE);
         fill.setAlpha((int) (255 * a));
-        c.drawRoundRect(buyRect, bh / 2f, bh / 2f, fill);
-        drawRipple(c, RP_BUY, buyRect, true); // a subtle dark tint over the white (cut out with the letters)
-        buyKnock.setTypeface(AndroidUtilities.bold());
-        buyKnock.setTextSize(dp(14));
-        final Paint.FontMetrics fm = buyKnock.getFontMetrics();
-        c.drawText(buyLabel, cx - buyKnock.measureText(buyLabel) / 2f, buyRect.centerY() - (fm.ascent + fm.descent) / 2f, buyKnock);
-        c.restoreToCount(sl);
-        // the cut-out letters a touch darker, hue kept: multiplied by a light, chroma-boosted tint of the backdrop
-        // (the pattern still shows through; ≈12% darker, slightly richer)
-        if (buyDarken == null) {
-            buyDarken = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            buyDarken.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY));
-        }
-        buyDarken.setTypeface(AndroidUtilities.bold());
-        buyDarken.setTextSize(dp(14));
-        final int base = scene != null ? ColorUtils.blendARGB(scene.center, scene.edge, 0.5f) : 0xFF808080;
-        buyDarken.setColor(oklchRelight(base, 0.90f, 1.4f, 0.10f));
-        buyDarken.setAlpha((int) (255 * a));
-        c.drawText(buyLabel, cx - buyDarken.measureText(buyLabel) / 2f, buyRect.centerY() - (fm.ascent + fm.descent) / 2f, buyDarken);
+        c.drawRoundRect(buyRect, dp(22), dp(22), fill);
+        drawRipple(c, RP_BUY, buyRect, true);
+        int base = scene == null ? DEFAULT_QR : scene.qr;
+        buyText.setColor(NexogramDesign.readable(base, Color.WHITE, 4.5));
+        buyText.setAlpha((int) (255 * a));
+        c.drawText(buyLabel, cx - buyText.measureText(buyLabel) / 2f,
+                buyRect.centerY() - (buyText.ascent() + buyText.descent()) / 2f, buyText);
     }
 
-    private void drawGiftCell(Canvas c, int index, TL_stars.TL_starGiftUnique g, float x, float y, float tw, float s, boolean selected) {
+    private void drawGiftCell(Canvas c, int index, TL_stars.StarGift g, float x, float y, float tw, float s, boolean selected) {
         final float ts = giftTileScale(index);
         if (ts != 1f) {
             c.save();
@@ -5903,15 +6017,10 @@ public class QrShareView extends View {
         if (ts != 1f) c.restore();
     }
 
-    private void drawGiftCellInner(Canvas c, int index, TL_stars.TL_starGiftUnique g, float x, float y, float tw, float s) {
+    private void drawGiftCellInner(Canvas c, int index, TL_stars.StarGift g, float x, float y, float tw, float s) {
         giftColors(index, giftCol);
         final int center = giftCol[0], edge = giftCol[1];
-        TLRPC.Document model = null;
-        for (TL_stars.StarGiftAttribute a : g.attributes) {
-            if (a instanceof TL_stars.starGiftAttributeModel) {
-                model = ((TL_stars.starGiftAttributeModel) a).document;
-            }
-        }
+        TLRPC.Document model = g.getDocument();
         rect.set(x, y, x + tw, y + s);
         fill.setColor(Color.WHITE);
         RadialGradient bg = tileShaders.get(g.id);
@@ -6848,18 +6957,19 @@ public class QrShareView extends View {
         final float sw = w - dp(SHEET_INSET) * 2 - dp(8);
         if (tab == SCENE_COLOR) {
             cell = sw / 6f;
-            rows = (Backdrops.CENTER.length + 5) / 6;
-            extra = dp(4) - dp(CONTENT_PAD * 2) + dp(4);
+            rows = (PRESET_COUNT + Backdrops.CENTER.length + 5) / 6;
+            extra = customizationHeader() + dp(8) - dp(CONTENT_PAD * 2);
         } else if (tab == SCENE_EMOJI) {
             cell = sw / 6f;
             rows = 0;
         } else if (giftsEmpty()) {
             cell = 0;
             rows = 0;
+            extra = dp(EMPTY_H) - dp(CONTENT_PAD * 2);
         } else {
             cell = sw / 3f;
             rows = (giftCount() + giftCols() - 1) / giftCols();
-            extra = dp(4) - dp(CONTENT_PAD * 2) + dp(4);
+            extra = customizationHeader() + dp(8) - dp(CONTENT_PAD * 2);
         }
         return Math.max(0, rows * cell + extra + dp(CONTENT_PAD * 2) - sheetH());
     }
@@ -6909,6 +7019,11 @@ public class QrShareView extends View {
             chipAction();
             return;
         }
+        if (themeEditable && logoHit.contains(x, y) && sheet < 0.5f) {
+            haptic();
+            if (delegate != null) delegate.onChooseLogo();
+            return;
+        }
         if (sheet > 0.5f) {
             if (y < sheetRect.top || y > sheetRect.bottom) {
                 sheetTarget = 0;
@@ -6928,14 +7043,19 @@ public class QrShareView extends View {
             final int w = getWidth();
             final float gridTop = sheetRect.top + gridPad();
             final float gy = y + sheetScroll - gridTop;
-            if (gy < 0) return;
+            if (gy < 0) {
+                if (gy >= -customizationHeader() && x >= sheetRect.left + dp(8) && x <= sheetRect.right - dp(8)) {
+                    openCustomizationHeader();
+                }
+                return;
+            }
             final float gx = x - (sheetRect.left + dp(4)), sw = sheetRect.width() - dp(8);
             if (gx < 0 || gx >= sw) return;
             if (tab == SCENE_GIFT) {
                 if (giftsEmpty()) {
-                    if (buyRect.contains(x, y)) {
+                    if (buyRect.contains(x, y + sheetScroll)) {
                         haptic();
-                        if (delegate != null) delegate.onBuyGifts();
+                        if (delegate != null) delegate.onOpenGiftCatalog();
                     }
                     return;
                 }
@@ -6976,16 +7096,7 @@ public class QrShareView extends View {
                         return; // already the default
                     final int bi = slotIndex(i);
                     lastColorIndex = bi;
-                    final boolean hadGift = pattern.type == PAT_GIFT;
-                    if (hadGift) {
-                        // the gift no longer matches the colour: deselect it (ring retracts, model springs back)
-                        deselectAt = AnimationUtils.currentAnimationTimeMillis();
-                        prevSelGift = -1;
-                        selTarget = 0f;
-                    }
-                    setSceneFromCard(colorScene(bi)); // the wave spreads from the QR code
-                    // the theme keeps the picked emoji with the colour; a gift's symbols and models leave with the wave
-                    if (hadGift) setPattern(emojiPatternOrNone());
+                    chooseColorScene(colorScene(bi));
                     notifyThemeChanged();
                 }
             }
@@ -7153,7 +7264,7 @@ public class QrShareView extends View {
             if (themeEditable && hit(tabsRect, x, y))
                 return RP_TAB + Math.max(0, Math.min(2, (int) ((x - tabsRect.left) / (tabsRect.width() / 3f))));
         }
-        if (sheet > 0.5f && tab == SCENE_GIFT && giftsEmpty() && hit(buyRect, x, y)) return RP_BUY;
+        if (sheet > 0.5f && tab == SCENE_GIFT && giftsEmpty() && hit(buyRect, x, y + sheetScroll)) return RP_BUY;
         return -1;
     }
 
@@ -7196,11 +7307,7 @@ public class QrShareView extends View {
     }
 
     public void release() {
-        logo.recycle(false);
-        if (logoOptimal != null) {
-            logoOptimal.recycle();
-            logoOptimal = null;
-        }
+        releaseLogo();
         if (toastSave != null) {
             toastSave.recycle(false);
             toastSave = null;
@@ -7234,120 +7341,7 @@ public class QrShareView extends View {
         giftPatterns.clear();
     }
 
-    private final Paint nexogramLogoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path nexogramLogoPath = new Path();
-    private boolean publicGiftsLoading;
-    private boolean publicGiftsLoaded;
-    private final ArrayList<TL_stars.TL_starGiftUnique> publicCatalogGifts = new ArrayList<>();
 
-    private void drawNexogramCenterLogo(Canvas c, float lcx, float lcy, float lr, int alpha) {
-        if (alpha <= 0) return;
-        float s = lr * 0.58f;
-        nexogramLogoPath.reset();
-        // Crisp geometric NexoGram arrow-wing emblem inside the QR center circle
-        nexogramLogoPath.moveTo(lcx - s * 0.92f, lcy + s * 0.08f);
-        nexogramLogoPath.lineTo(lcx + s * 0.92f, lcy - s * 0.68f);
-        nexogramLogoPath.lineTo(lcx + s * 0.50f, lcy + s * 0.78f);
-        nexogramLogoPath.lineTo(lcx + s * 0.02f, lcy + s * 0.34f);
-        nexogramLogoPath.lineTo(lcx - s * 0.24f, lcy + s * 0.56f);
-        nexogramLogoPath.lineTo(lcx - s * 0.20f, lcy + s * 0.14f);
-        nexogramLogoPath.lineTo(lcx + s * 0.56f, lcy - s * 0.36f);
-        nexogramLogoPath.lineTo(lcx - s * 0.42f, lcy + s * 0.04f);
-        nexogramLogoPath.close();
-
-        nexogramLogoPaint.setStyle(Paint.Style.FILL);
-        nexogramLogoPaint.setColor(0xFFFFFFFF);
-        nexogramLogoPaint.setAlpha(alpha);
-        c.drawPath(nexogramLogoPath, nexogramLogoPaint);
-        nexogramLogoPaint.setAlpha(255);
-    }
-
-    private void appendPublicCatalogGifts() {
-        for (TL_stars.TL_starGiftUnique pg : publicCatalogGifts) {
-            boolean exists = false;
-            for (TL_stars.TL_starGiftUnique g : gifts) {
-                if (g.id == pg.id) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists) {
-                gifts.add(pg);
-            }
-        }
-        if (publicGiftsLoaded) {
-            giftsEndReached = true;
-            return;
-        }
-        if (publicGiftsLoading) return;
-        publicGiftsLoading = true;
-
-        TL_stars.getStarGifts catalogReq = new TL_stars.getStarGifts();
-        catalogReq.hash = 0;
-        org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(catalogReq, (catRes, catErr) -> {
-            java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
-            if (catRes instanceof TL_stars.TL_starGifts) {
-                TL_stars.TL_starGifts cat = (TL_stars.TL_starGifts) catRes;
-                if (cat.gifts != null) {
-                    for (TL_stars.StarGift sg : cat.gifts) {
-                        if (sg instanceof TL_stars.TL_starGift && (sg.availability_resale > 0 || sg.availability_total > 0)) {
-                            ids.add(sg.id);
-                            if (ids.size() >= 8) break;
-                        }
-                    }
-                }
-            }
-            if (ids.isEmpty()) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    publicGiftsLoading = false;
-                    publicGiftsLoaded = true;
-                    giftsEndReached = true;
-                    invalidate();
-                });
-                return;
-            }
-            TL_stars.getResaleStarGiftsMerged req = new TL_stars.getResaleStarGiftsMerged();
-            req.gift_ids.addAll(ids);
-            req.offset = "";
-            req.limit = 24;
-            req.flags |= org.telegram.tgnet.TLObject.FLAG_0;
-            req.attributes_hash = 0;
-            org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                publicGiftsLoading = false;
-                publicGiftsLoaded = true;
-                if (res instanceof TL_stars.resaleStarGifts) {
-                    TL_stars.resaleStarGifts list = (TL_stars.resaleStarGifts) res;
-                    publicCatalogGifts.clear();
-                    if (list.gifts != null) {
-                        for (TL_stars.StarGift sg : list.gifts) {
-                            if (sg instanceof TL_stars.TL_starGiftUnique && !((TL_stars.TL_starGiftUnique) sg).burned) {
-                                publicCatalogGifts.add((TL_stars.TL_starGiftUnique) sg);
-                            }
-                        }
-                    }
-                    for (TL_stars.TL_starGiftUnique pg : publicCatalogGifts) {
-                        boolean exists = false;
-                        for (TL_stars.TL_starGiftUnique g : gifts) {
-                            if (g.id == pg.id) {
-                                exists = true;
-                                break;
-                            }
-                        }
-                        if (!exists) {
-                            gifts.add(pg);
-                        }
-                    }
-                }
-                giftsEndReached = true;
-                if (!gifts.isEmpty() && !giftsPrewarmed) {
-                    giftsPrewarmed = true;
-                    removeCallbacks(prewarmGiftsRunnable);
-                    postDelayed(prewarmGiftsRunnable, 400);
-                }
-                invalidate();
-            }));
-        });
-    }
 
     public int navColor() {
         return scene != null ? scene.edge : Color.BLACK;

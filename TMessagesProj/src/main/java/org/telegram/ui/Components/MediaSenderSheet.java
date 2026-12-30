@@ -33,6 +33,7 @@ final class MediaSenderSheet extends BottomSheet {
     private final BaseFragment fragment;
     private final TLRPC.Chat chat;
     private final long selectedId;
+    private final long selfId;
     private final LinkedHashMap<Long, TLRPC.User> local = new LinkedHashMap<>();
     private final LinkedHashMap<Long, TLRPC.User> remote = new LinkedHashMap<>();
     private final UniversalRecyclerView list;
@@ -46,10 +47,12 @@ final class MediaSenderSheet extends BottomSheet {
     private boolean failed;
 
     MediaSenderSheet(BaseFragment fragment, long dialogId, TLRPC.ChatFull info, Set<Long> authors,
-                     long selectedId, Utilities.Callback<TLRPC.User> select, Theme.ResourcesProvider resources) {
+                     long selectedId, Utilities.Callback<TLRPC.User> select, Theme.ResourcesProvider resources,
+                     int tab, MediaSenderFilter.Kind kind, Utilities.Callback<MediaSenderFilter.Kind> chooseType) {
         super(fragment.getContext(), dialogId < 0, resources);
         this.fragment = fragment;
         this.selectedId = selectedId;
+        selfId = fragment.getUserConfig().getClientUserId();
         Context context = getContext();
         MessagesController controller = fragment.getMessagesController();
         chat = dialogId < 0 ? controller.getChat(-dialogId) : null;
@@ -72,6 +75,11 @@ final class MediaSenderSheet extends BottomSheet {
         setCanDismissWithSwipe(false);
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
+        boolean types = tab == SharedMediaLayout.TAB_VOICE || tab == SharedMediaLayout.TAB_PHOTOVIDEO;
+        if (types) {
+            content.addView(new MediaTypeChips(context, resources, tab == SharedMediaLayout.TAB_VOICE, kind, chooseType),
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
+        }
         if (dialogId < 0) {
             search = new SearchField(context, true, resources) {
                 @Override public void onTextChange(String text) {
@@ -103,8 +111,10 @@ final class MediaSenderSheet extends BottomSheet {
                 }
             }
         });
-        int height = dialogId < 0 ? Math.min(dp(432), AndroidUtilities.displaySize.y / 2)
-                : dp(local.size() * 61 + (selectedId != 0 ? 52 : 0));
+        int available = Math.max(dp(112), AndroidUtilities.displaySize.y - dp(
+                122 + (types ? 52 : 0) + (search != null ? 58 : 0)));
+        int rows = dialogId < 0 && !endReached ? dp(408) : dp(local.size() * 61 + 52);
+        int height = Math.min(available, Math.min(dp(432), rows));
         content.addView(list, new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, height));
         setCustomView(content);
         if (!endReached) {
@@ -118,9 +128,17 @@ final class MediaSenderSheet extends BottomSheet {
         }
     }
 
+    private void profile(ArrayList<UItem> items, TLRPC.User user) {
+        UItem row = UItem.asProfileCell(user).setChecked(user.id == selectedId);
+        if (user.id == selectedId) row.subtext = getString(R.string.SharedMediaSelectedAuthor);
+        else if (user.id == selfId) row.subtext = getString(R.string.SharedMediaOnlyYou);
+        items.add(row);
+    }
+
     private void fill(ArrayList<UItem> items, UniversalAdapter adapter) {
-        if (selectedId != 0 && query.isEmpty()) {
-            items.add(UItem.asButton(R.string.SharedMediaResetSender, R.drawable.msg_close, getString(R.string.SharedMediaResetSender)));
+        if (query.isEmpty()) {
+            items.add(UItem.asRadio(R.string.SharedMediaResetSender, getString(R.string.SharedMediaEveryone))
+                    .setChecked(selectedId == 0));
         }
         int start = items.size();
         String key = query.toLowerCase(Locale.ROOT);
@@ -131,11 +149,11 @@ final class MediaSenderSheet extends BottomSheet {
             String handle = UserObject.getPublicUsername(user);
             if (key.isEmpty() || name.contains(key) || !translit.isEmpty() && LocaleController.getInstance().getTranslitString(name).contains(translit)
                     || handle != null && handle.toLowerCase(Locale.ROOT).contains(key)) {
-                items.add(UItem.asProfileCell(user).setChecked(user.id == selectedId));
+                profile(items, user);
             }
         }
         for (TLRPC.User user : remote.values()) {
-            items.add(UItem.asProfileCell(user).setChecked(user.id == selectedId));
+            profile(items, user);
         }
         if (failed) {
             items.add(UItem.asButton(R.string.Retry, R.drawable.msg_retry, getString(R.string.Retry)));

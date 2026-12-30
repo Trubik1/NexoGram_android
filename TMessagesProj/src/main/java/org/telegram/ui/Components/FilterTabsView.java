@@ -17,6 +17,10 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+
+import com.radolyn.ayugram.nexogram.NexogramDesign;
+import com.radolyn.ayugram.nexogram.NexogramConfig;
+import com.radolyn.ayugram.nexogram.NexogramTabMotion;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -198,8 +202,8 @@ public class FilterTabsView extends FrameLayout {
         }
     }
 
-    private static final float TAB_INTERNAL_PADDING = 12.5f;
-    private static final float TAB_COUNTER_HEIGHT = 17.333f;
+    private static final float TAB_INTERNAL_PADDING = 12f;
+    private static final float TAB_COUNTER_HEIGHT = 19f;
 
     public class TabView extends View {
 
@@ -556,6 +560,10 @@ public class FilterTabsView extends FrameLayout {
                     }
                 } else {
                     counterPaint.setColor(textPaint.getColor());
+                }
+                if (NexogramConfig.getDesign().has(NexogramDesign.Slot.CHIPS)) {
+                    textCounterPaint.setColor(NexogramDesign.readable(
+                            textCounterPaint.getColor(), counterPaint.getColor(), 4.5));
                 }
 
                 float x;
@@ -1018,7 +1026,7 @@ public class FilterTabsView extends FrameLayout {
         return forcedTabIcons != null ? forcedTabIcons : ExteraConfig.getTabIcons();
     }
 
-    private final CubicBezierInterpolator interpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
+    private ValueAnimator indicatorAnimator;
 
     private final SparseIntArray positionToId = new SparseIntArray(5);
     private final SparseIntArray positionToStableId = new SparseIntArray(5);
@@ -1028,41 +1036,35 @@ public class FilterTabsView extends FrameLayout {
     private final SparseIntArray positionToX = new SparseIntArray(5);
 
     private boolean animationRunning;
-    private long lastAnimationTime;
-    private float animationTime;
     private int previousPosition;
     private int previousId;
     DefaultItemAnimator itemAnimator;
     private Drawable lockDrawable;
     private int lockDrawableColor;
 
-    private final Runnable animationRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!animatingIndicator) {
-                return;
-            }
-            long newTime = SystemClock.elapsedRealtime();
-            long dt = (newTime - lastAnimationTime);
-            if (dt > 17) {
-                dt = 17;
-            }
-            animationTime += dt / 320.0f;
-            setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-            if (animationTime > 1.0f) {
-                animationTime = 1.0f;
-            }
-            if (animationTime < 1.0f) {
-                AndroidUtilities.runOnUIThread(animationRunnable);
-            } else {
+    private void startIndicator() {
+        // Queue one update per display frame and respect Android's animation scale.
+        ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
+        indicatorAnimator = next;
+        next.setDuration(NexogramTabMotion.duration(previousPosition, currentPosition));
+        next.setInterpolator(null);
+        next.addUpdateListener(a -> {
+            if (indicatorAnimator != a) return;
+            float progress = NexogramTabMotion.progress(a.getAnimatedFraction());
+            if (progress < 1f) setAnimationIdicatorProgress(progress);
+        });
+        next.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (indicatorAnimator != animation) return;
+                indicatorAnimator = null;
                 animatingIndicator = false;
                 setEnabled(true);
-                if (delegate != null) {
-                    delegate.onPageScrolled(1.0f);
-                }
+                // onPageScrolled(1) swaps the two lists. Dispatch it exactly once.
+                setAnimationIdicatorProgress(1f);
             }
-        }
-    };
+        });
+        next.start();
+    }
 
     private float animationValue;
     private final Property<FilterTabsView, Float> COLORS = new AnimationProperties.FloatProperty<FilterTabsView>("animationValue") {
@@ -1088,16 +1090,16 @@ public class FilterTabsView extends FrameLayout {
     public FilterTabsView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
-        textCounterPaint.setTextSize(dpf2(11f));
+        textCounterPaint.setTextSize(dpf2(12f));
         textCounterPaint.setTypeface(AndroidUtilities.bold());
-        textPaint.setTextSize(dpf2(14f));
+        textPaint.setTextSize(dpf2(15f));
         textPaint.setTypeface(AndroidUtilities.bold());
         deletePaint.setStyle(Paint.Style.STROKE);
         deletePaint.setStrokeCap(Paint.Cap.ROUND);
         deletePaint.setStrokeWidth(dp(1.5f));
 
         selectorDrawable = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, null);
-        float rad = AndroidUtilities.dpf2(14);
+        float rad = AndroidUtilities.dpf2(16);
         selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, rad, rad, rad, rad});
         selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
 
@@ -1283,7 +1285,7 @@ public class FilterTabsView extends FrameLayout {
         });
         ItemTouchHelper itemTouchHelper = new ItemTouchHelper(new TouchHelperCallback());
         itemTouchHelper.attachToRecyclerView(listView);
-        listViewPaddingH = Math.max(0, dp(23.5f) - FolderUiHelper.getPaddingTab() / 2);
+        listViewPaddingH = Math.max(0, dp(16 + TAB_INTERNAL_PADDING) - FolderUiHelper.getPaddingTab() / 2);
         listView.setPadding(listViewPaddingH, 0, listViewPaddingH, 0);
         listView.setClipToPadding(false);
         listView.setDrawSelectorBehind(true);
@@ -1464,6 +1466,10 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public void stopAnimatingIndicator() {
+        ValueAnimator active = indicatorAnimator;
+        indicatorAnimator = null;
+        if (active != null) active.cancel();
+        if (animatingIndicator) setEnabled(true);
         animatingIndicator = false;
     }
 
@@ -1483,6 +1489,7 @@ public class FilterTabsView extends FrameLayout {
             }
             return;
         }
+        if (indicatorAnimator != null) indicatorAnimator.end();
         boolean scrollingForward = currentPosition < position;
         scrollingToChild = -1;
         previousPosition = currentPosition;
@@ -1490,17 +1497,9 @@ public class FilterTabsView extends FrameLayout {
         currentPosition = position;
         selectedTabId = tab.id;
 
-        if (animatingIndicator) {
-            AndroidUtilities.cancelRunOnUIThread(animationRunnable);
-            animatingIndicator = false;
-        }
-
-        animationTime = 0;
         animatingIndicatorProgress = 0;
         animatingIndicator = true;
         setEnabled(false);
-
-        AndroidUtilities.runOnUIThread(animationRunnable, 16);
 
         if (delegate != null) {
             delegate.onPageSelected(tab, scrollingForward);
@@ -1508,6 +1507,7 @@ public class FilterTabsView extends FrameLayout {
             oldAnimatedTab = currentPosition;
         }
         scrollToChild(position, true);
+        if (animatingIndicator) startIndicator();
     }
 
     public void selectFirstTab() {
@@ -1835,9 +1835,11 @@ public class FilterTabsView extends FrameLayout {
 
             final float add = additionalTabWidth / 2f;
 
-            final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
-            selectorDrawable.setAlpha(31);
+            final int pillHeight = Math.min(dp(32), listView.getMeasuredHeight());
+            final int y = listView.getTop() + (listView.getMeasuredHeight() - pillHeight) / 2;
+            selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y,
+                    (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + pillHeight);
+            selectorDrawable.setAlpha(Math.round(39 * listView.getAlpha()));
             selectorDrawable.draw(canvas);
             canvas.restore();
         }
@@ -1970,14 +1972,7 @@ public class FilterTabsView extends FrameLayout {
         if (prevLayoutWidth != r - l) {
             prevLayoutWidth = r - l;
             scrollingToChild = -1;
-            if (animatingIndicator) {
-                AndroidUtilities.cancelRunOnUIThread(animationRunnable);
-                animatingIndicator = false;
-                setEnabled(true);
-                if (delegate != null) {
-                    delegate.onPageScrolled(1.0f);
-                }
-            }
+            if (indicatorAnimator != null) indicatorAnimator.end();
         }
     }
 

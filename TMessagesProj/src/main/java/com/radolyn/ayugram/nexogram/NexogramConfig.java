@@ -543,12 +543,57 @@ public final class NexogramConfig {
         prefs().edit().putBoolean("anti_ttl_save", v).apply();
     }
 
+    public static NexogramQrStyle getQrStyle() {
+        return NexogramQrStyle.fromKey(prefs().getString("qr_sapphire_style", null));
+    }
+
+    public static void setQrStyle(NexogramQrStyle style) {
+        prefs().edit().putString("qr_sapphire_style", style.key).apply();
+    }
+
+    // Never open SharedPreferences from a paint loop once the immutable snapshot is available.
+    private static volatile NexogramDesign currentDesign;
+    private static volatile Context designContext;
+
+    public static NexogramDesign getDesign() {
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null) return NexogramDesign.DEFAULT;
+        NexogramDesign value = currentDesign;
+        if (value != null && designContext == context) return value;
+        synchronized (NexogramConfig.class) {
+            if (currentDesign == null || designContext != context) {
+                currentDesign = NexogramDesign.read(prefs().getAll());
+                designContext = context;
+            }
+            return currentDesign;
+        }
+    }
+
+    /** Commit a complete draft in one edit, without touching unrelated app preferences. */
+    public static synchronized void setDesign(NexogramDesign design) {
+        SharedPreferences.Editor editor = prefs().edit();
+        for (NexogramDesign.Slot slot : NexogramDesign.Slot.values()) {
+            int value = design.raw(slot);
+            if (value == NexogramDesign.INHERIT) editor.remove(slot.key);
+            else editor.putInt(slot.key, value);
+        }
+        for (NexogramDesign.Level level : NexogramDesign.Level.values()) {
+            int value = design.level(level);
+            if (value < 0) editor.remove(level.key);
+            else editor.putInt(level.key, value);
+        }
+        editor.apply();
+        currentDesign = design;
+        designContext = ApplicationLoader.applicationContext;
+    }
+
     public static int getVoiceRecordColor() {
-        return prefs().getInt("voice_record_accent_color", 0);
+        return getDesign().color(NexogramDesign.Slot.VOICE, 0);
     }
 
     public static void setVoiceRecordColor(int argb) {
-        prefs().edit().putInt("voice_record_accent_color", argb).apply();
+        NexogramDesign d = getDesign();
+        setDesign(argb == 0 ? d.theme(NexogramDesign.Slot.VOICE) : d.withColor(NexogramDesign.Slot.VOICE, argb));
     }
 
     // --- Per-chat Ghost Mode (Призрак в конкретном чате) ---

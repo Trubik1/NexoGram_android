@@ -8,11 +8,15 @@ import android.graphics.PorterDuff;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.widget.FrameLayout;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.core.graphics.ColorUtils;
+import com.radolyn.ayugram.nexogram.NexogramChoiceChip;
+import com.radolyn.ayugram.nexogram.NexogramDesign;
+import com.radolyn.ayugram.nexogram.NexogramPalette;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -20,65 +24,148 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.MediaSenderFilter.Kind;
 
-/** The name and the close button have independent touch targets. */
-final class MediaSenderChip extends FrameLayout {
+/** Each active criterion has its own edit and reset target. */
+final class MediaSenderChip extends LinearLayout {
     static final int HEIGHT = 44;
-    private final BackupImageView avatar;
-    private final TextView label;
-    private final ImageView clear;
     private final Theme.ResourcesProvider resources;
-    private TLRPC.User user;
+    private final Pill author, type;
+    private final BackupImageView avatar;
+    private final ImageView icon;
+    private long userId;
+    private Kind kind = Kind.BOTH;
+    private boolean hiding;
 
-    MediaSenderChip(Context context, Theme.ResourcesProvider resources, Runnable chooseSender, Runnable clearSender) {
+    MediaSenderChip(Context context, Theme.ResourcesProvider resources,
+                    Runnable chooseSender, Runnable clearSender, Runnable chooseType, Runnable clearType) {
         super(context);
         this.resources = resources;
         setLayoutDirection(LocaleController.isRTL ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
-        label = new TextView(context);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        label.setTypeface(AndroidUtilities.bold());
-        label.setSingleLine();
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        label.setPaddingRelative(dp(44), 0, dp(4), 0);
-        label.setOnClickListener(v -> chooseSender.run());
-        LayoutParams textParams = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, HEIGHT, Gravity.START | Gravity.CENTER_VERTICAL);
-        textParams.setMarginEnd(dp(HEIGHT));
-        addView(label, textParams);
-
+        setGravity(Gravity.CENTER);
         avatar = new BackupImageView(context);
-        avatar.setRoundRadius(dp(15));
-        avatar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams avatarParams = LayoutHelper.createFrame(30, 30, Gravity.START | Gravity.CENTER_VERTICAL);
-        avatarParams.setMarginStart(dp(6));
-        addView(avatar, avatarParams);
-
-        clear = new ImageView(context);
-        clear.setImageResource(R.drawable.msg_close);
-        clear.setScaleType(ImageView.ScaleType.CENTER);
-        clear.setContentDescription(getString(R.string.SharedMediaResetSender));
-        clear.setOnClickListener(v -> clearSender.run());
-        addView(clear, LayoutHelper.createFrame(HEIGHT, HEIGHT, Gravity.END | Gravity.CENTER_VERTICAL));
+        avatar.setRoundRadius(dp(14));
+        author = new Pill(context, avatar, R.string.SharedMediaResetSender, chooseSender, clearSender);
+        addView(author, LayoutHelper.WRAP_CONTENT, dp(HEIGHT));
+        icon = new ImageView(context);
+        type = new Pill(context, icon, R.string.SharedMediaClearType, chooseType, clearType);
+        addView(type, LayoutHelper.WRAP_CONTENT, dp(HEIGHT));
+        setVisibility(GONE);
         updateColors();
     }
 
-    void bind(TLRPC.User user) {
-        if (this.user == user) return;
-        this.user = user;
-        String name = UserObject.getUserName(user);
-        label.setText(name);
-        label.setContentDescription(LocaleController.formatString(R.string.SharedMediaFromName, name));
-        avatar.setForUserOrChat(user, new AvatarDrawable(user));
+    private static final class Pill extends LinearLayout {
+        final TextView label;
+        final ImageView clear;
+
+        Pill(Context context, View leading, int description, Runnable open, Runnable reset) {
+            super(context);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPaddingRelative(dp(6), 0, 0, 0);
+            leading.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(leading, dp(28), dp(28));
+            label = new TextView(context);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTypeface(AndroidUtilities.bold());
+            label.setSingleLine();
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            label.setPaddingRelative(dp(6), 0, 0, 0);
+            addView(label, LayoutHelper.WRAP_CONTENT, dp(HEIGHT));
+            setOnClickListener(v -> open.run());
+            clear = new ImageView(context);
+            clear.setImageResource(R.drawable.msg_close);
+            clear.setScaleType(ImageView.ScaleType.CENTER);
+            clear.setContentDescription(getString(description));
+            clear.setOnClickListener(v -> reset.run());
+            addView(clear, dp(HEIGHT), dp(HEIGHT));
+        }
+
+        void colors(int text, int fill) {
+            int pressed = Theme.multAlpha(text, .14f);
+            label.setTextColor(text);
+            setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                    dp(HEIGHT / 2), fill, NexogramDesign.blend(fill, text, .10f)));
+            clear.setColorFilter(text, PorterDuff.Mode.SRC_IN);
+            clear.setBackground(Theme.createSelectorDrawable(pressed, Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE));
+        }
+
+        void limit(int width) {
+            int value = Math.max(dp(20), width);
+            if (label.getMaxWidth() != value) label.setMaxWidth(value);
+        }
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int width = MeasureSpec.getSize(widthSpec);
+        boolean both = author.getVisibility() == VISIBLE && type.getVisibility() == VISIBLE;
+        boolean compact = both && width < dp(345);
+        icon.setVisibility(compact ? GONE : VISIBLE);
+        ((LayoutParams) type.getLayoutParams()).setMarginStart(both ? dp(6) : 0);
+        int right = both ? (int) (width * .53f) : width;
+        type.limit(right - dp(HEIGHT + (compact ? 6 : 34)));
+        author.limit(width - (both ? right + dp(6) : 0) - dp(34 + HEIGHT));
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    void bind(TLRPC.User user, Kind next) {
+        boolean entering = getVisibility() != VISIBLE || hiding;
+        boolean changedAuthor = (user == null ? 0 : user.id) != userId;
+        boolean changedKind = kind != next;
+        userId = user == null ? 0 : user.id;
+        kind = next;
+        hiding = false;
+        author.setVisibility(user == null ? GONE : VISIBLE);
+        if (user != null) {
+            String name = UserObject.getUserName(user);
+            author.label.setText(name);
+            author.setContentDescription(LocaleController.formatString(R.string.SharedMediaFromName, name));
+            if (entering || changedAuthor) avatar.setForUserOrChat(user, new AvatarDrawable(user));
+        }
+        type.setVisibility(next == Kind.BOTH ? GONE : VISIBLE);
+        if (next != Kind.BOTH) {
+            String name = MediaTypeChips.title(next);
+            type.label.setText(name);
+            type.setContentDescription(getString(R.string.SharedMediaType) + ", " + name);
+            icon.setImageResource(MediaTypeChips.icon(next));
+        }
+        if (entering) {
+            animate().cancel();
+            setVisibility(VISIBLE);
+            setAlpha(1);
+            setTranslationY(0);
+        }
+        if (entering || changedKind) reveal(type);
+        if (entering || changedAuthor) reveal(author);
+    }
+
+    private static void reveal(View pill) {
+        if (pill.getVisibility() != VISIBLE || !NexogramChoiceChip.motionEnabled()) return;
+        pill.animate().cancel();
+        pill.setTranslationY(dp(5));
+        pill.setAlpha(.32f);
+        pill.animate().alpha(1).translationY(0).setDuration(180).setInterpolator(new DecelerateInterpolator()).start();
+    }
+
+    void hide() {
+        if (getVisibility() == GONE || hiding) return;
+        if (!isShown() || !NexogramChoiceChip.motionEnabled()) {
+            setVisibility(GONE);
+            return;
+        }
+        hiding = true;
+        animate().alpha(0).translationY(-dp(4)).setDuration(120).withEndAction(() -> {
+            if (hiding) setVisibility(GONE);
+        }).start();
     }
 
     void updateColors() {
-        int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resources);
         int base = Theme.getColor(Theme.key_windowBackgroundWhite, resources);
-        setBackground(Theme.createRoundRectDrawable(dp(HEIGHT / 2), ColorUtils.blendARGB(base, accent, .12f)));
-        int pressed = Theme.multAlpha(accent, .15f);
-        label.setTextColor(accent);
-        label.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(HEIGHT / 2), 0, pressed));
-        clear.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
-        clear.setBackground(Theme.createSelectorDrawable(pressed, Theme.RIPPLE_MASK_CIRCLE_TO_BOUND_EDGE));
+        int accent = NexogramPalette.chips(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resources), base);
+        int fill = NexogramDesign.blend(base, accent, .13f);
+        int text = NexogramDesign.readable(accent, fill, 4.5);
+        author.colors(text, fill);
+        type.colors(text, fill);
+        icon.setColorFilter(text, PorterDuff.Mode.SRC_IN);
     }
 }

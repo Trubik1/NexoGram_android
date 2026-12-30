@@ -651,8 +651,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 }
             }
         }
+        final int tab = mediaPages[0].selectedType;
         profileActivity.showDialog(new MediaSenderSheet(profileActivity, dialog_id, info, authors,
-                senderFilter.id(), this::setMediaSender, resourcesProvider));
+                senderFilter.id(), this::setMediaSender, resourcesProvider, tab, activeKind(tab),
+                kind -> chooseMediaKind(tab, kind)));
     }
 
     private MediaSenderFilter scopeFor(int type) {
@@ -825,23 +827,45 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         return partial ? "≥ " + amount : amount;
     }
 
+    private int photoType() {
+        return sharedMediaData[0] == null ? FILTER_PHOTOS_AND_VIDEOS : sharedMediaData[0].filterType;
+    }
+
+    private MediaSenderFilter.Kind activeKind(int tab) {
+        return voiceScope.kind(tab, photoType());
+    }
+
+    private void chooseMediaKind(int tab, MediaSenderFilter.Kind kind) {
+        if (profileActivity == null || mediaPages[0].selectedType != tab || activeKind(tab) == kind) return;
+        if (tab == TAB_VOICE && canFilterVoice(tab)) {
+            setVoiceFilter(kind.voice());
+        } else if (tab == TAB_PHOTOVIDEO) {
+            sharedMediaData[0].filterType = kind.photo();
+            changeMediaFilterType();
+        }
+    }
+
     private int senderPadding(int tab) {
-        return senderFilter.showsSender(tab) ? dp(MediaSenderChip.HEIGHT + 4) : 0;
+        return voiceScope != null && voiceScope.hasChips(tab, photoType()) ? dp(MediaSenderChip.HEIGHT + 8) : 0;
     }
 
     private void updateSenderChip(MediaPage page) {
         if (senderPadding(page.selectedType) == 0) {
-            if (page.senderChip != null) page.senderChip.setVisibility(GONE);
+            if (page.senderChip != null) page.senderChip.hide();
             return;
         }
         if (page.senderChip == null) {
-            page.senderChip = new MediaSenderChip(getContext(), resourcesProvider, this::showSenderPicker, () -> setMediaSender(null));
+            page.senderChip = new MediaSenderChip(getContext(), resourcesProvider,
+                    this::showSenderPicker, () -> setMediaSender(null), () -> {
+                        int tab = page.selectedType;
+                        MediaTypeChips.show(profileActivity, tab == TAB_VOICE, activeKind(tab),
+                                kind -> chooseMediaKind(tab, kind));
+                    }, () -> chooseMediaKind(page.selectedType, MediaSenderFilter.Kind.BOTH));
             page.addView(page.senderChip, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, MediaSenderChip.HEIGHT,
-                    Gravity.CENTER_HORIZONTAL | Gravity.TOP, 12, 0, 12, 0));
+                    Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 0, 16, 0));
         }
-        page.senderChip.bind(senderFilter.user);
-        page.senderChip.setVisibility(VISIBLE);
-        setTopMargin(page.senderChip, pagesTabsTop + topLayoutPadding + dp(48 + 4));
+        page.senderChip.bind(senderFilter.user, activeKind(page.selectedType));
+        setTopMargin(page.senderChip, pagesTabsTop + topLayoutPadding + dp(48 + 6));
     }
 
     private boolean canFilterVoice(int type) {
@@ -4015,6 +4039,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             return;
         }
 
+        if (mediaPage != null) {
+            updateSenderChip(mediaPage);
+            mediaPage.listView.setPadding(mediaPage.listView.getPaddingLeft(),
+                    (mediaPage.listView.hintPaddingTop = getPagePaddingTop(TAB_PHOTOVIDEO)),
+                    mediaPage.listView.getPaddingRight(), mediaPage.listView.getPaddingBottom());
+            updateProgressViewLayout(mediaPage);
+        }
         final int[] counts = sharedMediaPreloader.getLastMediaCount();
         final ArrayList<MessageObject> messages = sharedMediaPreloader.getSharedMediaData()[0].messages;
         sharedMediaData[0].setTotalCount(1, 0);
@@ -4056,7 +4087,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     public void showMediaCalendar(int page, boolean fromFastScroll) {
-        if (senderPadding(page) > 0) return;
+        if (senderFilter.showsSender(page)) return;
         if (fromFastScroll && SharedMediaLayout.this.getY() != 0 && viewType == VIEW_TYPE_PROFILE_ACTIVITY) {
             return;
         }
@@ -12433,7 +12464,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         setTopMargin(actionModeLayout, tabsTop + shift);
         setTopMargin(floatingDateView, tabsTop + dp(48 + 4) + shift);
         for (MediaPage page : mediaPages) {
-            if (page != null) setTopMargin(page.senderChip, tabsTop + dp(48 + 4) + shift);
+            if (page != null) setTopMargin(page.senderChip, tabsTop + dp(48 + 6) + shift);
         }
         setTopMargin(searchTagsList, tabsTop + dp(4) + shift);
         setTopMargin(storiesContainer, tabsTop + dp(48) + shift);
@@ -13287,7 +13318,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     /** Fills the options of {@code tab}; false when it has none now. */
     private boolean fillOptions(int tab, OptionsSink o) {
         if (canFilterBySender(tab)) {
-            o.add(R.drawable.msg_usersearch, getString(R.string.SharedMediaFrom), false, true, this::showSenderPicker);
+            String title = senderFilter.user == null ? getString(R.string.SharedMediaFrom)
+                    : LocaleController.formatString(R.string.SharedMediaFromName, UserObject.getUserName(senderFilter.user));
+            o.add(senderFilter.user == null ? R.drawable.msg_usersearch : R.drawable.msg_check_s,
+                    title, false, true, this::showSenderPicker);
             if (tab != TAB_PHOTOVIDEO && !canFilterVoice(tab)) return true;
             o.addGap();
         }
@@ -13394,7 +13428,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         if (DialogObject.isEncryptedDialog(dialog_id) || user != null && user.bot) {
             return true;
         }
-        if (senderPadding(tab) == 0) {
+        if (!senderFilter.showsSender(tab)) {
             o.add(R.drawable.msg_calendar2, getString(R.string.Calendar), false, true, () -> showMediaCalendar(tab, false));
         }
         if (info != null && !isStoriesView()) {

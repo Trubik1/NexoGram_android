@@ -58,6 +58,14 @@ public final class RoundVideoProgressView extends FrameLayout {
                 getWidth() - ringInset,
                 getHeight() - ringInset
         );
+        int ring = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().color(
+                com.radolyn.ayugram.nexogram.NexogramDesign.Slot.RING, Color.WHITE);
+        if ((progressPaint.getColor() | 0xff000000) != ring) {
+            int alpha = progressPaint.getAlpha();
+            backgroundPaint.setColor(ring);
+            progressPaint.setColor(ring);
+            progressPaint.setAlpha(alpha);
+        }
         canvas.drawOval(arcBounds, backgroundPaint);
         canvas.drawArc(arcBounds, -90f, progress * 360f, false, progressPaint);
     }

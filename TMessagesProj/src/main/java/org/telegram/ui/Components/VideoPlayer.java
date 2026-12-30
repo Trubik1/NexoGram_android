@@ -207,7 +207,13 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     private void setAudioTrackState(int audioTrackState) {
+        if (this.audioTrackState == audioTrackState) {
+            return;
+        }
         this.audioTrackState = audioTrackState;
+        if (delegate != null) {
+            delegate.onAudioTrackChanged(audioTrackState);
+        }
     }
     public boolean allowMultipleInstances;
 
@@ -1800,7 +1806,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     @Override
     public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
         maybeReportPlayerState();
-        if (playWhenReady && playbackState == Player.STATE_READY && !isMuted() && shouldPauseOther) {
+        if (playWhenReady && playbackState == Player.STATE_READY && !isMuted() && shouldPauseOther && audioTrackState != AUDIO_TRACK_STATE_ABSENT) {
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.playerDidStartPlaying, this);
         }
         if (!videoPlayerReady && playbackState == Player.STATE_READY) {

@@ -1,0 +1,287 @@
+package com.radolyn.ayugram.nexogram;
+
+import static com.radolyn.ayugram.nexogram.NexogramDesign.*;
+import static com.radolyn.ayugram.nexogram.NexogramDesign.Slot.*;
+import static com.radolyn.ayugram.nexogram.NexogramDesignUi.*;
+import static org.telegram.messenger.LocaleController.getString;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
+import android.view.View;
+
+import com.radolyn.ayugram.nexogram.NexogramStudioSession.Section;
+
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.Theme;
+
+/** Self-contained example chat, never reads messages or calls the microphone or camera. */
+public final class NexogramDesignPreview extends View {
+    private static final float HEIGHT = 184f;
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path clip = new Path();
+    private final Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final Drawable mic, camera, send, attach, smile, pause, cross;
+    private final String incoming = getString(R.string.NexogramStudioDemoIn);
+    private final String outgoing = getString(R.string.NexogramStudioDemoOut);
+    private final String message = getString(R.string.NexogramStudioDemoInput);
+    private final String chats = getString(R.string.NexogramStudioDemoChats);
+    private final String folders = getString(R.string.NexogramStudioDemoFolders);
+    private NexogramDesign design = DEFAULT;
+    private Section section = Section.PALETTE;
+    private boolean video;
+    private int panel, wallpaper, ink, muted, accent, glass, chip, in, out;
+    private LinearGradient gradient;
+    private float width;
+    private boolean animate;
+    private static final Slot[] SLOTS = Slot.values();
+    private final int[] colors = new int[SLOTS.length];
+
+    public NexogramDesignPreview(Context context) {
+        super(context);
+        mic = asset(R.drawable.input_mic);
+        camera = asset(R.drawable.input_video);
+        send = asset(R.drawable.send_plane_24);
+        attach = asset(R.drawable.input_attach);
+        smile = asset(R.drawable.input_smile);
+        pause = asset(R.drawable.ic_pause);
+        cross = asset(R.drawable.msg_close);
+        setOnClickListener(v -> {
+            video = !video;
+            setSelected(video);
+            invalidate();
+        });
+        bind(DEFAULT, Section.PALETTE);
+    }
+
+    private Drawable asset(int id) {
+        return getResources().getDrawable(id, getContext().getTheme()).mutate();
+    }
+
+    public void showCamera(boolean visible) {
+        video = visible;
+        setSelected(video);
+        invalidate();
+    }
+
+    public void bind(NexogramDesign value, Section page) {
+        for (Slot slot : SLOTS) colors[slot.ordinal()] = resolved(value, slot);
+        section = page;
+        design = value;
+        boolean record = page == Section.RECORDING;
+        setClickable(record);
+        setFocusable(record);
+        setContentDescription(getString(record ? R.string.NexogramStudioPreviewTap : R.string.NexogramStudioPreview));
+        int surface = surface();
+        wallpaper = theme(WALLPAPER);
+        if ((wallpaper & 0x00ffffff) == 0) wallpaper = blend(surface, theme(ACCENT), .10f);
+        wallpaper = blend(wallpaper, surface, .42f);
+        int overlay = value.wallpaperOverlay();
+        wallpaper = over(overlay, wallpaper);
+        panel = base(Theme.key_chat_messagePanelBackground) | 0xff000000;
+        glass = value.glass(alpha(panel, 215));
+        int glassSurface = over(glass, wallpaper);
+        ink = readable(text(), glassSurface, 4.5);
+        muted = readable(secondary(), glassSurface, 4.5);
+        chip = resolved(value, CHIPS);
+        accent = readable(resolved(value, ACCENT), glassSurface, 4.5);
+        in = value.bubble(false, theme(INCOMING), false);
+        out = value.bubble(true, theme(OUTGOING), false);
+        gradient = null;
+        animate = record && NexogramChoiceChip.motionEnabled();
+        invalidate();
+    }
+
+    private static int over(int color, int base) {
+        return blend(base, color | 0xff000000, (color >>> 24) / 255f);
+    }
+
+    private int get(Slot slot) { return colors[slot.ordinal()]; }
+
+    private void rect(Canvas canvas, float left, float top, float right, float bottom, float r, int color) {
+        p.setColor(color);
+        canvas.drawRoundRect(left, top, right, bottom, r, r, p);
+    }
+
+    private void glyph(Canvas canvas, Drawable icon, int x, int y, int size, int tint) {
+        icon.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+        icon.setBounds(x - size / 2, y - size / 2, x + size / 2, y + size / 2);
+        icon.draw(canvas);
+    }
+
+    private void label(Canvas canvas, String text, float x, float y, int color, float size, float available) {
+        p.setColor(color);
+        p.setTextSize(size);
+        float measured = p.measureText(text);
+        if (measured > available) p.setTextSize(Math.max(10, size * available / measured));
+        canvas.drawText(text, x, y - (p.ascent() + p.descent()) / 2, p);
+    }
+
+    private void panel(Canvas canvas, float x, float y, float w, float h, float radius) {
+        // A small sample of detail under glass fades with blur. No off-screen capture during drag.
+        canvas.save();
+        clip.rewind();
+        clip.addRoundRect(x, y, x + w, y + h, radius, radius, Path.Direction.CW);
+        canvas.clipPath(clip);
+        float softness = design.blur(.5f);
+        int veil = alpha(wallpaper, (int) (softness * 220));
+        canvas.drawColor(veil);
+        canvas.drawColor(glass);
+        canvas.restore();
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1);
+        rect(canvas, x, y, x + w, y + h, radius, alpha(0xffffffff, 105));
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        float scale = Math.min(getHeight() / HEIGHT, getWidth() / 258f);
+        if (scale <= 0) return;
+        canvas.save();
+        canvas.translate(0, (getHeight() - scale * HEIGHT) / 2f);
+        canvas.scale(scale, scale);
+        float w = getWidth() / scale;
+        if (gradient == null || width != w) {
+            gradient = new LinearGradient(0, 0, w, HEIGHT, blend(wallpaper, get(ACCENT), .12f),
+                    blend(wallpaper, panel, .38f), Shader.TileMode.CLAMP);
+            width = w;
+        }
+        clip.rewind();
+        clip.addRoundRect(0, 0, w, HEIGHT, 21, 21, Path.Direction.CW);
+        canvas.clipPath(clip);
+        p.setShader(gradient);
+        canvas.drawRect(0, 0, w, HEIGHT, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.3f);
+        p.setColor(alpha(get(ACCENT), 43));
+        for (int i = 0; i < 10; i++) {
+            canvas.drawCircle(w * .77f, 144, 34 + i * 12, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        panel(canvas, 8, 8, w - 16, 36, 18);
+        p.setTypeface(medium);
+        int glassBase = over(glass, wallpaper);
+        int selected = blend(glassBase, chip, .16f);
+        rect(canvas, 13, 12, 107, 40, 14, selected);
+        label(canvas, chats, 24, 26, readable(chip, selected, 4.5), 14, 48);
+        rect(canvas, 78, 16, 98, 36, 10, chip);
+        label(canvas, "3", 84, 26, foreground(chip), 13, 12);
+        label(canvas, folders, 119, 26, muted, 14, w - 185);
+        p.setColor(get(BUTTONS));
+        int side = Math.round(w) - 27;
+        canvas.drawCircle(side, 26, 13, p);
+        p.setColor(foreground(get(BUTTONS)));
+        rect(canvas, side - 6, 25, side + 6, 27, 1, p.getColor());
+        rect(canvas, side - 1, 20, side + 1, 32, 1, p.getColor());
+        p.setTypeface(Typeface.DEFAULT);
+        rect(canvas, w - 6, 59, w - 3, 92, 1.5f, get(CHAT_SCROLL));
+        if (section == Section.RECORDING) {
+            drawRecording(canvas, w);
+        } else {
+            rect(canvas, 13, 52, 174, 85, 15, in);
+            if (section == Section.PALETTE) {
+                drawPlayer(canvas);
+            } else {
+                label(canvas, incoming, 25, 68, readable(base(Theme.key_chat_messageTextIn), over(in, wallpaper), 4.5), 15, 137);
+            }
+            rect(canvas, w - 154, 91, w - 13, 124, 15, out);
+            label(canvas, outgoing, w - 142, 107, readable(base(Theme.key_chat_messageTextOut), over(out, wallpaper), 4.5), 15, 89);
+            int check = readable(accent, over(out, wallpaper), 3.5);
+            p.setStrokeWidth(1.8f);
+            p.setColor(check);
+            canvas.drawLine(w - 43, 107, w - 39, 111, p);
+            canvas.drawLine(w - 39, 111, w - 31, 102, p);
+            canvas.drawLine(w - 35, 111, w - 26, 102, p);
+            drawInput(canvas, w);
+        }
+        canvas.restore();
+        if (animate && isShown()) postInvalidateOnAnimation();
+    }
+
+    // Show slider color in the palette itself, including inside the color picker.
+    private void drawPlayer(Canvas canvas) {
+        int base = over(in, wallpaper);
+        int track = readable(get(SLIDERS), base, 3.0);
+        int play = get(BUTTONS);
+        p.setColor(play);
+        canvas.drawCircle(32, 68.5f, 11, p);
+        p.setColor(foreground(play));
+        clip.rewind();
+        clip.moveTo(29.5f, 63.5f);
+        clip.lineTo(37, 68.5f);
+        clip.lineTo(29.5f, 73.5f);
+        clip.close();
+        canvas.drawPath(clip, p);
+        rect(canvas, 51, 66, 122, 71, 2.5f, blend(base, track, .22f));
+        rect(canvas, 51, 66, 90, 71, 2.5f, track);
+        p.setColor(track);
+        canvas.drawCircle(90, 68.5f, 5.5f, p);
+        label(canvas, "0:12", 130, 68.5f, readable(secondary(), base, 4.5), 13, 36);
+    }
+
+    private void drawInput(Canvas canvas, float w) {
+        panel(canvas, 9, 133, w - 69, 42, 21);
+        if (design.has(FOCUS) || section == Section.INPUT) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.6f);
+            rect(canvas, 9, 133, w - 60, 175, 21, get(FOCUS));
+            p.setStyle(Paint.Style.FILL);
+        }
+        glyph(canvas, smile, 31, 154, 23, get(INPUT_ICONS));
+        label(canvas, message, 56, 154, muted, 15, w - 172);
+        rect(canvas, 50, 144, 52, 164, 1, get(CURSOR));
+        rect(canvas, w - 107, 145, w - 104, 158, 1.5f, get(INPUT_SCROLL));
+        glyph(canvas, attach, Math.round(w) - 81, 154, 23, get(INPUT_ICONS));
+        int button = get(SEND);
+        p.setColor(button);
+        canvas.drawCircle(w - 31, 154, 21, p);
+        glyph(canvas, send, Math.round(w) - 30, 154, 22, foreground(button));
+    }
+
+    private void drawRecording(Canvas canvas, float w) {
+        float t = animate ? SystemClock.uptimeMillis() % 6000L / 6000f : .45f;
+        int button = get(video ? VIDEO : VOICE);
+        int control = get(RECORD_CONTROLS);
+        int wave = get(WAVE);
+        int x = Math.round(w) - 52;
+        p.setColor(alpha(wave, 46));
+        canvas.drawCircle(x, 88, 34f + 2.8f * (float) Math.sin(t * 25.133f), p);
+        p.setColor(button);
+        canvas.drawCircle(x, 88, 27, p);
+        glyph(canvas, video ? camera : mic, x, 88, 28, foreground(button));
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(3);
+        int outline = design.recordRing(video, button);
+        p.setColor(outline == 0 ? (video ? 0xffffffff : wave) : outline);
+        if (video) canvas.drawArc(x - 31, 57, x + 31, 119, -90,
+                100 + 114 * (1f - (float) Math.cos(6.283f * t)), false, p);
+        p.setStyle(Paint.Style.FILL);
+        panel(canvas, 13, 61, w - 117, 54, 18);
+        glyph(canvas, pause, 38, 88, 24, control);
+        for (int i = 0; i < (w - 178) / 5; i++) {
+            float amplitude = 3 + 11 * Math.abs((float) Math.sin(.56f * i + t * 18.85f))
+                    * (.6f + .4f * (float) Math.sin(t * 6.283f - .95f * i));
+            rect(canvas, 60 + i * 5, 88 - amplitude, 63 + i * 5, 88 + amplitude, 1.5f, wave);
+        }
+        panel(canvas, 10, 134, w - 20, 40, 20);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2);
+        rect(canvas, 10, 134, w - 10, 174, 20, get(DICTATION));
+        p.setColor(control);
+        canvas.drawArc(28, 144, 38, 157, 180, 180, false, p);
+        rect(canvas, 25, 151, 41, 163, 3, control);
+        p.setStyle(Paint.Style.FILL);
+        rect(canvas, 56, 149, 65, 158, 4.5f, wave);
+        label(canvas, "0:12", 73, 154, ink, 15, 54);
+        glyph(canvas, cross, Math.round(w) - 34, 154, 23, control);
+    }
+}

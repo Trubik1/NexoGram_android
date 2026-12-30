@@ -121,8 +121,11 @@ public class QrShareActivity extends BaseFragment {
             }
 
             @Override
-            public void onBuyGifts() {
-                openGiftStore();
+            public void onOpenGiftCatalog() {
+                if (getParentActivity() == null) return;
+                new QrGiftCatalogSheet(QrShareActivity.this, currentAccount, gift -> {
+                    if (view != null) view.chooseCatalogGift(gift);
+                });
             }
 
             @Override
@@ -181,7 +184,18 @@ public class QrShareActivity extends BaseFragment {
 
             @Override
             public void onOpenColorWheel() {
-                showCustomPaletteDialog(context);
+                if (view == null) return;
+                com.radolyn.ayugram.nexogram.NexogramColorPicker.openQr(
+                        QrShareActivity.this, view.paletteSeed(), color -> {
+                            if (view != null && !isFinished) view.chooseCustomColor(color);
+                        });
+            }
+
+            @Override
+            public void onChooseLogo() {
+                QrSapphire.show(QrShareActivity.this, style -> {
+                    if (view != null) view.setLogoStyle(style);
+                });
             }
         });
         frame.addView(view, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -207,133 +221,6 @@ public class QrShareActivity extends BaseFragment {
     }
 
     /** Shares the QR as an image: the backdrop with its pattern and the card with the code that is shown now. */
-    private void showCustomPaletteDialog(Context context) {
-        final float[] wheelState = new float[]{210f, 0.85f, 0.90f}; // hue, sat, brightness
-        final android.widget.LinearLayout root = new android.widget.LinearLayout(context);
-        root.setOrientation(android.widget.LinearLayout.VERTICAL);
-        root.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        int p = org.telegram.messenger.AndroidUtilities.dp(20);
-        root.setPadding(p, org.telegram.messenger.AndroidUtilities.dp(16), p, org.telegram.messenger.AndroidUtilities.dp(10));
-
-        final Runnable applyColor = () -> {
-            int[] pal = com.radolyn.ayugram.nexogram.NexogramQrColorLogic.computeWheelPalette(
-                    wheelState[0], wheelState[1], wheelState[2]);
-            if (view != null) {
-                view.applyCustomPalette(pal[0], pal[1], pal[2]);
-            }
-        };
-
-        final android.view.View wheelView = new android.view.View(context) {
-            private final android.graphics.Paint wheelPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Paint satPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Paint knobPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Paint knobStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private int lastSize = -1;
-
-            {
-                knobStroke.setStyle(android.graphics.Paint.Style.STROKE);
-                knobStroke.setStrokeWidth(org.telegram.messenger.AndroidUtilities.dpf2(2.5f));
-                knobStroke.setColor(0xFFFFFFFF);
-                knobPaint.setStyle(android.graphics.Paint.Style.FILL);
-            }
-
-            @Override
-            protected void onDraw(android.graphics.Canvas canvas) {
-                int w = getWidth();
-                int h = getHeight();
-                int sz = Math.min(w, h);
-                if (sz <= 0) return;
-                float cx = w / 2f;
-                float cy = h / 2f;
-                float r = sz / 2f - org.telegram.messenger.AndroidUtilities.dp(8);
-
-                if (lastSize != sz) {
-                    lastSize = sz;
-                    int[] colors = new int[]{
-                            0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF,
-                            0xFF0000FF, 0xFFFF00FF, 0xFFFF0000
-                    };
-                    wheelPaint.setShader(new android.graphics.SweepGradient(cx, cy, colors, null));
-                    satPaint.setShader(new android.graphics.RadialGradient(
-                            cx, cy, r, 0xFFFFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP));
-                }
-                canvas.drawCircle(cx, cy, r, wheelPaint);
-                canvas.drawCircle(cx, cy, r, satPaint);
-
-                double rad = Math.toRadians(wheelState[0]);
-                float kx = cx + (float) (Math.cos(rad) * wheelState[1] * r);
-                float ky = cy + (float) (Math.sin(rad) * wheelState[1] * r);
-                int sel = com.radolyn.ayugram.nexogram.NexogramQrColorLogic.hsvToRgb(
-                        wheelState[0], wheelState[1], wheelState[2]);
-                knobPaint.setColor(sel);
-                canvas.drawCircle(kx, ky, org.telegram.messenger.AndroidUtilities.dp(11), knobPaint);
-                canvas.drawCircle(kx, ky, org.telegram.messenger.AndroidUtilities.dp(11), knobStroke);
-            }
-
-            @Override
-            public boolean onTouchEvent(android.view.MotionEvent event) {
-                int action = event.getActionMasked();
-                if (action == android.view.MotionEvent.ACTION_DOWN
-                        || action == android.view.MotionEvent.ACTION_MOVE
-                        || action == android.view.MotionEvent.ACTION_UP) {
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                    float cx = getWidth() / 2f;
-                    float cy = getHeight() / 2f;
-                    float r = Math.min(getWidth(), getHeight()) / 2f - org.telegram.messenger.AndroidUtilities.dp(8);
-                    float dx = event.getX() - cx;
-                    float dy = event.getY() - cy;
-                    float dist = (float) Math.hypot(dx, dy);
-                    double angle = Math.toDegrees(Math.atan2(dy, dx));
-                    if (angle < 0) angle += 360.0;
-                    wheelState[0] = (float) angle;
-                    wheelState[1] = Math.min(1f, dist / Math.max(1f, r));
-                    invalidate();
-                    applyColor.run();
-                    return true;
-                }
-                return super.onTouchEvent(event);
-            }
-        };
-        root.addView(wheelView, LayoutHelper.createLinear(230, 230, android.view.Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
-
-        final android.widget.LinearLayout valHeader = new android.widget.LinearLayout(context);
-        valHeader.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        valHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        final android.widget.TextView valTitle = new android.widget.TextView(context);
-        valTitle.setText("Яркость");
-        valTitle.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        valTitle.setTextSize(13.5f);
-        valTitle.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
-        valHeader.addView(valTitle, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-        final android.widget.TextView valPct = new android.widget.TextView(context);
-        valPct.setText("90%");
-        valPct.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
-        valPct.setTextSize(13f);
-        valHeader.addView(valPct);
-        root.addView(valHeader, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
-
-        final android.widget.SeekBar valBar = new android.widget.SeekBar(context);
-        valBar.setMax(75);
-        valBar.setProgress(65); // 0.25 + 0.65/100 = 0.90
-        valBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
-                wheelState[2] = 0.25f + (progress / 100f);
-                valPct.setText(Math.round(wheelState[2] * 100f) + "%");
-                wheelView.invalidate();
-                applyColor.run();
-            }
-            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
-            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
-        });
-        root.addView(valBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
-
-        new org.telegram.ui.ActionBar.AlertDialog.Builder(context)
-                .setTitle("Цвет QR-фона")
-                .setView(root)
-                .setPositiveButton("Готово", (d, w) -> applyColor.run())
-                .show();
-    }
 
     public void performShare() {
         if (view != null) {
@@ -372,13 +259,6 @@ public class QrShareActivity extends BaseFragment {
         presentFragment(new org.telegram.ui.PremiumPreviewFragment("qr_emoji"));
     }
 
-    /** "Browse Gifts" of the empty gifts layer: the gift store for oneself (collectibles are bought from there). */
-    private void openGiftStore() {
-        if (getParentActivity() == null) return;
-        final org.telegram.ui.Gifts.GiftSheet sheet = new org.telegram.ui.Gifts.GiftSheet(getParentActivity(), currentAccount, getUserConfig().getClientUserId(), null);
-        sheet.setBrowseCollectibles();
-        sheet.show();
-    }
 
     /* Download */
 

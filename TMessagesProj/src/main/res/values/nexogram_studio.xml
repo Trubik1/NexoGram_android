@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramStudioAccent">Accent</string>
+    <string name="NexogramStudioButtons">Buttons</string>
+    <string name="NexogramStudioSliders">Sliders and switches</string>
+    <string name="NexogramStudioChips">Chips and counters</string>
+    <string name="NexogramStudioVoice">Microphone</string>
+    <string name="NexogramStudioVideo">Video message</string>
+    <string name="NexogramStudioRing">Camera ring</string>
+    <string name="NexogramStudioWave">Wave and particles</string>
+    <string name="NexogramStudioRecordControls">Pause, lock and cancel</string>
+    <string name="NexogramStudioDictation">Dictation glow</string>
+    <string name="NexogramStudioInputIcons">Composer icons</string>
+    <string name="NexogramStudioCursor">Cursor</string>
+    <string name="NexogramStudioSend">Send button</string>
+    <string name="NexogramStudioFocus">Focus outline</string>
+    <string name="NexogramStudioInputScroll">Input scrollbar</string>
+    <string name="NexogramStudioChatScroll">Chat scrollbar</string>
+    <string name="NexogramStudioIncoming">Incoming messages</string>
+    <string name="NexogramStudioOutgoing">Outgoing messages</string>
+    <string name="NexogramStudioGlass">Glass tint</string>
+    <string name="NexogramStudioWallpaper">Wallpaper tint</string>
+
+    <string name="NexogramStudioDensity">Glass opacity</string>
+    <string name="NexogramStudioBlur">Blur strength</string>
+    <string name="NexogramStudioWallpaperStrength">Wallpaper tint strength</string>
+    <string name="NexogramStudioBubbleOpacity">Bubble opacity</string>
+
+    <string name="NexogramStudioPalette">Palette</string>
+    <string name="NexogramStudioRecording">Recording</string>
+    <string name="NexogramStudioInput">Input</string>
+    <string name="NexogramStudioChat">Chat</string>
+    <string name="NexogramStudioGlassPanel">Glass</string>
+
+    <string name="NexogramStudioSapphire">Sapphire</string>
+    <string name="NexogramStudioCedar">Cedar</string>
+    <string name="NexogramStudioGarnet">Garnet</string>
+    <string name="NexogramStudioGraphite">Graphite</string>
+
+    <string name="NexogramStudioTitle">Design studio</string>
+    <string name="NexogramStudioDefault">Telegram theme</string>
+    <string name="NexogramStudioFollow">Match %1$s</string>
+    <string name="NexogramStudioOwn">Custom</string>
+    <string name="NexogramStudioRestore">Reset all</string>
+    <string name="NexogramStudioResetOne">%1$s · Use Telegram theme</string>
+    <string name="NexogramStudioPreview">Chat preview</string>
+    <string name="NexogramStudioPreviewTap">Tap to switch between voice and video</string>
+    <string name="NexogramStudioAsk">Discard your design changes?</string>
+    <string name="NexogramStudioHintPalette">Choose a preset or edit the accent. Individual colors override it.</string>
+    <string name="NexogramStudioHintRecording">One microphone color sets the entire recording palette. Tap the preview to try the camera.</string>
+    <string name="NexogramStudioHintInput">Focus the field to see its outline. The scrollbar appears for long messages.</string>
+    <string name="NexogramStudioHintChat">Choose a color for each side. Text contrast adjusts automatically.</string>
+    <string name="NexogramStudioHintGlass">Glass tints the header, tabs and panels. Blur depends on device support and power saving.</string>
+    <string name="NexogramStudioDemoIn">Meet by the river?</string>
+    <string name="NexogramStudioDemoOut">At sunset</string>
+    <string name="NexogramStudioDemoInput">Message</string>
+    <string name="NexogramStudioDemoChats">Chats</string>
+    <string name="NexogramStudioDemoFolders">Work</string>
+    <string name="NexogramStudioHex">Color code</string>
+    <string name="NexogramStudioBadHex">Use six digits, e.g. #215FC7</string>
+    <string name="NexogramStudioHue">Hue</string>
+    <string name="NexogramStudioSaturation">Saturation</string>
+    <string name="NexogramStudioBrightness">Brightness</string>
+    <string name="NexogramStudioQrColor">QR colors</string>
+    <string name="NexogramStudioQrHint">The code stays dark for reliable scanning.</string>
+    <string name="NexogramStudioChooseTint">Choose a background tint first</string>
+</resources>

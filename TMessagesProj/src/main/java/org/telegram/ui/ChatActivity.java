@@ -8,6 +8,10 @@
 
 package org.telegram.ui;
 
+import com.radolyn.ayugram.nexogram.NexogramArchiveView;
+import com.radolyn.ayugram.nexogram.NexogramDeletedMessages;
+import com.radolyn.ayugram.nexogram.NexogramHistory;
+
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -1258,6 +1262,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private List<SwipeAction> collectSwipeActions(MessageObject message, boolean canReply) {
+        if (message != null && message.nexogramDeleted) return Collections.emptyList();
         final long available = getAvailableMessageActions(message);
         final List<SwipeAction> enabled = SwipeAction.enabled();
         final ReactionsLayoutInBubble.VisibleReaction quickReaction = enabled.contains(SwipeAction.REACTION) ? getQuickReaction(message) : null;
@@ -3061,7 +3066,6 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean onFragmentCreate() {
-        com.radolyn.ayugram.nexogram.NexogramCloudClient.getInstance(org.telegram.messenger.ApplicationLoader.applicationContext).pullSyncOnceAsync(currentAccount);
         com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper.startServerPoller(org.telegram.messenger.ApplicationLoader.applicationContext);
         readForwardParams(arguments);
         if (arguments.getBoolean("from_news", false)) {
@@ -3318,6 +3322,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.updatedChatRanks)
             .add(NotificationCenter.premiumFloodWaitReceived)
             .add(NotificationCenter.messagesDidLoad)
+            .add(NotificationCenter.nexogramArchiveChanged)
             .add(NotificationCenter.loadingMessagesFailed)
             .add(NotificationCenter.didUpdateConnectionState)
             .add(NotificationCenter.updateInterfaces)
@@ -4290,13 +4295,7 @@ public class ChatActivity extends BaseFragment implements
                             messages
                     );
                 } else if (id == nexogram_deleted_history) {
-                    java.util.List<String> hist = com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().getChatHistorySummary(dialog_id, 50);
-                    String body = hist.isEmpty() ? "Пока нет сохранённых удалёнок или правок для этого чата." : android.text.TextUtils.join("\n\n", hist);
-                    new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
-                            .setTitle("Удалёнки и правки")
-                            .setMessage(body)
-                            .setPositiveButton("Закрыть", null)
-                            .show();
+                    NexogramArchiveView.open(ChatActivity.this, dialog_id);
                 } else if (id == nexogram_ai_summary) {
                     String title = currentChat != null ? currentChat.title : (currentUser != null ? org.telegram.messenger.UserObject.getUserName(currentUser) : "Чат");
                     com.radolyn.ayugram.nexogram.NexogramChatAiHelper.summarizeUnread(ChatActivity.this, title, messages);
@@ -6026,7 +6025,16 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 super.draw(canvas);
+                if (com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().has(
+                        com.radolyn.ayugram.nexogram.NexogramDesign.Slot.CHAT_SCROLL)) {
+                    scrollIndicator.draw(canvas, this, com.radolyn.ayugram.nexogram.NexogramDesign.Slot.CHAT_SCROLL,
+                            computeVerticalScrollOffset(), computeVerticalScrollExtent(), computeVerticalScrollRange(),
+                            getPaddingTop() + dp(5), getHeight() - getPaddingBottom() - dp(5));
+                }
             }
+
+            private final com.radolyn.ayugram.nexogram.NexogramScrollIndicator scrollIndicator =
+                    new com.radolyn.ayugram.nexogram.NexogramScrollIndicator();
 
             private void updateSkeletonColors() {
                 boolean dark = ColorUtils.calculateLuminance(getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.7f;
@@ -6971,7 +6979,7 @@ public class ChatActivity extends BaseFragment implements
         chatListView.setInstantClick(true);
         chatListView.setDisableHighlightState(true);
         chatListView.setTag(1);
-        chatListView.setVerticalScrollBarEnabled(!SharedConfig.chatBlurEnabled());
+        updateDesignScrollBar();
         chatListView.setAdapter(chatAdapter = new ChatActivityAdapter(context));
         chatListView.setClipToPadding(false);
         if (ChatObject.isMonoForum(currentChat) || ChatObject.areTabsEnabled(currentChat)) {
@@ -13542,6 +13550,8 @@ public class ChatActivity extends BaseFragment implements
             videoTextureView = new TextureView(getParentActivity());
             videoTextureView.setOpaque(false);
             aspectRatioFrameLayout.addView(videoTextureView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        } else if (add && aspectRatioFrameLayout != null && aspectRatioFrameLayout.getParent() == null) {
+            videoPlayerContainer.addView(aspectRatioFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
         }
         ViewGroup parent = (ViewGroup) videoPlayerContainer.getParent();
         if (parent != null && parent != contentView) {
@@ -17465,6 +17475,10 @@ public class ChatActivity extends BaseFragment implements
         if (messageObject == null || messageObject.isOut() || !messageObject.isSecretMedia() || messageObject.messageOwner.ttl != 0x7FFFFFFF) {
             return null;
         }
+        if (com.radolyn.ayugram.nexogram.NexogramSpyPolicy.shouldPreventLocalShowOnceDelete(com.radolyn.ayugram.nexogram.NexogramConfig.isAntiTtlEnabled())) {
+            com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.saveIfTtl(messageObject);
+            return null;
+        }
         final long taskId = getMessagesController().createDeleteShowOnceTask(dialog_id, messageObject.getId());
         messageObject.forceExpired = true;
         if (messageObject.isOutOwner() || !messageObject.isRoundOnce() && !messageObject.isVoiceOnce()) {
@@ -19314,6 +19328,11 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public class ChatActivityFragmentView extends SizeNotifierFrameLayout {
+        @Override
+        protected int getWallpaperTint() {
+            return com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().wallpaperOverlay();
+        }
+
 
         @Override
         public int measureKeyboardHeight() {
@@ -21333,6 +21352,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void addToSelectedMessages(MessageObject messageObject, boolean outside, boolean last) {
+        if (messageObject != null && messageObject.nexogramDeleted && outside) return;
         int prevCantForwardCount = cantForwardMessagesCount;
         if (messageObject != null) {
             if (threadMessageObjects != null && threadMessageObjects.contains(messageObject) && !isThreadChat()) {
@@ -23563,10 +23583,124 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private int archiveRefreshVersion;
+    private boolean archiveRefreshPending;
+
+    private void archiveChanged(Object[] args) {
+        if (chatMode != MODE_DEFAULT || threadMessageId != 0 || isTopic || isFeedSearch()
+                || currentEncryptedChat != null || (Long) args[0] != getUserConfig().getClientUserId()) return;
+        if (args.length > 3) {
+            long target = (Long) args[2];
+            if (target != 0 && target != dialog_id) return;
+            archiveRefreshVersion++;
+            archiveRefreshPending = false;
+            int id = (Integer) args[3];
+            ArrayList<Integer> removed = new ArrayList<>();
+            for (MessageObject obj : messages) {
+                if (obj.nexogramDeleted && obj.getDialogId() == dialog_id && (id == 0 || obj.getId() == id)) {
+                    removed.add(obj.getId());
+                }
+            }
+            if (!removed.isEmpty()) {
+                processDeletedMessages(removed, ChatObject.isChannel(currentChat) ? -dialog_id : 0, false, false);
+            }
+        } else if (args[1] instanceof java.util.Set<?> changed && changed.contains(dialog_id)) {
+            archiveRefreshPending = true;
+            refreshArchiveRows();
+        }
+    }
+
+    /** A pull can finish after the visible Telegram page. Keep the viewport and unread counters intact. */
+    private void refreshArchiveRows() {
+        if (!archiveRefreshPending || firstLoading || chatAdapter == null || chatListView == null || reversed) return;
+        archiveRefreshPending = false;
+        int version = ++archiveRefreshVersion;
+        long did = dialog_id;
+        long owner = getUserConfig().getClientUserId();
+        ArrayList<Integer> ids = new ArrayList<>();
+        for (MessageObject obj : messages) {
+            if (obj.getId() > 0 && obj.getDialogId() == did && !obj.isSponsored()) ids.add(obj.getId());
+        }
+        NexogramHistory.Window window = NexogramHistory.window(ids, Integer::intValue,
+                forwardEndReached[0] ? MessagesController.LOAD_BACKWARD : MessagesController.LOAD_AROUND_MESSAGE,
+                0, 0, endReached[0] || ids.isEmpty());
+        if (window == null) return;
+        Utilities.stageQueue.postRunnable(() -> {
+            List<MessageObject> rows = NexogramDeletedMessages.readWindow(currentAccount, did, window, false);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (version != archiveRefreshVersion || owner != getUserConfig().getClientUserId()
+                        || did != dialog_id || isFinishing() || chatAdapter == null || chatListView == null
+                        || !com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages()) return;
+                boolean changed = false;
+                for (MessageObject row : rows) {
+                    MessageObject old = messagesDict[0].get(row.getId());
+                    if (old != null) {
+                        if (!old.nexogramDeleted) {
+                            NexogramDeletedMessages.mark(old);
+                            changed = true;
+                        }
+                        continue;
+                    }
+                    // Do not insert into an older page if the user moved to a different history window.
+                    if (!forwardEndReached[0] && row.getId() > minMessageId[0]) continue;
+                    if (!endReached[0] && row.getId() < maxMessageId[0]) continue;
+                    insertArchiveRow(row);
+                    changed = true;
+                }
+                if (changed) {
+                    if (chatAdapter.isFiltered) updateFilteredMessages(false);
+                    chatAdapter.notifyDataSetChanged(false);
+                }
+            });
+        });
+    }
+
+    private void insertArchiveRow(MessageObject row) {
+        int position = messages.size();
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject current = messages.get(i);
+            if (current.isSponsored()) continue;
+            if (current.isDateObject && current.dateKeyInt == row.dateKeyInt
+                    || current.getId() > 0 && (current.getDialogId() != dialog_id || current.getId() < row.getId())) {
+                position = i;
+                break;
+            }
+        }
+        ArrayList<MessageObject> day = messagesByDays.get(row.dateKey);
+        if (day == null) {
+            day = new ArrayList<>();
+            messagesByDays.put(row.dateKey, day);
+            messagesByDaysSorted.put(row.dateKeyInt, day);
+            TLRPC.Message date = new TLRPC.TL_message();
+            date.message = LocaleController.formatDateChat(row.messageOwner.date);
+            Calendar midnight = Calendar.getInstance();
+            midnight.setTimeInMillis(1000L * row.messageOwner.date);
+            midnight.set(Calendar.HOUR_OF_DAY, 0);
+            midnight.set(Calendar.MINUTE, 0);
+            midnight.set(Calendar.SECOND, 0);
+            date.date = (int) (midnight.getTimeInMillis() / 1000);
+            MessageObject divider = new MessageObject(currentAccount, date, false, false);
+            divider.type = MessageObject.TYPE_DATE;
+            divider.contentType = 1;
+            divider.isDateObject = true;
+            divider.stableId = getStableIdForDateObject(row.dateKeyInt);
+            messages.add(position, divider);
+        }
+        int dayPosition = 0;
+        while (dayPosition < day.size() && day.get(dayPosition).getId() > row.getId()) dayPosition++;
+        day.add(dayPosition, row);
+        row.stableId = lastStableId++;
+        messages.add(position, row);
+        messagesDict[0].put(row.getId(), row);
+    }
+
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.messagesDidLoad) {
+        if (id == NotificationCenter.nexogramArchiveChanged) {
+            archiveChanged(args);
+        } else if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
+            if (archiveRefreshPending) refreshArchiveRows();
         } else {
             didReceivedNotification2(id, account, args);
             didReceivedNotification3(id, account, args);
@@ -24106,6 +24240,11 @@ public class ChatActivity extends BaseFragment implements
                 dropPhotoAction = action;
             }
         }
+        final int telegramPageSize = messArr.size();
+        if (args.length > 15 && args[15] instanceof NexogramDeletedMessages.Page copies
+                && chatMode == MODE_DEFAULT && !isFeedSearch() && !isTopic && threadMessageId == 0) {
+            messArr = copies.combine(currentAccount, did, messArr);
+        }
         for (int a = 0; a < messArr.size(); a++) {
             MessageObject obj = messArr.get(a);
             if (obj.replyMessageObject != null) {
@@ -24160,7 +24299,7 @@ public class ChatActivity extends BaseFragment implements
             if (currentEncryptedChat != null && obj.messageOwner.stickerVerified == 0) {
                 getMediaDataController().verifyAnimatedStickerMessage(obj.messageOwner);
             }
-            addToPolls(obj, null);
+            if (!obj.nexogramDeleted) addToPolls(obj, null);
             if (isSecretChat()) {
                 checkSecretMessageForLocation(obj);
             }
@@ -24170,11 +24309,11 @@ public class ChatActivity extends BaseFragment implements
                 obj.audioProgressSec = player.audioProgressSec;
                 obj.audioPlayerDuration = player.audioPlayerDuration;
             }
-            if (loadIndex == 0 && ChatObject.isChannel(currentChat) && messageId == 1) {
+            if (!obj.nexogramDeleted && loadIndex == 0 && ChatObject.isChannel(currentChat) && messageId == 1) {
                 endReached[loadIndex] = true;
                 cacheEndReached[loadIndex] = true;
             }
-            if (!MessageObject.isEphemeralMessageId(messageId)) {
+            if (!obj.nexogramDeleted && !MessageObject.isEphemeralMessageId(messageId)) {
                 if (messageId > 0) {
                     maxMessageId[loadIndex] = Math.min(messageId, maxMessageId[loadIndex]);
                     minMessageId[loadIndex] = Math.max(messageId, minMessageId[loadIndex]);
@@ -24183,14 +24322,14 @@ public class ChatActivity extends BaseFragment implements
                     minMessageId[loadIndex] = Math.min(messageId, minMessageId[loadIndex]);
                 }
             }
-            if (obj.messageOwner.date != 0) {
+            if (!obj.nexogramDeleted && obj.messageOwner.date != 0) {
                 maxDate[loadIndex] = Math.max(maxDate[loadIndex], obj.messageOwner.date);
                 if (minDate[loadIndex] == 0 || obj.messageOwner.date < minDate[loadIndex]) {
                     minDate[loadIndex] = obj.messageOwner.date;
                 }
             }
 
-            if (!chatWasReset && messageId != 0 && messageId == last_message_id) {
+            if (!obj.nexogramDeleted && !chatWasReset && messageId != 0 && messageId == last_message_id) {
                 forwardEndReached[loadIndex] = true;
             }
 
@@ -24498,7 +24637,7 @@ public class ChatActivity extends BaseFragment implements
 
         final boolean waitForMoreMessages = isCache && load_type != 1 && messages.isEmpty() && !endReached[0] && mergeDialogId == 0 && currentEncryptedChat == null && !chatAdapter.isFiltered;
         if (load_type == 1) {
-            if (!chatWasReset && messArr.size() != count && (!isCache || currentEncryptedChat != null || forwardEndReached[loadIndex])) {
+            if (!chatWasReset && telegramPageSize != count && (!isCache || currentEncryptedChat != null || forwardEndReached[loadIndex])) {
                 forwardEndReached[loadIndex] = true;
                 if (loadIndex != 1) {
                     first_unread_id = 0;
@@ -24547,7 +24686,7 @@ public class ChatActivity extends BaseFragment implements
                 }
                 loadingForward = false;
             } else {
-                if (messArr.size() < count && load_type != 3 && load_type != 4) {
+                if (telegramPageSize < count && load_type != 3 && load_type != 4) {
                     if (isCache) {
                         if (currentEncryptedChat != null || loadIndex == 1 && mergeDialogId != 0 && isEnd) {
                             endReached[loadIndex] = true;
@@ -24555,7 +24694,7 @@ public class ChatActivity extends BaseFragment implements
                         if (load_type != 2) {
                             cacheEndReached[loadIndex] = true;
                         }
-                    } else if (load_type != 2 || messArr.size() == 0 && messages.isEmpty()) {
+                    } else if (load_type != 2 || telegramPageSize == 0 && messages.isEmpty()) {
                         endReached[loadIndex] = true;
                     }
                 }
@@ -25462,7 +25601,8 @@ public class ChatActivity extends BaseFragment implements
                 scheduleNowDialog.dismiss();
                 scheduleNowDialog = null;
             }
-            processDeletedMessages(markAsDeletedMessages, channelId, sent, !movedToScheduled);
+            processDeletedMessages(markAsDeletedMessages, channelId, sent, !movedToScheduled,
+                    !movedToScheduled && !sent && chatMode == MODE_DEFAULT && !isTopic && threadMessageId == 0);
             if (movedToScheduled && chatMode != ChatActivity.MODE_SCHEDULED) {
                 getMessagesController().forceNoReload(dialog_id, ChatActivity.MODE_SCHEDULED);
                 openScheduledMessages(scheduledMessageId, true);
@@ -29669,6 +29809,10 @@ public class ChatActivity extends BaseFragment implements
         processDeletedMessages(markAsDeletedMessages, channelId, sent, true);
     }
     private void processDeletedMessages(ArrayList<Integer> markAsDeletedMessages, long channelId, boolean sent, boolean thanos) {
+        processDeletedMessages(markAsDeletedMessages, channelId, sent, thanos, false);
+    }
+
+    private void processDeletedMessages(ArrayList<Integer> markAsDeletedMessages, long channelId, boolean sent, boolean thanos, boolean archive) {
         ArrayList<Integer> removedIndexes = new ArrayList<>();
         ArrayList<Integer> thanosMessagesIndexes = new ArrayList<>();
         final int currentTime = getConnectionsManager().getCurrentTime();
@@ -29760,31 +29904,27 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                boolean keepAsDeleted = !obj.scheduled
-                        && com.radolyn.ayugram.nexogram.NexogramConfig.isSaveDeletedMessages()
-                        && !com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().isMessageDeleted(obj.getDialogId(), obj.getId());
-                if (keepAsDeleted) {
-                    com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().saveDeleted(
-                            obj.getDialogId(), obj.getId(), obj.getSenderId(),
-                            obj.messageText != null ? obj.messageText.toString() : "", "",
-                            obj.messageOwner != null ? obj.messageOwner.date : 0
-                    );
+                if (archive && NexogramDeletedMessages.retainVisible(currentAccount, obj)) {
+                    if (editingMessageObject == obj) hideFieldPanel(true);
+                    if (selectedMessagesIds[loadIndex].indexOfKey(mid) >= 0) {
+                        updatedSelected = true;
+                        addToSelectedMessages(obj, false, updatedSelectedLast = (a == size - 1));
+                    }
                     int keepIndex = chatAdapter != null && chatAdapter.isFiltered && filteredMessagesDict != null
                             ? chatAdapter.filteredMessages.indexOf(filteredMessagesDict.get(mid))
                             : messages.indexOf(obj);
                     if (keepIndex != -1 && chatAdapter != null) {
                         int adapterPos = chatAdapter.messagesStartRow + keepIndex;
                         if (fragmentBeginToShow && com.radolyn.ayugram.nexogram.NexogramConfig.isBlackHoleDeleteEnabled() && chatListView != null) {
-                            RecyclerView.ViewHolder bhHolder = chatListView.findViewHolderForAdapterPosition(adapterPos);
-                            if (bhHolder != null && bhHolder.itemView != null) {
-                                com.radolyn.ayugram.nexogram.NexogramBlackHoleOverlay.triggerForView(getParentActivity(), bhHolder.itemView);
+                            RecyclerView.ViewHolder holder = chatListView.findViewHolderForAdapterPosition(adapterPos);
+                            if (holder != null && holder.itemView != null) {
+                                com.radolyn.ayugram.nexogram.NexogramBlackHoleOverlay.triggerForView(getParentActivity(), holder.itemView);
                             }
                         }
                         chatAdapter.notifyItemChanged(adapterPos);
                     }
                     continue;
                 }
-                com.radolyn.ayugram.nexogram.NexogramArchiveDb.getInstance().clearDeletedMark(obj.getDialogId(), obj.getId());
                 obj.deleted = true;
                 if (obj.scheduled && sent) {
                     obj.scheduledSent = true;
@@ -33291,6 +33431,7 @@ public class ChatActivity extends BaseFragment implements
     public void onResume() {
         super.onResume();
         ChatScreenshotExportBridge.onChatResumed(this);
+        updateDesignScrollBar();
         if (quickAttachOnResume != null) {
             Runnable action = quickAttachOnResume;
             quickAttachOnResume = null;
@@ -34346,6 +34487,10 @@ public class ChatActivity extends BaseFragment implements
         }
         if (message == null) {
             return false;
+        }
+        if (message.nexogramDeleted) {
+            NexogramArchiveView.showMessage(ChatActivity.this, message);
+            return true;
         }
         if (!single && TlUtils.isInstance(message.messageOwner.action,
                 TLRPC.TL_messageActionChangeCommunity.class,
@@ -47859,6 +48004,10 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public int getColor(int key) {
+            return com.radolyn.ayugram.nexogram.NexogramPalette.apply(key, getChatThemeColor(key));
+        }
+
+        private int getChatThemeColor(int key) {
             if (animatingColors != null) {
                 int index = animatingColors.indexOfKey(key);
                 if (index >= 0) {
@@ -52159,10 +52308,20 @@ public class ChatActivity extends BaseFragment implements
         abstract void drawChatForegroundElements(Canvas canvas, @Nullable RectF position);
     }
 
+    private void updateDesignScrollBar() {
+        if (chatListView != null) {
+            boolean custom = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().has(
+                    com.radolyn.ayugram.nexogram.NexogramDesign.Slot.CHAT_SCROLL);
+            chatListView.setVerticalScrollBarEnabled(!custom && !SharedConfig.chatBlurEnabled());
+        }
+    }
+
     @Override
     public void onThemeColorsChanged() {
         try {
             super.onThemeColorsChanged();
+            updateDesignScrollBar();
+            if (contentView != null) contentView.invalidateBackground();
             invalidateGlassSources();
             if (actionBarBackgroundPaint != null) {
                 actionBarBackgroundPaint.setColor(getThemedColor(Theme.key_actionBarDefault));

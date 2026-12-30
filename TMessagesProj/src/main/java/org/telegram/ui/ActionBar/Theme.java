@@ -9252,7 +9252,7 @@ public class Theme {
                     return compactColor;
                 }
             }
-            return provider.getColor(key);
+            return com.radolyn.ayugram.nexogram.NexogramPalette.apply(key, provider.getColor(key));
         }
         return getColor(key);
     }
@@ -9280,7 +9280,9 @@ public class Theme {
         if (key == key_divider && !resolvingDividerColor && ExteraConfig.getDividerStyle() != DividerStyle.LINE) {
             return 0x00ffffff;
         }
-        return getRawColor(key, isDefault, ignoreAnimation);
+        int color = getRawColor(key, isDefault, ignoreAnimation);
+        return isDefault != null || ignoreAnimation ? color
+                : com.radolyn.ayugram.nexogram.NexogramPalette.apply(key, color);
     }
 
     private static boolean resolvingDividerColor;

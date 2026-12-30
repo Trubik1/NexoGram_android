@@ -73,14 +73,34 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
         this.underSource = underSource;
     }
 
+    private float baseBlur = -1;
+    private float appliedBlur = -1;
+    private RenderEffect baseEffect;
+
     @RequiresApi(api = Build.VERSION_CODES.S)
     public void setBlur(float radius) {
-        renderNode.setRenderEffect(radius > 0 ? RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) : null);
+        setBlur(radius, null);
     }
 
     @RequiresApi(api = Build.VERSION_CODES.S)
     public void setBlur(float radius, RenderEffect effect) {
-        renderNode.setRenderEffect(RenderEffect.createChainEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP), effect));
+        baseBlur = Math.max(0, radius);
+        baseEffect = effect;
+        appliedBlur = -1;
+        applyDesignBlur();
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.S)
+    private void applyDesignBlur() {
+        float radius = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().blur(baseBlur);
+        if (radius == appliedBlur) return;
+        appliedBlur = radius;
+        RenderEffect effect = baseEffect;
+        if (radius > 0) {
+            RenderEffect blur = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP);
+            effect = effect == null ? blur : RenderEffect.createChainEffect(blur, effect);
+        }
+        renderNode.setRenderEffect(effect);
     }
 
 
@@ -152,6 +172,7 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scrollableNoiseSuppressor != null) {
             scrollableNoiseSuppressor.drawInline(canvas, scrollableNoiseSuppressorIndex);
         } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && baseBlur >= 0) applyDesignBlur();
             canvas.drawRenderNode(renderNode);
         }
 

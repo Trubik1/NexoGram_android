@@ -258,6 +258,14 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     /* Colors */
 
     private BlurredBackgroundColorProvider colorProvider;
+    private boolean dialogGlass;
+
+    public void setDialogGlass(boolean value) {
+        if (value == dialogGlass) return;
+        dialogGlass = value;
+        updateColors();
+        invalidateSelf();
+    }
     private int shadowColor, backgroundColor, strokeColorTop, strokeColorBottom, outlineShadowColor, outlineColor;
     private float outlineWidth;
     // the drawable's own shadow, back when a theme no longer overrides it
@@ -333,6 +341,12 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         final boolean drawShadow = glare || colorProvider instanceof BlurredBackgroundProvider && ((BlurredBackgroundProvider) colorProvider).isShadowAlwaysVisible();
 
         backgroundColor = colorProvider.getBackgroundColor();
+        // Keep solid themed action buttons and transparent cut-outs separate from glass surfaces.
+        if (colorProvider instanceof BlurredBackgroundProvider) {
+            com.radolyn.ayugram.nexogram.NexogramDesign design =
+                    com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+            backgroundColor = dialogGlass ? design.dialogGlass(backgroundColor) : design.glass(backgroundColor);
+        }
         shadowColor = drawShadow ? colorProvider.getShadowColor() : 0;
         strokeColorTop = glare ? colorProvider.getStrokeColorTop() : 0;
         strokeColorBottom = glare ? colorProvider.getStrokeColorBottom() : 0;

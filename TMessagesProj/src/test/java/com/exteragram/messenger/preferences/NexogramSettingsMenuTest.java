@@ -33,6 +33,14 @@ public class NexogramSettingsMenuTest {
         assertEquals(137, ELAPSED_TIME.getId());
     }
 
+    @Test public void studioAndQrLeadAppearanceWithoutRenumberingOldActions() {
+        NexogramSetting[] design = NexogramSection.APPEARANCE.getSettings();
+        assertSame(DESIGN_STUDIO, design[0]);
+        assertSame(QR_LOGO, design[1]);
+        assertEquals(138, DICTATION.getId());
+        assertTrue(java.util.Arrays.asList(NexogramSection.VOICE.getSettings()).contains(VOICE_RECORD_COLOR));
+    }
+
     @Test public void importantControlsAreInTheirExpectedSections() {
         assertTrue(java.util.Arrays.asList(NexogramSection.APPEARANCE.getSettings()).contains(ELAPSED_TIME));
         assertTrue(java.util.Arrays.asList(NexogramSection.PRIVACY.getSettings()).contains(GHOST_MASTER));

@@ -10,4 +10,24 @@
     <string name="SharedMediaVoiceEmpty">Сообщений этого типа нет</string>
     <string name="SharedMediaVoiceReset">Показать оба типа</string>
     <string name="SharedMediaVoiceBoth">Голосовые и кружки</string>
+    <string name="NexogramQrLogo">Логотип QR-кода</string>
+    <string name="NexogramQrChooseLogo">Логотип · %1$s</string>
+    <string name="NexogramQrCatalog">Каталог подарков</string>
+    <string name="NexogramQrCatalogHint">Для QR подойдёт любой подарок. Чужой подарок виден здесь и на сохранённой картинке.</string>
+    <string name="NexogramQrGiftSearch">Название, slug или ссылка t.me/nft</string>
+    <string name="NexogramQrGiftsAll">Все подарки</string>
+    <string name="NexogramQrGiftsUnique">Коллекционные</string>
+    <string name="NexogramQrGiftMissing">Не найдено. Попробуйте название и номер, например Plush Pepe #42.</string>
+    <string name="NexogramQrGiftRetry">Не удалось загрузить подарки. Повторить</string>
+    <string name="NexogramQrGiftPick">Нажмите на подарок, чтобы увидеть его на QR</string>
+    <string name="NexogramQrGiftLocal">Только для этой QR-картинки</string>
+    <string name="SharedMediaType">Тип медиа</string>
+    <string name="SharedMediaAnyType">Оба типа</string>
+    <string name="SharedMediaPhotoType">Фото</string>
+    <string name="SharedMediaVideoType">Видео</string>
+    <string name="SharedMediaClearType">Сбросить фильтр по типу</string>
+    <string name="SharedMediaEveryone">Все отправители</string>
+    <string name="SharedMediaSelectedAuthor">Выбранный отправитель</string>
+    <string name="SharedMediaOnlyYou">Вы</string>
+    <string name="NexogramQrEmptyHint">Выберите подарок из каталога или вставьте ссылку t.me/nft.</string>
 </resources>

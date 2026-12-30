@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramStudioAccent">Общий акцент</string>
+    <string name="NexogramStudioButtons">Кнопки</string>
+    <string name="NexogramStudioSliders">Бегунки и переключатели</string>
+    <string name="NexogramStudioChips">Плашки и счётчики</string>
+    <string name="NexogramStudioVoice">Микрофон</string>
+    <string name="NexogramStudioVideo">Видеокружок</string>
+    <string name="NexogramStudioRing">Ободок камеры</string>
+    <string name="NexogramStudioWave">Волна и частицы</string>
+    <string name="NexogramStudioRecordControls">Пауза, замок и отмена</string>
+    <string name="NexogramStudioDictation">Подсветка диктовки</string>
+    <string name="NexogramStudioInputIcons">Иконки ввода</string>
+    <string name="NexogramStudioCursor">Курсор</string>
+    <string name="NexogramStudioSend">Отправка</string>
+    <string name="NexogramStudioFocus">Подсветка фокуса</string>
+    <string name="NexogramStudioInputScroll">Прокрутка ввода</string>
+    <string name="NexogramStudioChatScroll">Прокрутка чата</string>
+    <string name="NexogramStudioIncoming">Входящие сообщения</string>
+    <string name="NexogramStudioOutgoing">Исходящие сообщения</string>
+    <string name="NexogramStudioGlass">Оттенок стекла</string>
+    <string name="NexogramStudioWallpaper">Оттенок фона</string>
+
+    <string name="NexogramStudioDensity">Плотность стекла</string>
+    <string name="NexogramStudioBlur">Сила размытия</string>
+    <string name="NexogramStudioWallpaperStrength">Сила оттенка фона</string>
+    <string name="NexogramStudioBubbleOpacity">Плотность пузырей</string>
+
+    <string name="NexogramStudioPalette">Палитра</string>
+    <string name="NexogramStudioRecording">Запись</string>
+    <string name="NexogramStudioInput">Ввод</string>
+    <string name="NexogramStudioChat">Чат</string>
+    <string name="NexogramStudioGlassPanel">Стекло</string>
+
+    <string name="NexogramStudioSapphire">Сапфир</string>
+    <string name="NexogramStudioCedar">Хвоя</string>
+    <string name="NexogramStudioGarnet">Гранат</string>
+    <string name="NexogramStudioGraphite">Графит</string>
+
+    <string name="NexogramStudioTitle">Студия дизайна</string>
+    <string name="NexogramStudioDefault">По теме Telegram</string>
+    <string name="NexogramStudioFollow">Как «%1$s»</string>
+    <string name="NexogramStudioOwn">Своя палитра</string>
+    <string name="NexogramStudioRestore">Сбросить всё</string>
+    <string name="NexogramStudioResetOne">%1$s · По теме Telegram</string>
+    <string name="NexogramStudioPreview">Превью чата</string>
+    <string name="NexogramStudioPreviewTap">Нажмите для переключения между голосом и видео</string>
+    <string name="NexogramStudioAsk">Сбросить изменения оформления?</string>
+    <string name="NexogramStudioHintPalette">Выберите пресет или общий акцент. У каждого элемента можно задать свой цвет.</string>
+    <string name="NexogramStudioHintRecording">Цвет микрофона задаёт всю палитру записи. Нажмите на превью, чтобы увидеть видеокружок.</string>
+    <string name="NexogramStudioHintInput">Подсветка видна при вводе. Полоса прокрутки появляется в длинных сообщениях.</string>
+    <string name="NexogramStudioHintChat">Задайте цвет для каждой стороны. Контраст текста подстроится автоматически.</string>
+    <string name="NexogramStudioHintGlass">Стекло меняет шапку, вкладки и панели. Размытие зависит от устройства и режима энергосбережения.</string>
+    <string name="NexogramStudioDemoIn">Встретимся у реки?</string>
+    <string name="NexogramStudioDemoOut">На закате</string>
+    <string name="NexogramStudioDemoInput">Сообщение</string>
+    <string name="NexogramStudioDemoChats">Чаты</string>
+    <string name="NexogramStudioDemoFolders">Работа</string>
+    <string name="NexogramStudioHex">Код цвета</string>
+    <string name="NexogramStudioBadHex">Введите шесть знаков, например #215FC7</string>
+    <string name="NexogramStudioHue">Тон</string>
+    <string name="NexogramStudioSaturation">Насыщенность</string>
+    <string name="NexogramStudioBrightness">Яркость</string>
+    <string name="NexogramStudioQrColor">Цвета QR-кода</string>
+    <string name="NexogramStudioQrHint">Код останется тёмным, чтобы его было легче сканировать.</string>
+    <string name="NexogramStudioChooseTint">Сначала выберите оттенок фона</string>
+</resources>

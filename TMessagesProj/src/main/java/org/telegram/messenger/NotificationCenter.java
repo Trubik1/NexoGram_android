@@ -415,6 +415,7 @@ public class NotificationCenter {
     public static int pluginCatalogUpdated = totalEvents++;
     public static int playerColorsChanged = totalEvents++;
     public static int exportStateChanged = totalEvents++;
+    public static final int nexogramArchiveChanged = totalEvents++;
 
     public static boolean alreadyLogged;
 

@@ -8,12 +8,9 @@ import android.text.TextUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.FileLog;
-import org.telegram.messenger.UserConfig;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-import java.util.TimeZone;
+
+
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.MediaType;
@@ -27,11 +24,11 @@ public class NexogramCloudClient {
     private static final MediaType JSON_MT = MediaType.get("application/json; charset=utf-8");
 
     private static volatile NexogramCloudClient instance;
-    private static volatile boolean syncInProgress = false;
-    private static volatile boolean syncCompleted = false;
+
 
     private final SharedPreferences prefs;
     private final OkHttpClient http;
+    private final OkHttpClient archiveHttp;
 
     private NexogramCloudClient(Context ctx) {
         prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -40,6 +37,7 @@ public class NexogramCloudClient {
                 .readTimeout(60, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
                 .build();
+        archiveHttp = http.newBuilder().followRedirects(false).followSslRedirects(false).build();
     }
 
     public static NexogramCloudClient getInstance(Context ctx) {
@@ -252,59 +250,8 @@ public class NexogramCloudClient {
         }
     }
 
-    public void pullSyncOnceAsync(int currentAccount) {
-        if (syncCompleted || syncInProgress || !isConfigured()) return;
-        syncInProgress = true;
-        new Thread(() -> {
-            boolean allOk = true;
-            try {
-                long since = prefs.getLong("last_sync_seq", 0L);
-                boolean hasMore = true;
-                int pages = 0;
-                while (hasMore && pages < 100) {
-                    pages++;
-                    Request req = authed("/api/v1/sync?since=" + since + "&limit=500").get().build();
-                    try (Response r = http.newCall(req).execute()) {
-                        if (!r.isSuccessful() || r.body() == null) {
-                            allOk = false;
-                            break;
-                        }
-                        JSONObject root = new JSONObject(r.body().string());
-                        JSONArray events = root.optJSONArray("events");
-                        int count = 0;
-                        if (events != null) {
-                            count = events.length();
-                            for (int i = 0; i < count; i++) {
-                                JSONObject ev = events.getJSONObject(i);
-                                String kind = ev.optString("kind", "deleted");
-                                long chatId = ev.optLong("chat_id", 0L);
-                                int msgId = ev.optInt("message_id", 0);
-                                long senderId = ev.optLong("sender_id", 0L);
-                                String text = ev.optString("text", "");
-                                String newText = ev.optString("new_text", "");
-                                int msgDate = parseIsoUnix(ev.optString("message_date", ""));
-                                if ("edited".equals(kind)) {
-                                    NexogramArchiveDb.getInstance().saveEdit(chatId, msgId, text, newText);
-                                } else {
-                                    NexogramArchiveDb.getInstance().saveDeleted(chatId, msgId, senderId, TextUtils.isEmpty(newText) ? text : newText, "", msgDate);
-                                }
-                            }
-                        }
-                        long nextSince = root.optLong("next_seq", since);
-                        hasMore = root.optBoolean("has_more", false) && count > 0 && nextSince > since;
-                        since = nextSince;
-                    }
-                }
-                prefs.edit().putLong("last_sync_seq", since).apply();
-                if (allOk) {
-                    syncCompleted = true;
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            } finally {
-                syncInProgress = false;
-            }
-        }, "NexogramSyncPull").start();
+    OkHttpClient archiveHttp() {
+        return archiveHttp;
     }
 
     public JSONObject analyzeChatAi(String systemPrompt, JSONArray messages) {
@@ -440,16 +387,5 @@ public class NexogramCloudClient {
         }
     }
 
-    private static int parseIsoUnix(String iso) {
-        if (TextUtils.isEmpty(iso)) return (int) (System.currentTimeMillis() / 1000);
-        try {
-            String clean = iso.replaceAll("\\.\\d+Z$", "Z");
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
-            sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
-            Date d = sdf.parse(clean);
-            if (d != null) return (int) (d.getTime() / 1000);
-        } catch (Exception ignored) {}
-        return (int) (System.currentTimeMillis() / 1000);
-    }
 }
 

@@ -234,6 +234,8 @@ public class MessageObject {
     public int dateKeyInt;
     public String monthKey;
     public boolean deleted;
+    /** A local archive copy. Do not treat it as a live Telegram message. */
+    public boolean nexogramDeleted;
     public boolean deletedByThanos;
     public float audioProgress;
     public float forceSeekTo = -1;
@@ -10603,6 +10605,7 @@ public class MessageObject {
     }
 
     public boolean canSetReaction() {
+        if (nexogramDeleted) return false;
         if (isEphemeral()) {
             return false;
         }
@@ -12055,20 +12058,24 @@ public class MessageObject {
     }
 
     public boolean canEditMessage(TLRPC.Chat chat) {
+        if (nexogramDeleted) return false;
         return !isEphemeralAndNotWelcome() && canEditMessage(currentAccount, messageOwner, chat, scheduled);
     }
 
     public boolean canEditMessageScheduleTime(TLRPC.Chat chat) {
+        if (nexogramDeleted) return false;
         return canEditMessageScheduleTime(currentAccount, messageOwner, chat);
     }
 
     public boolean canForwardMessage() {
+        if (nexogramDeleted) return false;
         if (isQuickReply()) return false;
         if (type == TYPE_GIFT_STARS || type == TYPE_GIFT_THEME_UPDATE || type == TYPE_SUGGEST_BIRTHDAY || type == TYPE_GIFT_OFFER || type == TYPE_SHARING_OFFER || type == TYPE_COMMUNITY_CHANGED) return false;
         return !(messageOwner instanceof TLRPC.TL_message_secret) && !needDrawBluredPreview() && !isLiveLocation() && type != MessageObject.TYPE_PHONE_CALL && !isSponsored() && !messageOwner.noforwards;
     }
 
     public boolean canEditMedia() {
+        if (nexogramDeleted) return false;
         if (isSecretMedia() || isEphemeralAndNotWelcome()) {
             return false;
         } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaPhoto) {
@@ -12082,6 +12089,7 @@ public class MessageObject {
     }
 
     public boolean canEditMessageAnytime(TLRPC.Chat chat) {
+        if (nexogramDeleted) return false;
         return canEditMessageAnytime(currentAccount, messageOwner, chat);
     }
 
@@ -12194,6 +12202,7 @@ public class MessageObject {
     }
 
     public boolean canDeleteMessage(boolean inScheduleMode, TLRPC.Chat chat) {
+        if (nexogramDeleted) return false;
         return (
             isStory() && messageOwner != null && messageOwner.dialog_id == UserConfig.getInstance(currentAccount).getClientUserId() ||
             eventId == 0 && sponsoredId == null && canDeleteMessage(currentAccount, inScheduleMode, messageOwner, chat) || isEphemeral()

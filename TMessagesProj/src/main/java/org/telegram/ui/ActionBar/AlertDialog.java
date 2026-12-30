@@ -84,6 +84,8 @@ import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
+
+import com.radolyn.ayugram.nexogram.NexogramConfig;
 import org.telegram.ui.Components.LineProgressView;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
@@ -293,6 +295,11 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         this.blurredBackground = blurBackground;
     }
 
+    private int dialogSurface(int color) {
+        return backgroundColorKey == Theme.key_dialogBackground
+                ? NexogramConfig.getDesign().dialogGlass(color) : color;
+    }
+
     protected boolean supportsNativeBlur() {
         return false; // Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LaunchActivity.systemBlurEnabled;
     }
@@ -383,7 +390,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (progressStyle != ALERT_TYPE_SPINNER || blurredBackground) {
             shadowDrawable = context.getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
             blurOpacity = progressStyle == ALERT_TYPE_SPINNER ? 0.55f : (isDark ? 0.80f : 0.985f);
-            shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
+            shadowDrawable.setColorFilter(new PorterDuffColorFilter(dialogSurface(backgroundColor), PorterDuff.Mode.MULTIPLY));
             shadowDrawable.getPadding(backgroundPaddings);
         }
         withCancelDialog = progressViewStyle == ALERT_TYPE_SPINNER;
@@ -703,7 +710,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     if (backgroundPaint == null) {
                         backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                     }
-                    backgroundPaint.setColor(backgroundColor);
+                    backgroundPaint.setColor(dialogSurface(backgroundColor));
                     canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
                 }
             }
@@ -797,7 +804,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 if (color != backgroundColor) {
                     backgroundColor = color;
                     if (shadowDrawable != null) {
-                        shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
+                        shadowDrawable.setColorFilter(new PorterDuffColorFilter(dialogSurface(backgroundColor), PorterDuff.Mode.MULTIPLY));
                     }
                     if (progressViewContainer != null && progressViewContainer.getBackground() instanceof ShapeDrawable) {
                         Theme.setDrawableColor(progressViewContainer.getBackground(), backgroundColor);
@@ -1512,14 +1519,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             if (supportsNativeBlur()) {
                 if (progressViewStyle == ALERT_TYPE_MESSAGE) {
                     blurredNativeBackground = true;
-                    window.setBackgroundBlurRadius(50);
+                    window.setBackgroundBlurRadius(NexogramConfig.getDesign().blurPixels(50));
                     float rad = dp(24);
                     ShapeDrawable shapeDrawable = new ShapeDrawable(new RoundRectShape(new float[]{rad, rad, rad, rad, rad, rad, rad, rad}, null, null));
-                    shapeDrawable.getPaint().setColor(ColorUtils.setAlphaComponent(backgroundColor, (int) (blurAlpha * 255)));
+                    shapeDrawable.getPaint().setColor(dialogSurface(ColorUtils.setAlphaComponent(backgroundColor, (int) (blurAlpha * 255))));
                     window.setBackgroundDrawable(shapeDrawable);
                     if (blurBehind) {
                         params.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                        params.setBlurBehindRadius(20);
+                        params.setBlurBehindRadius(NexogramConfig.getDesign().blurPixels(20));
                     }
                 }
             } else {
@@ -1544,6 +1551,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
      */
     private void prepareBlurSnapshot() {
         releaseBlurSnapshot();
+        final int radius = NexogramConfig.getDesign().blurPixels(8);
+        if (radius == 0) return;
         final float downscale = 8f;
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
             if (bitmap == null) {
@@ -1563,8 +1572,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     .setShadowColor(0, 0)
                     .setStrokeColorTop(0, 0)
                     .setStrokeColorBottom(0, 0));
+            blurDrawable.setDialogGlass(backgroundColorKey == Theme.key_dialogBackground);
             containerView.invalidate();
-        }, downscale);
+        }, downscale, radius, null, null);
     }
 
     @NonNull
@@ -1627,7 +1637,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         backgroundColorKey = -1;
         backgroundColor = color;
         if (shadowDrawable != null) {
-            shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
+            shadowDrawable.setColorFilter(new PorterDuffColorFilter(dialogSurface(backgroundColor), PorterDuff.Mode.MULTIPLY));
         }
         if (blurDrawable != null) {
             blurDrawable.updateColors();

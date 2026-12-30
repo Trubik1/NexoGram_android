@@ -32,9 +32,21 @@ public class DictationGlow {
     // green / azure, as bright and saturated as the stock. Grey / near-stock accents keep the stock blues.
     private static final float STOCK_HUE = 205f;
     private static float hueDeg;
+    private static int lastAccent;
 
     /** set from the theme's send colour (Night); 0 / a grey or stock-blue colour = the stock palette */
     public static void setNightAccent(int accent) {
+        com.radolyn.ayugram.nexogram.NexogramDesign design =
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+        if (design.raw(com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION)
+                == com.radolyn.ayugram.nexogram.NexogramDesign.THEME) {
+            accent = org.telegram.ui.ActionBar.Theme.getColor(
+                    org.telegram.ui.ActionBar.Theme.key_chat_messagePanelSend);
+        } else {
+            accent = design.color(com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION, accent);
+        }
+        if (accent == lastAccent) return;
+        lastAccent = accent;
         float deg = 0;
         if (accent != 0) {
             final float[] hsv = new float[3];
@@ -59,8 +71,19 @@ public class DictationGlow {
         return Color.HSVToColor(Color.alpha(color), hsv);
     }
 
+    private static void syncCustomVoiceAccent() {
+        try {
+            int custom = com.radolyn.ayugram.nexogram.NexogramConfig.getVoiceRecordColor();
+            if (custom != 0) {
+                setNightAccent(custom);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** [DICT-NIGHT-HUE] changes whenever the theme's hue does (cache key) */
     public static float nightHueKey() {
+        syncCustomVoiceAccent();
         return hueDeg;
     }
 
@@ -107,6 +130,7 @@ public class DictationGlow {
         uniform float uIntensity;
         uniform float uSweep;
         uniform float uDark;
+        uniform float uNightPalette;  // use the stock blues only when there is no studio color
         uniform float uHalo;
         uniform float uDp;
         uniform float uLevel;
@@ -158,9 +182,9 @@ public class DictationGlow {
             hot = smoothstep(0.15, 1.0, hot);
             hot = clamp(hot * (0.75 + 0.6 * uLevel) + 0.12 * uLevel, 0.0, 1.0);
             // palette
-            float3 cA = mix(uL0, float3(0.12, 0.40, 1.0), uDark);
-            float3 cB = mix(uL1, float3(0.22, 0.86, 1.0), uDark);
-            float3 cC = mix(uL2, float3(0.43, 0.33, 1.0), uDark);
+            float3 cA = mix(uL0, float3(0.12, 0.40, 1.0), uNightPalette);
+            float3 cB = mix(uL1, float3(0.22, 0.86, 1.0), uNightPalette);
+            float3 cC = mix(uL2, float3(0.43, 0.33, 1.0), uNightPalette);
             // [DICT-DAY-STILL] user 11-11, Day: the hues don't travel around the field — each side keeps its own wallpaper tone
             // (the colour clock runs in Night only; the halo's wave / pulse still move)
             float tc = t * uDark;
@@ -223,7 +247,7 @@ public class DictationGlow {
                 // as the field grows to two lines, following its height (no step)
                 float thinK = 1.0 - 0.45 * uThin * uDark;
                 aI = rim * mix(0.22, 0.95, uDark) * mix(1.0, uNStroke, uDark) + rim2 * mix(0.02, 0.0, uDark) + (band * mix(0.0, 0.42, uDark) * mix(1.0, uNGlow, uDark) + inner) * thinK;  // [VOICE-FIELD-GLOW-TUNE] × // Light: no inward smear
-                cI = mix(col, mix(uLHi, float3(0.86, 0.95, 1.0), uDark), clamp(rim, 0.0, 1.0) * mix(0.12, 0.55, uDark));
+                cI = mix(col, mix(uLHi, float3(0.86, 0.95, 1.0), uNightPalette), clamp(rim, 0.0, 1.0) * mix(0.12, 0.55, uDark));
                 cI = mix(cI, uRim, (1.0 - uDark) * clamp(rim * 1.2, 0.0, 1.0) * 0.85);  // Day: the rim in its own, deeper colour
                 // Light: a brighter, cleaner field — a luminous white fill under the vivid flows (away from the rim)
                 float wf = (1.0 - uDark) * 0.55 * (1.0 - clamp(rim * 1.3 + rim2 * 0.6, 0.0, 1.0));
@@ -247,7 +271,7 @@ public class DictationGlow {
                 // confined to the rim stroke: a gentle brightening along the outline, no bloom outside it
                 float edge = exp(-abs(d) / (1.6 * uDp));
                 float pa = seg * edge * 0.38;
-                outc = mix(outc, mix(uLHi, float3(0.80, 0.93, 1.0), uDark), clamp(pa / max(a + pa, 0.0001), 0.0, 1.0));
+                outc = mix(outc, mix(uLHi, float3(0.80, 0.93, 1.0), uNightPalette), clamp(pa / max(a + pa, 0.0001), 0.0, 1.0));
                 a += pa;
             }
             if (uSweep >= 0.0) {
@@ -261,9 +285,9 @@ public class DictationGlow {
                 float inside = 1.0 - smoothstep(-1.0, 1.0, d);
                 float near = exp(-max(d, 0.0) / (uHalo * 0.3));
                 float m = inside * mix(0.22, 1.0, uDark) + 0.6 * near * (1.0 - inside);
-                float3 cBand = mix(uL0, float3(0.18, 0.55, 1.0), uDark);
-                float3 cCore = mix(uLHi, float3(0.62, 0.95, 1.0), uDark);
-                float3 cTrail = mix(uL2, float3(0.42, 0.30, 0.95), uDark);
+                float3 cBand = mix(uL0, float3(0.18, 0.55, 1.0), uNightPalette);
+                float3 cCore = mix(uLHi, float3(0.62, 0.95, 1.0), uNightPalette);
+                float3 cTrail = mix(uL2, float3(0.42, 0.30, 0.95), uNightPalette);
                 float aB = body * 0.30 * m, aC = core * mix(0.30, 0.34, uDark) * m, aT = trail * mix(0.20, 0.26, uDark) * m;
                 float sa = aB + aC + aT;
                 float3 sc = (cBand * aB + cCore * aC + cTrail * aT) / max(sa, 0.0001);
@@ -328,11 +352,13 @@ public class DictationGlow {
      * Light palette from the chat theme: the standard blue accent (hue ≈ 190–225°) keeps the sea-glass default; other
      * accents rotate the three anchors around their own hue so the glow harmonises with that theme.
      */
+    private boolean customPalette;
     private final int[] dayPal = new int[7]; // halo A, B, C, highlight, RIM, button teal, button blue
 
     /** [DICTATION] Day palette from the glow constructor (wallpaper average + accent → OKLCH palette). */
     public void setDayPalette(int wallpaperAvg, int accent) {
-        DictationGlowConfig.resolve(wallpaperAvg, accent, dayPal);
+        customPalette = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().fillDictationPalette(dayPal);
+        if (!customPalette) DictationGlowConfig.resolve(wallpaperAvg, accent, dayPal);
         for (int i = 0; i < 3; i++) {
             light[i * 3] = Color.red(dayPal[i]) / 255f;
             light[i * 3 + 1] = Color.green(dayPal[i]) / 255f;
@@ -387,13 +413,14 @@ public class DictationGlow {
      */
     public int borderColorAt(float x, float y, RectF bubble) {
         if (bubble == null || bubble.width() <= 0 || bubble.height() <= 0) return 0;
+        syncCustomVoiceAccent();
         final float t = ((SystemClock.uptimeMillis() - t0) % 3_600_000L) / 1000f * (dark ? 1f : DictationGlowConfig.get(DictationGlowConfig.SPEED));
         final float hx = bubble.width() / 2f, hy = bubble.height() / 2f;
         final float px = x - bubble.centerX(), py = y - bubble.centerY();
         final float ang = (float) Math.atan2(py / Math.max(hy, 1f), px / Math.max(hx, 1f));
         final float ux = (x - bubble.left) / Math.max(bubble.height(), 1f);
         float ar, ag, ab, br, bg, bb, cr, cg, cb;
-        if (dark) {
+        if (dark && !customPalette) {
             ar = .12f; ag = .40f; ab = 1f; br = .22f; bg = .86f; bb = 1f; cr = .43f; cg = .33f; cb = 1f;
         } else {
             ar = light[0]; ag = light[1]; ab = light[2]; br = light[3]; bg = light[4]; bb = light[5]; cr = light[6]; cg = light[7]; cb = light[8];
@@ -403,7 +430,7 @@ public class DictationGlow {
         final float r = (ar + (br - ar) * m1), g = (ag + (bg - ag) * m1), b = (ab + (bb - ab) * m1);
         final float rr = r + (cr - r) * m2, gg = g + (cg - g) * m2, bbb = b + (cb - b) * m2;
         final int out = Color.rgb(Math.round(Math.min(1f, rr) * 255), Math.round(Math.min(1f, gg) * 255), Math.round(Math.min(1f, bbb) * 255));
-        return dark ? nightTint(out) : out; // [DICT-NIGHT-HUE]
+        return dark && !customPalette ? nightTint(out) : out; // [DICT-NIGHT-HUE]
     }
 
     // [VOICE-FIELD-GLOW-TUNE] Night-only multipliers (1 = the dictation's own look; the voice field sets its calmer ones)
@@ -434,6 +461,7 @@ public class DictationGlow {
             lastFrame = 0;
             return;
         }
+        syncCustomVoiceAccent();
         // wave speed (Day constructor) scales the shader clock; Dark keeps 1×
         final float time = ((SystemClock.uptimeMillis() - t0) % 3_600_000L) / 1000f * (dark ? 1f : DictationGlowConfig.get(DictationGlowConfig.SPEED));
         final float halo = dp(26) + (dark ? dp(4) : dp(10)) * Math.max(0f, Math.min(1f, level)); // louder voice → the glow reaches further (Day: more, [DICT-DAY-VOICE])
@@ -447,7 +475,8 @@ public class DictationGlow {
             s.setFloatUniform("uSweep", sweep);
             s.setFloatUniform("uDark", dark ? 1f : 0f);
             final float thinT = Math.max(0f, Math.min(1f, (bubble.height() - dp(52)) / (float) (dp(70) - dp(52))));
-            s.setFloatUniform("uHue", hueDeg / 360f);
+            s.setFloatUniform("uNightPalette", dark && !customPalette ? 1f : 0f);
+            s.setFloatUniform("uHue", customPalette ? 0f : hueDeg / 360f);
             s.setFloatUniform("uNStroke", nStroke); // [VOICE-FIELD-GLOW-TUNE]
             s.setFloatUniform("uNGlow", nGlow);
             s.setFloatUniform("uNSat", nSat);
@@ -476,7 +505,9 @@ public class DictationGlow {
     }
 
     private void drawFallback(Canvas canvas, RectF bubble, float radius, float intensity, float sweep, float level, float time) {
-        final int c1 = dark ? nightTint(0xFF1F6BFF) : 0xFF2EC4C6, c2 = dark ? nightTint(0xFF38D8FF) : 0xFF3CC9A0, c3 = dark ? nightTint(0xFF6E55FF) : 0xFF4FB3F0; // [DICT-NIGHT-HUE]
+        final int c1 = customPalette ? dayPal[0] : dark ? nightTint(0xFF1F6BFF) : 0xFF2EC4C6;
+        final int c2 = customPalette ? dayPal[1] : dark ? nightTint(0xFF38D8FF) : 0xFF3CC9A0;
+        final int c3 = customPalette ? dayPal[2] : dark ? nightTint(0xFF6E55FF) : 0xFF4FB3F0;
         final LinearGradient g = new LinearGradient(0, 0, bubble.width(), 0, new int[]{c1, c2, c3, c1}, null, Shader.TileMode.MIRROR);
         fallbackMatrix.reset();
         fallbackMatrix.postRotate(time * 40f, bubble.width() / 2f, bubble.height() / 2f);
@@ -632,7 +663,10 @@ public class DictationGlow {
             a *= intensity;
             if (a <= 0.02f) continue;
             final int core, halo;
-            if (dark) {
+            if (customPalette) {
+                core = lightSpark[tone[i]];
+                halo = dayPal[3];
+            } else if (dark) {
                 core = nightTint(tone[i] == 0 ? 0xFFFFFFFF : (tone[i] == 1 ? 0xFFBFE6FF : 0xFFD2C4FF)); // white / blue / violet [DICT-NIGHT-HUE]
                 halo = nightTint(tone[i] == 2 ? 0xFF9A7BFF : 0xFF6FB6FF);
             } else {

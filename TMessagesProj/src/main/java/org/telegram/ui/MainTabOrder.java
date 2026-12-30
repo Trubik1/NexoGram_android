@@ -25,6 +25,19 @@ final class MainTabOrder {
         }
     }
 
+    /** The leading edge follows the finger first, including in a mirrored layout. */
+    static float gestureEdge(float from, float to, float fraction, boolean right) {
+        float t = Math.max(0f, Math.min(1f, fraction));
+        boolean leading = right == (to > from);
+        float progress = leading ? Math.min(1f, t * 1.18f) : Math.max(0f, (t - .14f) / .86f);
+        return from + (to - from) * progress;
+    }
+
+    static float visibleWidth(float left, float right, float targetWidth, float space, float minimum) {
+        // A fast reversal can make the two springs cross for a frame.
+        return Math.min(Math.max(0, space), Math.max(Math.min(minimum, targetWidth), Math.abs(right - left)));
+    }
+
     static boolean sameBounds(float left, float right, float targetLeft, float targetRight) {
         return Math.abs(left - targetLeft) < 0.5f && Math.abs(right - targetRight) < 0.5f;
     }

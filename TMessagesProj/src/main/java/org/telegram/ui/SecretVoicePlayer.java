@@ -556,18 +556,20 @@ public class SecretVoicePlayer extends Dialog {
             player = null;
         }
         if (cell != null && cell.getMessageObject() != null) {
-            File file = FileLoader.getInstance(cell.getMessageObject().currentAccount).getPathToAttach(cell.getMessageObject().getDocument());
+            MessageObject secretMsg = cell.getMessageObject();
+            com.radolyn.ayugram.nexogram.NexogramAntiTtlHelper.saveIfTtl(secretMsg);
+            File file = FileLoader.getInstance(secretMsg.currentAccount).getPathToAttach(secretMsg.getDocument());
             if (file != null && !file.exists()) {
                 file = new File(file.getPath() + ".enc");
             }
             if (file == null || !file.exists()) {
-                file = FileLoader.getInstance(cell.getMessageObject().currentAccount).getPathToMessage(cell.getMessageObject().messageOwner);
+                file = FileLoader.getInstance(secretMsg.currentAccount).getPathToMessage(secretMsg.messageOwner);
                 if (file != null && !file.exists()) {
                     file = new File(file.getPath() + ".enc");
                 }
             }
-            if ((file == null || !file.exists()) && (cell.getMessageObject().messageOwner.attachPath != null)) {
-                file = new File(cell.getMessageObject().messageOwner.attachPath);
+            if ((file == null || !file.exists()) && !android.text.TextUtils.isEmpty(secretMsg.messageOwner.attachPath)) {
+                file = new File(secretMsg.messageOwner.attachPath);
             }
             if (file == null || !file.exists()) {
                 return;

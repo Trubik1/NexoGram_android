@@ -282,15 +282,20 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final boolean dark = DictationGlow.isDark(white);
         glow.setDark(dark);
         int voiceAccent = com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.resolveVoiceAccent(
-                com.radolyn.ayugram.nexogram.NexogramConfig.getVoiceRecordColor(),
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().color(
+                        com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION, 0),
                 Theme.getColor(Theme.key_chat_messagePanelSend, rp)
         );
         DictationGlow.setNightAccent(voiceAccent); // [DICT-NIGHT-HUE] before the palettes below (Day: only the Enhance shimmer / dust use it; the Day glow is wallpaper-adaptive)
         resolveDayPalette();
         if (controls != null) {
-            controls.setColors(Theme.getColor(Theme.key_glass_defaultIcon, rp), voiceAccent);
+            controls.setColors(com.radolyn.ayugram.nexogram.NexogramPalette.inputIcon(
+                    Theme.getColor(Theme.key_glass_defaultIcon, rp)), voiceAccent);
             controls.setPalette(dark, Theme.getColor(Theme.key_glass_defaultIcon, rp));
-            controls.setSendIconColor(Theme.getColor(Theme.key_chat_messagePanelVoicePressed, rp)); // = the native icon's tint
+            controls.setSendIconColor(com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().has(
+                    com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION)
+                    ? com.radolyn.ayugram.nexogram.NexogramDesign.foreground(voiceAccent)
+                    : Theme.getColor(Theme.key_chat_messagePanelVoicePressed, rp));
         }
         if (textAnimator != null) {
             // [DICT-TEXT-TONE] user 11-12: the new words take the chat theme's own accent (the send button's colour — orange in
@@ -360,7 +365,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     private void resolveDayPalette() {
         int voiceAccent = com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic.resolveVoiceAccent(
-                com.radolyn.ayugram.nexogram.NexogramConfig.getVoiceRecordColor(),
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().color(
+                        com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION, 0),
                 Theme.getColor(Theme.key_chat_messagePanelSend, rp)
         );
         glow.setDayPalette(wallpaperAvg, voiceAccent);
@@ -498,6 +504,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         this.embedded = embedded;
         if (state == BUSY && ai != null) ai.cancel();
         ensureViews();
+        updateColors();
         resetEmoji();
         final EditText et = host.getEditText();
         final Editable e = et.getText();

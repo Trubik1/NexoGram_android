@@ -75,6 +75,37 @@ public class MediaSenderFilterTest {
         assertFalse(cleared.forVoice(SharedVoiceFilter.ROUND, 33).showsSender(SharedMediaLayout.TAB_VOICE));
     }
 
+    @Test public void activeTypeIsVisibleWithoutAnAuthorAndIsScopedToItsPage() {
+        MediaSenderFilter all = new MediaSenderFilter(null, 30);
+        MediaSenderFilter round = all.forVoice(SharedVoiceFilter.ROUND, 31);
+        assertEquals(MediaSenderFilter.Kind.ROUND, round.kind(SharedMediaLayout.TAB_VOICE, 0));
+        assertEquals(MediaSenderFilter.Kind.VOICE, all.forVoice(SharedVoiceFilter.VOICE, 32)
+                .kind(SharedMediaLayout.TAB_VOICE, 0));
+        assertEquals(MediaSenderFilter.Kind.BOTH, all.kind(SharedMediaLayout.TAB_VOICE, 0));
+        assertEquals(MediaSenderFilter.Kind.BOTH, round.kind(SharedMediaLayout.TAB_FILES, 1));
+        assertEquals(MediaSenderFilter.Kind.BOTH, round.kind(SharedMediaLayout.TAB_GIFTS, 2));
+        assertEquals(MediaSenderFilter.Kind.PHOTO, round.kind(SharedMediaLayout.TAB_PHOTOVIDEO,
+                SharedMediaLayout.FILTER_PHOTOS_ONLY));
+        assertEquals(MediaSenderFilter.Kind.VIDEO, round.kind(SharedMediaLayout.TAB_PHOTOVIDEO,
+                SharedMediaLayout.FILTER_VIDEOS_ONLY));
+    }
+
+    @Test public void clearingOnePillDoesNotClearTheOtherOrLeaveAGap() {
+        TLRPC.User user = new TLRPC.TL_user();
+        user.id = 42;
+        MediaSenderFilter sender = new MediaSenderFilter(user, 38);
+        MediaSenderFilter all = new MediaSenderFilter(null, 39);
+        int voice = SharedMediaLayout.TAB_VOICE;
+        assertTrue(sender.hasChips(voice, 0));
+        assertTrue(all.forVoice(SharedVoiceFilter.VOICE, 40).hasChips(voice, 0));
+        assertFalse(all.hasChips(voice, 0));
+        assertTrue(all.hasChips(SharedMediaLayout.TAB_PHOTOVIDEO, SharedMediaLayout.FILTER_PHOTOS_ONLY));
+        assertFalse(all.hasChips(SharedMediaLayout.TAB_FILES, SharedMediaLayout.FILTER_PHOTOS_ONLY));
+        assertFalse(sender.hasChips(SharedMediaLayout.TAB_GIFTS, 0));
+        assertEquals(SharedVoiceFilter.ROUND, MediaSenderFilter.Kind.ROUND.voice());
+        assertEquals(SharedMediaLayout.FILTER_PHOTOS_AND_VIDEOS, MediaSenderFilter.Kind.BOTH.photo());
+    }
+
     @Test public void senderChangesRestartTextSearchWithoutUsingInvalidCursors() {
         for (int type : new int[]{SharedMediaLayout.TAB_FILES, SharedMediaLayout.TAB_AUDIO}) {
             assertEquals(507, MediaSenderFilter.searchOffset(type, 507));

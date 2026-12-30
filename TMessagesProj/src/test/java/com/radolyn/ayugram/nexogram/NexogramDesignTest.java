@@ -1,0 +1,198 @@
+package com.radolyn.ayugram.nexogram;
+
+import org.junit.Test;
+import java.util.HashMap;
+import java.util.HashSet;
+
+import static com.radolyn.ayugram.nexogram.NexogramDesign.*;
+import static com.radolyn.ayugram.nexogram.NexogramDesign.Slot.*;
+import static com.radolyn.ayugram.nexogram.NexogramDesign.Level.*;
+import static org.junit.Assert.*;
+
+public class NexogramDesignTest {
+    private static final int RED = 0xffd12c41, BLUE = 0xff1762bf, BASE = 0xff8299bc;
+
+    @Test public void vanillaDoesNotAlterThemeOrAlpha() {
+        for (Slot slot : Slot.values()) assertEquals(0x456789ab, DEFAULT.color(slot, 0x456789ab));
+        assertEquals(0x65432816, DEFAULT.glass(0x65432816));
+        assertEquals(18.5f, DEFAULT.blur(18.5f), 0);
+        assertEquals(0, DEFAULT.wallpaperOverlay());
+        assertFalse(DEFAULT.isCustomized());
+    }
+
+    @Test public void oneRecordingColorCoversVideoRingControlsAndDictation() {
+        NexogramDesign red = DEFAULT.withColor(VOICE, RED);
+        for (Slot child : new Slot[]{VIDEO, RING, WAVE, RECORD_CONTROLS, DICTATION}) {
+            assertEquals(child.name(), RED, red.color(child, BASE));
+        }
+        assertEquals(BASE, red.color(INPUT_ICONS, BASE));
+        assertEquals(RED, red.withColor(VIDEO, BLUE).color(VOICE, BASE));
+        assertEquals(BLUE, red.withColor(VIDEO, BLUE).color(VIDEO, BASE));
+        assertEquals(BLUE, red.withColor(VIDEO, BLUE).color(RING, BASE));
+        assertEquals(RED, red.withColor(VIDEO, BLUE).color(WAVE, BASE));
+        assertEquals(BASE, red.withColor(VIDEO, BLUE).theme(RING).color(RING, BASE));
+        assertEquals(BASE, red.theme(DICTATION).color(DICTATION, BASE));
+    }
+
+    @Test public void particlesUseTheWaveOverrideAndKeepTheStockPaletteOnReset() {
+        NexogramDesign value = DEFAULT.withColor(VOICE, RED).withColor(WAVE, BLUE);
+        assertEquals(RED, value.color(VOICE, BASE));
+        assertEquals(BLUE, value.waveTone(0, BASE));
+        assertNotEquals(BLUE, value.waveTone(1, BASE));
+        assertEquals(RED, value.inherit(WAVE).waveTone(0, BASE));
+        assertEquals(BASE, value.theme(WAVE).waveTone(0, BASE));
+        assertEquals(0xff777777, value.withColor(WAVE, 0xff777777).waveTone(0, BASE));
+    }
+
+    @Test public void dictationPaletteUsesItsOwnTintAndRestoresTheWallpaperPalette() {
+        int[] stops = {1, 2, 3, 4, 5, 6, 7};
+        int[] original = stops.clone();
+        assertFalse(DEFAULT.fillDictationPalette(stops));
+        assertArrayEquals(original, stops);
+        NexogramDesign recording = DEFAULT.withColor(VOICE, RED);
+        assertTrue(recording.fillDictationPalette(stops));
+        assertEquals(RED, stops[0]);
+        assertEquals(RED, stops[4]);
+        assertNotEquals(stops[1], stops[2]);
+        assertTrue(recording.withColor(DICTATION, BLUE).fillDictationPalette(stops));
+        assertEquals(BLUE, stops[0]);
+        assertEquals(RED, recording.color(VOICE, BASE));
+        assertFalse(recording.theme(DICTATION).fillDictationPalette(original));
+        assertArrayEquals(new int[]{1, 2, 3, 4, 5, 6, 7}, original);
+    }
+
+    @Test public void neutralDictationColorsNeverRevertToTheBlueNightShader() {
+        int[] palette = new int[7];
+        for (int color : new int[]{0xff000000, 0xff777777, 0xffffffff}) {
+            assertTrue(DEFAULT.withColor(DICTATION, color).fillDictationPalette(palette));
+            assertEquals(color, palette[0]);
+            for (int stop : palette) {
+                assertEquals(255, stop >>> 24);
+                assertEquals((stop >>> 16) & 255, (stop >>> 8) & 255);
+                assertEquals((stop >>> 8) & 255, stop & 255);
+            }
+        }
+    }
+
+    @Test public void videoRingNeverBleedsIntoMicrophoneMode() {
+        NexogramDesign value = DEFAULT.withColor(VIDEO, RED).withColor(RING, BLUE);
+        assertEquals(0, value.recordRing(false, BASE));
+        assertEquals(BLUE, value.recordRing(true, BASE));
+        assertNotEquals(RED, value.inherit(RING).recordRing(true, RED));
+        assertEquals(0, value.theme(RING).recordRing(true, RED));
+    }
+
+    @Test public void explicitTelegramResetWinsOverActiveParent() {
+        NexogramDesign config = DEFAULT.withColor(ACCENT, BLUE).withColor(VOICE, RED);
+        NexogramDesign reset = config.theme(VIDEO);
+        assertEquals(BASE, reset.color(VIDEO, BASE));
+        assertEquals(RED, reset.color(WAVE, BASE));
+        assertEquals(RED, reset.inherit(VIDEO).color(VIDEO, BASE));
+        assertEquals(BLUE, config.color(SEND, BASE));
+        assertEquals(BASE, config.theme(VOICE).color(VIDEO, BASE));
+        assertEquals(BLUE, config.inherit(VOICE).color(VIDEO, BASE));
+        assertEquals(BASE, config.color(INCOMING, BASE));
+    }
+
+    @Test public void inputsCanShareAnAccentOrOverrideEachPart() {
+        NexogramDesign value = DEFAULT.withColor(ACCENT, BLUE).withColor(INPUT_ICONS, RED)
+                .withColor(INPUT_SCROLL, 0xff00ff00).theme(CHAT_SCROLL);
+        assertEquals(RED, value.color(INPUT_ICONS, BASE));
+        assertEquals(BLUE, value.color(CURSOR, BASE));
+        assertEquals(BLUE, value.color(FOCUS, BASE));
+        assertEquals(BLUE, value.color(SEND, BASE));
+        assertEquals(0xff00ff00, value.color(INPUT_SCROLL, BASE));
+        assertEquals(BASE, value.color(CHAT_SCROLL, BASE));
+        assertEquals(BASE, DEFAULT.color(INPUT_ICONS, BASE));
+    }
+
+    @Test public void presetsAreDistinctAndClearOldOverrides() {
+        HashSet<Integer> accents = new HashSet<>();
+        for (Preset preset : Preset.values()) {
+            NexogramDesign value = preset.design();
+            assertTrue(accents.add(value.color(ACCENT, 0)));
+            assertEquals(value.color(VOICE, 0), value.color(VIDEO, 0));
+            assertEquals(preset, value.preset());
+            assertNull(value.withColor(INPUT_ICONS, 0xff010203).preset());
+            assertTrue(contrast(foreground(preset.accent), preset.accent) >= 4.5);
+            assertTrue(value.level(DENSITY) > 0);
+        }
+        assertTrue(accents.size() >= 3 && accents.size() <= 5);
+    }
+
+    @Test public void everySettingRoundTripsAndKeysRemainUnique() {
+        HashMap<String, Object> values = new HashMap<>();
+        NexogramDesign design = DEFAULT.withColor(VOICE, RED).theme(SEND).withLevel(DENSITY, 42);
+        for (Slot slot : Slot.values()) assertNull(values.put(slot.key, design.raw(slot)));
+        for (Level level : Level.values()) assertNull(values.put(level.key, design.level(level)));
+        assertEquals("voice_record_accent_color", VOICE.key);
+        assertEquals(design, read(values));
+        values.put(ACCENT.key, "not a color");
+        values.put(BLUR.key, 100000);
+        assertEquals(0, read(values).raw(ACCENT));
+        assertEquals(100, read(values).level(BLUR));
+    }
+
+    @Test public void glassAndWallpaperHaveSafeBoundsAndCanResetIndependently() {
+        NexogramDesign value = DEFAULT.withColor(GLASS, RED).withColor(WALLPAPER, BLUE)
+                .withLevel(DENSITY, 500).withLevel(BLUR, 100).withLevel(WALLPAPER_STRENGTH, 30);
+        assertEquals(255, value.glass(0x55ffffff) >>> 24);
+        assertEquals(0, value.glass(0));
+        assertEquals(0, value.blur(0), 0);
+        assertTrue(value.blur(8) > 8);
+        assertEquals(8, value.withLevel(BLUR, -1).blur(8), 0);
+        assertEquals(0, value.withLevel(BLUR, 0).blur(8), 0);
+        assertEquals(77, value.wallpaperOverlay() >>> 24);
+        assertEquals(0, value.theme(WALLPAPER).wallpaperOverlay());
+        assertEquals(0x55, value.withLevel(DENSITY, -1).glass(0x55ffffff) >>> 24);
+    }
+
+    @Test public void dialogGlassIsOptInAndStillBacksTextWhenTheSliderIsAtZero() {
+        int base = 0xffeff2f5;
+        assertEquals(base, DEFAULT.dialogGlass(base));
+        NexogramDesign value = DEFAULT.withColor(GLASS, RED).withLevel(DENSITY, 0);
+        assertEquals(0, value.dialogGlass(0));
+        assertEquals(0, value.glass(base) >>> 24);
+        assertTrue((value.dialogGlass(base) >>> 24) >= 170);
+        assertNotEquals(base & 0xffffff, value.dialogGlass(base) & 0xffffff);
+        assertEquals(255, value.withLevel(DENSITY, 100).dialogGlass(base) >>> 24);
+        assertEquals(base, value.theme(GLASS).withLevel(DENSITY, -1).dialogGlass(base));
+    }
+
+    @Test public void cpuSnapshotsAndNativeGlassUseTheSameBlurControl() {
+        assertEquals(8, DEFAULT.blurPixels(8));
+        assertEquals(0, DEFAULT.withLevel(BLUR, 0).blurPixels(8));
+        assertEquals(1, DEFAULT.withLevel(BLUR, 1).blurPixels(8));
+        assertEquals(16, DEFAULT.withLevel(BLUR, 100).blurPixels(8));
+        assertEquals(0, DEFAULT.withLevel(BLUR, 100).blurPixels(0));
+    }
+
+    @Test public void bubbleColorsStayIndependentAndPreserveSelection() {
+        NexogramDesign value = DEFAULT.withColor(INCOMING, RED).withColor(OUTGOING, BLUE);
+        assertEquals(RED, value.bubble(false, BASE, false));
+        assertEquals(BLUE, value.bubble(true, BASE, false));
+        assertNotEquals(BLUE, value.bubble(true, BASE, true));
+        assertEquals(BASE, value.theme(OUTGOING).bubble(true, BASE, false));
+        assertEquals(153, value.withLevel(BUBBLE_OPACITY, 0).bubble(true, BASE, false) >>> 24);
+        assertEquals(255, value.withLevel(BUBBLE_OPACITY, 100).bubble(false, BASE, false) >>> 24);
+    }
+
+    @Test public void textAndControlsStayLegibleOnExtremes() {
+        for (int color : new int[]{0xff000000, 0xffffe744, 0xff999999, 0xff614ea0, 0xffffffff}) {
+            int fg = foreground(color);
+            assertTrue(contrast(fg, color) >= 4.5);
+            assertTrue(contrast(readable(color, color, 4.5), color) >= 4.5);
+            assertEquals(fg, readable(fg, color, 4.5));
+        }
+    }
+
+    @Test public void hexInputAcceptsBlackAndWhiteButRejectsAlphaAndInvalidPaste() {
+        assertEquals(0xffabcdef, parseHex(" #AbCDef "));
+        assertEquals(0xff000000, parseHex("000000"));
+        assertEquals(0xffffffff, parseHex("#FFFFFF"));
+        assertEquals(0, parseHex("zzzzzz"));
+        assertEquals(0, parseHex("#00000000"));
+        assertEquals(0, parseHex(null));
+        assertEquals("#D12C41", hex(RED));
+    }
+}

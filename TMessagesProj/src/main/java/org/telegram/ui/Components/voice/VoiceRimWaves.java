@@ -79,6 +79,20 @@ public final class VoiceRimWaves {
 
     /** blue, cyan, mid blue (the record gem's Night mesh palette, VoiceGem.MESH_NIGHT[0..2] in Anim; inlined: no gem here) */
     private static final int[] PAL = {0xFF2F6BFF, 0xFF33C2FF, 0xFF4A9BFF};
+    private final int[] activePal = PAL.clone();
+    private com.radolyn.ayugram.nexogram.NexogramDesign lastDesign;
+
+    private void syncVoiceColor(RuntimeShader shader) {
+        com.radolyn.ayugram.nexogram.NexogramDesign design =
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+        if (lastDesign == design) return;
+        lastDesign = design;
+        for (int i = 0; i < activePal.length; i++) {
+            int color = activePal[i] = design.waveTone(i, PAL[i]);
+            shader.setFloatUniform("uC" + i, ((color >> 16) & 255) / 255f,
+                    ((color >> 8) & 255) / 255f, (color & 255) / 255f);
+        }
+    }
 
     private Object shader; // RuntimeShader
     private final Paint paint = new Paint();
@@ -89,10 +103,7 @@ public final class VoiceRimWaves {
         if (Build.VERSION.SDK_INT >= 33) {
             try {
                 final RuntimeShader s = new RuntimeShader(SHADER);
-                for (int i = 0; i < 3; i++) {
-                    final int c = PAL[i];
-                    s.setFloatUniform("uC" + i, ((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f);
-                }
+                syncVoiceColor(s);
                 shader = s;
                 paint.setShader(s);
                 paint.setBlendMode(BlendMode.PLUS);
@@ -139,6 +150,7 @@ public final class VoiceRimWaves {
         final float dp = AndroidUtilities.density;
         final float t = ((now - t0) % 3_600_000L) / 1000f;
         final RuntimeShader s = (RuntimeShader) shader;
+        syncVoiceColor(s);
         s.setFloatUniform("uSize", island.width(), island.height());
         s.setFloatUniform("uOrigin", island.left, island.top);
         s.setFloatUniform("uRadius", Math.min(radius, island.height() / 2f));
@@ -267,7 +279,7 @@ public final class VoiceRimWaves {
         for (int c = 0; c < CB; c++) for (int ab = 0; ab < AB; ab++) for (int sb = 0; sb < SB; sb++) {
             final int bi = (c * AB + ab) * SB + sb, n = bucketN[bi];
             if (n == 0) continue;
-            grainPaint.setColor(PAL[c]);
+            grainPaint.setColor(activePal[c]);
             grainPaint.setAlpha((int) (255 * k * (ab == 2 ? .85f : ab == 1 ? .5f : .22f)));
             grainPaint.setStrokeWidth((sb == 1 ? 1.8f : .8f) * dp);
             canvas.drawPoints(bucket[bi], 0, n * 2, grainPaint);
