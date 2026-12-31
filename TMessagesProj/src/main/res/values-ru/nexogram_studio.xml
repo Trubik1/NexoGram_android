@@ -73,4 +73,24 @@
     <string name="NexogramStudioQrColor">Цвета QR-кода</string>
     <string name="NexogramStudioQrHint">Код останется тёмным, чтобы его было легче сканировать.</string>
     <string name="NexogramStudioChooseTint">Сначала выберите оттенок фона</string>
+    <string name="NexogramStudioLibrary">Мои темы</string>
+    <string name="NexogramStudioLibraryNew">Сохранить новую тему</string>
+    <string name="NexogramStudioLibraryName">Название темы</string>
+    <string name="NexogramStudioLibraryNameHint">Имя видно только вам. В ссылку и QR-карточку попадёт только оформление.</string>
+    <string name="NexogramStudioLibraryEmpty">Сохраните черновик, чтобы попробовать другие цвета и вернуться к нему позже.</string>
+    <string name="NexogramStudioLibraryHelp">Нажмите на тему для предпросмотра. Чат изменится только после нажатия «Применить».</string>
+    <string name="NexogramStudioLibraryCurrent">В Студии</string>
+    <string name="NexogramStudioLibraryOnDevice">На устройстве</string>
+    <string name="NexogramStudioLibraryInvalid">Введите название до 32 символов в одну строку.</string>
+    <string name="NexogramStudioLibraryConflict">Тема с таким названием уже есть.</string>
+    <string name="NexogramStudioLibraryFull">Сохранено 24 темы. Чтобы добавить ещё одну, замените или удалите одну из них.</string>
+    <string name="NexogramStudioLibraryMore">Действия с темой «%1$s»</string>
+    <string name="NexogramStudioLibraryUpdate">Заменить черновиком</string>
+    <string name="NexogramStudioLibraryAskUpdate">Заменить «%1$s» текущим черновиком? Прежнее оформление этой темы будет потеряно.</string>
+    <string name="NexogramStudioLibraryAskDelete">Удалить «%1$s» с устройства? Текущее оформление и черновик сохранятся.</string>
+    <string name="NexogramStudioLibraryShare">Поделиться темой</string>
+    <string name="NexogramStudioLibraryChanged">Список тем изменился. Откройте «Мои темы» и попробуйте ещё раз.</string>
+    <string name="NexogramStudioShare">Поделиться</string>
+    <string name="NexogramStudioImport">Импорт</string>
+    <string name="NexogramStudioCompare">Сравнить с текущей темой</string>
 </resources>

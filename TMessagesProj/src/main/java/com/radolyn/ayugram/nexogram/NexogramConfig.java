@@ -621,6 +621,16 @@ public final class NexogramConfig {
         designContext = ApplicationLoader.applicationContext;
     }
 
+    static String themeLibraryData() {
+        return prefs().getString("design_library_v1", "");
+    }
+
+    static synchronized boolean setThemeLibrary(String expected, NexogramThemeLibrary library) {
+        if (!themeLibraryData().equals(expected)) return false;
+        prefs().edit().putString("design_library_v1", library.serialize()).apply();
+        return true;
+    }
+
     public static NexogramDesign.Shape getExpressiveShape() {
         return NexogramDesign.Shape.fromKey(prefs().getString("design_expressive_shape", null));
     }

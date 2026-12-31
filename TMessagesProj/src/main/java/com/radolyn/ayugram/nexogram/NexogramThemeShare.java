@@ -46,6 +46,15 @@ public final class NexogramThemeShare {
         this.shape = shape;
     }
 
+    static NexogramThemeShare capture(NexogramDesign design, Shape shape) {
+        if (design == null || shape == null) throw new IllegalArgumentException();
+        return new NexogramThemeShare(design, shape);
+    }
+
+    String link() {
+        return encode(design, shape);
+    }
+
     private static int checksum(ByteBuffer b) {
         CRC32 crc = new CRC32();
         crc.update(b.array(), 0, b.position());

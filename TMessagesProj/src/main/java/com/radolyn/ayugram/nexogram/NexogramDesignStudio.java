@@ -322,9 +322,14 @@ public final class NexogramDesignStudio extends BaseFragment {
         items.animate().cancel();
         items.removeAllViews();
         if (section == Section.PALETTE) {
+            NexogramThemeLibraryDialog library = new NexogramThemeLibraryDialog(this, session, context);
+            LinearLayout.LayoutParams shelf = new LinearLayout.LayoutParams(MATCH, WRAP);
+            shelf.bottomMargin = dp(8);
+            items.addView(library.launcher(), shelf);
+            bindings.add(library::refresh);
             LinearLayout actions = new LinearLayout(context);
-            TextView share = button(context, "Поделиться");
-            TextView paste = button(context, "Импорт");
+            TextView share = button(context, getString(R.string.NexogramStudioShare));
+            TextView paste = button(context, getString(R.string.NexogramStudioImport));
             share.setOnClickListener(v -> NexogramThemeCard.show(getParentActivity(), session.value(), session.shape()));
             paste.setOnClickListener(v -> NexogramThemeCard.paste(getParentActivity(), this));
             for (TextView action : new TextView[]{share, paste}) {
@@ -430,7 +435,7 @@ public final class NexogramDesignStudio extends BaseFragment {
             });
         } else if (section == Section.CHAT) {
             if (imported) {
-                TextView compare = button(context, "Сравнить с текущей темой");
+                TextView compare = button(context, getString(R.string.NexogramStudioCompare));
                 compare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24),
                         surface(), blend(surface(), text(), .08f)));
                 compare.setOnClickListener(v -> NexogramThemeCard.compare(this, session));

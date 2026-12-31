@@ -73,4 +73,24 @@
     <string name="NexogramStudioQrColor">QR colors</string>
     <string name="NexogramStudioQrHint">The code stays dark for reliable scanning.</string>
     <string name="NexogramStudioChooseTint">Choose a background tint first</string>
+    <string name="NexogramStudioLibrary">My themes</string>
+    <string name="NexogramStudioLibraryNew">Save a new theme</string>
+    <string name="NexogramStudioLibraryName">Theme name</string>
+    <string name="NexogramStudioLibraryNameHint">Only you can see this name. Links and QR cards include the design only.</string>
+    <string name="NexogramStudioLibraryEmpty">Save the current draft to try other colors and return to it later.</string>
+    <string name="NexogramStudioLibraryHelp">Tap a theme to preview it. Your chat stays the same until you tap Apply.</string>
+    <string name="NexogramStudioLibraryCurrent">Current draft</string>
+    <string name="NexogramStudioLibraryOnDevice">On this device</string>
+    <string name="NexogramStudioLibraryInvalid">Enter a name of up to 32 characters on one line.</string>
+    <string name="NexogramStudioLibraryConflict">A theme with this name already exists.</string>
+    <string name="NexogramStudioLibraryFull">All 24 slots are taken. Replace or delete a saved theme first.</string>
+    <string name="NexogramStudioLibraryMore">Actions for %1$s</string>
+    <string name="NexogramStudioLibraryUpdate">Replace with draft</string>
+    <string name="NexogramStudioLibraryAskUpdate">Replace “%1$s” with the current draft? Its previous design will be lost.</string>
+    <string name="NexogramStudioLibraryAskDelete">Delete “%1$s” from this device? Your current design and draft will stay unchanged.</string>
+    <string name="NexogramStudioLibraryShare">Share theme</string>
+    <string name="NexogramStudioLibraryChanged">Saved themes have changed. Reopen the library and try again.</string>
+    <string name="NexogramStudioShare">Share</string>
+    <string name="NexogramStudioImport">Import</string>
+    <string name="NexogramStudioCompare">Compare with current theme</string>
 </resources>
