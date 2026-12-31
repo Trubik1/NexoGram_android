@@ -96,9 +96,7 @@ public final class NexogramDesign {
 
         public NexogramDesign apply(NexogramDesign base, boolean dark) {
             return base.withColor(Slot.INCOMING, incoming(dark))
-                    .withColor(Slot.OUTGOING, outgoing(dark))
-                    .theme(Slot.INCOMING_TEXT)
-                    .theme(Slot.OUTGOING_TEXT);
+                    .withColor(Slot.OUTGOING, outgoing(dark));
         }
 
         public boolean matches(NexogramDesign design, boolean dark) {
@@ -128,7 +126,18 @@ public final class NexogramDesign {
         }
 
         public NexogramDesign design() {
-            return DEFAULT.withColor(Slot.ACCENT, accent).withColor(Slot.GLASS, tint)
+            return applyTo(DEFAULT);
+        }
+
+        public boolean matchesPalette(NexogramDesign design) {
+            return design.raw(Slot.ACCENT) == accent && design.raw(Slot.GLASS) == tint
+                    && design.raw(Slot.WALLPAPER) == wallpaper && design.level(Level.WALLPAPER_STRENGTH) == 12
+                    && design.level(Level.DENSITY) == density && design.level(Level.BLUR) == blur;
+        }
+
+        /** Presets change their own six fields only. Individual colors and chat geometry stay intact. */
+        public NexogramDesign applyTo(NexogramDesign base) {
+            return base.withColor(Slot.ACCENT, accent).withColor(Slot.GLASS, tint)
                     .withColor(Slot.WALLPAPER, wallpaper).withLevel(Level.WALLPAPER_STRENGTH, 12)
                     .withLevel(Level.DENSITY, density).withLevel(Level.BLUR, blur);
         }

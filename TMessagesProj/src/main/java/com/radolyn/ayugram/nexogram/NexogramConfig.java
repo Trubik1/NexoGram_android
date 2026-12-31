@@ -603,9 +603,14 @@ public final class NexogramConfig {
         }
     }
 
-    /** Commit a complete draft in one edit, without touching unrelated app preferences. */
-    public static synchronized void setDesign(NexogramDesign design) {
+    public static void setDesign(NexogramDesign design) {
+        setDesign(design, null);
+    }
+
+    /** Apply or undo the entire Studio draft in a single preferences edit. */
+    static synchronized void setDesign(NexogramDesign design, NexogramDesign.Shape shape) {
         SharedPreferences.Editor editor = prefs().edit();
+        if (shape != null) editor.putString("design_expressive_shape", shape.key);
         for (NexogramDesign.Slot slot : NexogramDesign.Slot.values()) {
             int value = design.raw(slot);
             if (value == NexogramDesign.INHERIT) editor.remove(slot.key);

@@ -108,4 +108,93 @@ public class NexogramStudioSessionTest {
         assertEquals(Preset.AMETHYST, session.value().preset());
         assertEquals(Shape.COOKIE_6, session.shape());
     }
+
+    @Test public void redoRestoresWholeImportedThemeAndARealNewEditForksHistory() {
+        NexogramStudioSession s = new NexogramStudioSession(DEFAULT);
+        s.changeShape(Shape.ARCH);
+        NexogramThemeShare saved = NexogramThemeShare.capture(Preset.CEDAR.design(), Shape.CLOVER_8);
+        s.importTheme(saved);
+        assertFalse(s.canRedo());
+        s.undo();
+        assertSame(DEFAULT, s.value());
+        assertEquals(Shape.ARCH, s.shape());
+        assertTrue(s.canRedo());
+        s.changeShape(Shape.ARCH);
+        s.change(DEFAULT);
+        s.beginTracking();
+        s.setLevel(Level.BLUR, 70);
+        s.setLevel(Level.BLUR, -1);
+        s.endTracking();
+        assertTrue(s.canRedo());
+        s.redo();
+        assertSame(saved.design, s.value());
+        assertEquals(saved.shape, s.shape());
+        s.undo();
+        s.changeShape(Shape.GEM);
+        assertFalse(s.canRedo());
+        s.redo();
+        assertEquals(Shape.GEM, s.shape());
+    }
+
+    @Test public void aLongSliderDragIsAlsoOneRedoAndHistoryStaysBounded() {
+        NexogramStudioSession s = new NexogramStudioSession(DEFAULT);
+        s.beginTracking();
+        for (int i = 0; i <= 100; i++) s.setLevel(Level.BUBBLE_RADIUS, i);
+        s.endTracking();
+        s.undo();
+        assertFalse(s.canUndo());
+        assertFalse(s.isDirty());
+        s.redo();
+        assertEquals(100, s.value().level(Level.BUBBLE_RADIUS));
+        assertFalse(s.canRedo());
+        for (int i = 0; i < 80; i++) s.setLevel(Level.BLUR, i);
+        int undos = 0, redos = 0;
+        while (s.canUndo()) { s.undo(); undos++; }
+        assertEquals(48, undos);
+        assertEquals(31, s.value().level(Level.BLUR));
+        while (s.canRedo()) { s.redo(); redos++; }
+        assertEquals(48, redos);
+        assertEquals(79, s.value().level(Level.BLUR));
+    }
+
+    @Test public void resetOnlyTouchesTheChosenSectionAndCanBeReversed() {
+        NexogramDesign start = DEFAULT;
+        for (Slot slot : Slot.values()) start = start.withColor(slot, 0xffc03040 + slot.ordinal());
+        for (Level level : Level.values()) start = start.withLevel(level, 49);
+        for (Section section : Section.values()) {
+            NexogramStudioSession s = new NexogramStudioSession(start, Shape.ARCH);
+            assertTrue(s.canReset(section));
+            s.reset(section);
+            assertFalse(s.canReset(section));
+            assertEquals(section == Section.PALETTE ? Shape.CIRCLE : Shape.ARCH, s.shape());
+            for (Slot slot : Slot.values()) assertEquals(section.colors.contains(slot)
+                    ? INHERIT : start.raw(slot), s.value().raw(slot));
+            for (Level level : Level.values()) assertEquals(section.sliders.contains(level)
+                    ? -1 : start.level(level), s.value().level(level));
+            s.reset(section);
+            s.undo();
+            assertFalse(s.isDirty());
+            s.redo();
+            assertFalse(s.canReset(section));
+        }
+    }
+
+    @Test public void presetsAndBubblePairsPreserveUnrelatedManualChoices() {
+        NexogramDesign base = DEFAULT.withColor(Slot.VOICE, 0xffca1523).theme(Slot.SEND)
+                .withColor(Slot.INCOMING_TEXT, 0xff461109).withColor(Slot.OUTGOING, 0xffab9109)
+                .withLevel(Level.BUBBLE_RADIUS, 83).withLevel(Level.BUBBLE_OPACITY, 50);
+        for (Preset preset : Preset.values()) {
+            NexogramDesign d = preset.applyTo(base);
+            assertTrue(preset.matchesPalette(d));
+            assertFalse(preset.matchesPalette(d.withColor(Slot.ACCENT, 0xff070809)));
+            assertEquals(preset.design(), preset.applyTo(DEFAULT));
+            assertEquals(base.raw(Slot.VOICE), d.raw(Slot.VOICE));
+            assertEquals(THEME, d.raw(Slot.SEND));
+            assertEquals(base.raw(Slot.OUTGOING), d.raw(Slot.OUTGOING));
+            assertEquals(83, d.level(Level.BUBBLE_RADIUS));
+            assertEquals(50, d.level(Level.BUBBLE_OPACITY));
+            assertEquals(base.raw(Slot.INCOMING_TEXT), BubblePair.GARNET.apply(d, true).raw(Slot.INCOMING_TEXT));
+            assertEquals(preset.accent, d.color(Slot.CURSOR, 0));
+        }
+    }
 }

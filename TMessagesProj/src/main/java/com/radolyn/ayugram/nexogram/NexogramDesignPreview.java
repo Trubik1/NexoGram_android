@@ -71,6 +71,8 @@ public final class NexogramDesignPreview extends View {
         return getResources().getDrawable(id, getContext().getTheme()).mutate();
     }
 
+    boolean isCamera() { return video; }
+
     public void showCamera(boolean visible) {
         video = visible;
         setSelected(video);

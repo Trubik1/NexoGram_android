@@ -27,98 +27,106 @@ public final class NexogramStudioSession {
         }
     }
 
-    private final ArrayDeque<NexogramDesign> history = new ArrayDeque<>();
-    private final ArrayDeque<Shape> shapeHistory = new ArrayDeque<>();
-    private final NexogramDesign saved;
-    private final Shape savedShape;
-    private NexogramDesign draft, tracking;
-    private Shape draftShape, trackingShape;
+    private static final int MAX_HISTORY = 48;
+    private final ArrayDeque<NexogramThemeShare> history = new ArrayDeque<>();
+    private final ArrayDeque<NexogramThemeShare> future = new ArrayDeque<>();
+    private final NexogramThemeShare saved;
+    private NexogramThemeShare draft, tracking;
 
     public NexogramStudioSession(NexogramDesign current) {
         this(current, Shape.CIRCLE);
     }
 
     public NexogramStudioSession(NexogramDesign current, Shape currentShape) {
-        saved = draft = current;
-        savedShape = draftShape = currentShape == null ? Shape.CIRCLE : currentShape;
+        saved = draft = NexogramThemeShare.capture(current, currentShape == null ? Shape.CIRCLE : currentShape);
     }
 
-    public NexogramDesign value() { return draft; }
-    public Shape shape() { return draftShape; }
-    public boolean isDirty() { return !draft.equals(saved) || draftShape != savedShape; }
+    public NexogramDesign value() { return draft.design; }
+    public Shape shape() { return draft.shape; }
+    public boolean isDirty() { return !same(saved); }
     public boolean canUndo() { return !history.isEmpty(); }
+    public boolean canRedo() { return !future.isEmpty() && (tracking == null || same(tracking)); }
+
+    private boolean same(NexogramThemeShare other) {
+        return draft.shape == other.shape && draft.design.equals(other.design);
+    }
 
     public NexogramDesign preview(Slot slot, int color) {
-        return color == THEME ? draft.theme(slot) : draft.withColor(slot, color);
+        return color == THEME ? value().theme(slot) : value().withColor(slot, color);
     }
 
-    public void change(NexogramDesign next) {
-        if (next.equals(draft)) return;
-        if (tracking == null) remember(draft, draftShape);
+    private void replace(NexogramThemeShare next) {
+        if (same(next)) return;
+        if (tracking == null) remember(draft);
         draft = next;
     }
 
+    public void change(NexogramDesign next) {
+        replace(NexogramThemeShare.capture(next, shape()));
+    }
+
     public void changeShape(Shape next) {
-        Shape target = next == null ? Shape.CIRCLE : next;
-        if (target == draftShape) return;
-        if (tracking == null) remember(draft, draftShape);
-        draftShape = target;
+        replace(NexogramThemeShare.capture(value(), next == null ? Shape.CIRCLE : next));
     }
 
     /** Import the whole draft in one step, preserving any edits made before import. */
     public void importTheme(NexogramThemeShare theme) {
         endTracking();
-        if (draft.equals(theme.design) && draftShape == theme.shape) return;
-        remember(draft, draftShape);
-        draft = theme.design;
-        draftShape = theme.shape;
+        replace(theme);
     }
 
     public void resetAll() {
-        if (DEFAULT.equals(draft) && draftShape == Shape.CIRCLE) return;
-        if (tracking == null) remember(draft, draftShape);
-        draft = DEFAULT;
-        draftShape = Shape.CIRCLE;
+        replace(NexogramThemeShare.capture(DEFAULT, Shape.CIRCLE));
+    }
+
+    public boolean canReset(Section section) {
+        for (Slot slot : section.colors) if (value().raw(slot) != INHERIT) return true;
+        for (Level level : section.sliders) if (value().level(level) >= 0) return true;
+        return section == Section.PALETTE && shape() != Shape.CIRCLE;
+    }
+
+    public void reset(Section section) {
+        NexogramDesign next = value();
+        for (Slot slot : section.colors) next = next.inherit(slot);
+        for (Level level : section.sliders) next = next.withLevel(level, -1);
+        replace(NexogramThemeShare.capture(next, section == Section.PALETTE ? Shape.CIRCLE : shape()));
     }
 
     public boolean isAvailable(Level level) {
-        return level != WALLPAPER_STRENGTH || draft.has(WALLPAPER);
+        return level != WALLPAPER_STRENGTH || value().has(WALLPAPER);
     }
 
     public void setLevel(Level level, int value) {
-        if (value < 0 || isAvailable(level)) change(draft.withLevel(level, value));
+        if (value < 0 || isAvailable(level)) change(value().withLevel(level, value));
     }
 
-    private void remember(NexogramDesign previous, Shape prevShape) {
-        if (history.size() >= 48) {
-            history.removeFirst();
-            shapeHistory.removeFirst();
-        }
+    private void remember(NexogramThemeShare previous) {
+        future.clear();
+        if (history.size() >= MAX_HISTORY) history.removeFirst();
         history.addLast(previous);
-        shapeHistory.addLast(prevShape);
     }
 
     public void beginTracking() {
-        if (tracking == null) {
-            tracking = draft;
-            trackingShape = draftShape;
-        }
+        if (tracking == null) tracking = draft;
     }
 
     public void endTracking() {
-        if (tracking != null && (!draft.equals(tracking) || draftShape != trackingShape)) {
-            remember(tracking, trackingShape);
-        }
+        if (tracking != null && !same(tracking)) remember(tracking);
         tracking = null;
-        trackingShape = null;
     }
 
     public void undo() {
         endTracking();
-        if (canUndo()) {
-            draft = history.removeLast();
-            draftShape = shapeHistory.removeLast();
-        }
+        if (history.isEmpty()) return;
+        future.addLast(draft);
+        draft = history.removeLast();
+    }
+
+    public void redo() {
+        endTracking();
+        if (future.isEmpty()) return;
+        history.addLast(draft);
+        draft = future.removeLast();
     }
 
     public static int percent(Level level, int value) {

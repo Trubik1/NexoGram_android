@@ -9,6 +9,9 @@ import android.widget.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
+import com.radolyn.ayugram.nexogram.NexogramStudioSession.Section;
+import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static com.radolyn.ayugram.nexogram.NexogramDesign.*;
 
@@ -18,7 +21,7 @@ final class NexogramThemeCard {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(20), 0, dp(20), dp(8));
         EditText input = new EditText(context);
-        input.setHint("Ссылка nexogram://theme/…");
+        input.setHint(getString(R.string.NexogramStudioLinkHint));
         input.setTextColor(NexogramDesignUi.text());
         input.setHintTextColor(NexogramDesignUi.secondary());
         input.setSingleLine();
@@ -26,14 +29,14 @@ final class NexogramThemeCard {
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         input.setMinHeight(dp(52));
         body.addView(input, -1, -2);
-        AlertDialog dialog = new AlertDialog.Builder(context).setTitle("Импорт темы").setView(body)
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Предпросмотр", null).create();
-        action(body, "Сканировать QR-код", () -> {
+        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(getString(R.string.NexogramStudioImportTitle)).setView(body)
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.NexogramStudioOpenPreview), null).create();
+        action(body, getString(R.string.NexogramStudioScan), () -> {
             dialog.dismiss();
             studio.scanTheme();
         });
-        action(body, "Выбрать QR из галереи", () -> {
+        action(body, getString(R.string.NexogramStudioPickQr), () -> {
             dialog.dismiss();
             studio.pickThemeImage();
         });
@@ -42,7 +45,7 @@ final class NexogramThemeCard {
         preview.setOnClickListener(v -> {
             NexogramThemeShare theme = NexogramThemeShare.decode(input.getText().toString().trim());
             if (theme == null) {
-                input.setError("Нужна полная ссылка на тему NexoGram версии 1");
+                input.setError(getString(R.string.NexogramStudioNeedLink));
                 input.requestFocus();
                 return;
             }
@@ -53,32 +56,74 @@ final class NexogramThemeCard {
                 action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && preview.performClick());
     }
 
-    static void compare(NexogramDesignStudio studio, NexogramStudioSession session) {
+    static void compare(NexogramDesignStudio studio, NexogramStudioSession session, Section start, boolean video) {
         Context context = studio.getParentActivity();
         if (context == null) return;
         LinearLayout body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(20), 0, dp(20), 0);
-        sample(body, "Сейчас", NexogramConfig.getDesign(), NexogramConfig.getExpressiveShape());
-        sample(body, "После применения", session.value(), session.shape());
-        studio.showDialog(new AlertDialog.Builder(context).setView(body)
-                .setPositiveButton("Вернуться в Студию", null).create());
+        body.setPadding(dp(16), 0, dp(16), 0);
+        HorizontalScrollView strip = new HorizontalScrollView(context);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout tabs = new LinearLayout(context);
+        strip.addView(tabs, -2, -2);
+        body.addView(strip, -1, -2);
+
+        NexogramDesign current = NexogramConfig.getDesign();
+        Shape currentShape = NexogramConfig.getExpressiveShape();
+        NexogramDesignPreview before = sample(body, getString(R.string.NexogramStudioBefore), currentShape);
+        NexogramDesignPreview after = sample(body, getString(R.string.NexogramStudioAfter), session.shape());
+        View.OnClickListener camera = v -> {
+            boolean next = !before.isCamera();
+            before.showCamera(next);
+            after.showCamera(next);
+        };
+        before.setOnClickListener(camera);
+        after.setOnClickListener(camera);
+        before.showCamera(video);
+        after.showCamera(video);
+        for (Section page : Section.values()) {
+            NexogramChoiceChip chip = new NexogramChoiceChip(context, NexogramDesignUi.label(page), 0, false);
+            chip.colors(NexogramDesignUi.resolved(session.value(), Slot.CHIPS),
+                    Theme.getColor(Theme.key_dialogBackground), Theme.getColor(Theme.key_dialogTextBlack));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMarginEnd(dp(6));
+            tabs.addView(chip, lp);
+            chip.setOnClickListener(v -> {
+                before.bind(current, page, currentShape);
+                after.bind(session.value(), page, session.shape());
+                for (int i = 0; i < tabs.getChildCount(); i++) {
+                    NexogramChoiceChip item = (NexogramChoiceChip) tabs.getChildAt(i);
+                    item.checked(item == chip, item.isLaidOut());
+                }
+                boolean animate = strip.isLaidOut() && NexogramChoiceChip.motionEnabled();
+                strip.post(() -> {
+                    int x = chip.getLeft() - (strip.getWidth() - chip.getWidth()) / 2;
+                    if (animate) strip.smoothScrollTo(x, 0);
+                    else strip.scrollTo(x, 0);
+                });
+            });
+        }
+        tabs.getChildAt(start.ordinal()).callOnClick();
+        studio.showDialog(new AlertDialog.Builder(context, studio.getResourceProvider()).setView(body)
+                .setPositiveButton(getString(R.string.NexogramStudioBackToStudio), null).create());
     }
 
-    private static void sample(LinearLayout parent, String label, NexogramDesign design, Shape shape) {
+    private static NexogramDesignPreview sample(LinearLayout parent, String title, Shape shape) {
         Context context = parent.getContext();
-        TextView heading = NexogramDesignUi.label(context, label + " · " + shape.titleRu, 15,
+        TextView heading = NexogramDesignUi.label(context, title + " · " + NexogramDesignUi.label(shape), 15,
                 Theme.getColor(Theme.key_dialogTextBlack), true);
         heading.setPadding(0, dp(12), 0, dp(8));
         parent.addView(heading, -1, -2);
         NexogramDesignPreview preview = new NexogramDesignPreview(context);
-        preview.bind(design, NexogramStudioSession.Section.CHAT, shape);
-        parent.addView(preview, -1, dp(176));
+        parent.addView(preview, -1, dp(166));
+        return preview;
     }
 
     static void show(Context context, NexogramDesign design, Shape shape) {
         String link = NexogramThemeShare.encode(design, shape);
-        String title = (design.preset() == null ? "NexoGram" : design.preset().title) + " · " + shape.titleRu;
+        Preset preset = design.preset();
+        String title = (preset == null ? "NexoGram" : NexogramDesignUi.label(preset))
+                + " · " + NexogramDesignUi.label(shape);
         LinearLayout body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(24), 0, dp(24), dp(8));
@@ -87,24 +132,24 @@ final class NexogramThemeCard {
         card.setAdjustViewBounds(true);
         card.setScaleType(ImageView.ScaleType.FIT_CENTER);
         body.addView(card, -1, dp(264));
-        action(body, "Скопировать ссылку", () -> {
+        action(body, getString(R.string.NexogramStudioCopyLink), () -> {
             AndroidUtilities.addToClipboard(link);
-            NexogramPng.toast(context, "Ссылка скопирована");
+            NexogramPng.toast(context, getString(R.string.NexogramStudioLinkCopied));
         });
-        action(body, "Сохранить QR-карточку", () ->
+        action(body, getString(R.string.NexogramStudioSaveCard), () ->
                 NexogramPng.export(context, "NexoTheme", true, () -> render(design, title, link)));
-        action(body, "Поделиться QR-карточкой", () ->
+        action(body, getString(R.string.NexogramStudioShareCard), () ->
                 NexogramPng.export(context, "NexoTheme", false, () -> render(design, title, link)));
-        action(body, "Отправить", () -> NexogramPng.send(context, new Intent(Intent.ACTION_SEND)
+        action(body, getString(R.string.Send), () -> NexogramPng.send(context, new Intent(Intent.ACTION_SEND)
                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)));
-        new AlertDialog.Builder(context).setTitle("Поделиться темой").setView(body)
-                .setNegativeButton("Закрыть", null).show();
+        new AlertDialog.Builder(context).setTitle(getString(R.string.NexogramStudioLibraryShare)).setView(body)
+                .setNegativeButton(getString(R.string.Close), null).show();
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
             try {
                 Bitmap bitmap = render(design, title, link);
                 AndroidUtilities.runOnUIThread(() -> card.setImageBitmap(bitmap));
             } catch (RuntimeException error) {
-                NexogramPng.toast(context, "Не удалось создать QR-код");
+                NexogramPng.toast(context, getString(R.string.NexogramStudioQrError));
             }
         });
     }

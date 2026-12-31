@@ -49,19 +49,21 @@ import java.util.EnumMap;
 
 /** One draft across all tabs. Only Apply writes to NexogramConfig. */
 public final class NexogramDesignStudio extends BaseFragment {
-    private static final int UNDO = 1;
+    private static final int UNDO = 1, REDO = 2;
     private static final int MATCH = -1, WRAP = -2;
     private final NexogramStudioSession session = new NexogramStudioSession(
             NexogramConfig.getDesign(), NexogramConfig.getExpressiveShape());
     private final EnumMap<Section, NexogramChoiceChip> tabs = new EnumMap<>(Section.class);
     private final ArrayList<Runnable> bindings = new ArrayList<>();
     private Section section;
-    private ActionBarMenuItem undo;
+    private ActionBarMenuItem undo, redo;
+    private final EnumMap<Section, Integer> offsets = new EnumMap<>(Section.class);
     private NexogramDesignPreview preview;
     private HorizontalScrollView tabStrip;
     private ScrollView scroll;
     private LinearLayout items;
-    private TextView resetAll, apply;
+    private ImageView resetMenu;
+    private TextView compare, apply;
     private boolean leaving;
     private boolean imported;
 
@@ -73,11 +75,13 @@ public final class NexogramDesignStudio extends BaseFragment {
         imageRequest++;
         session.importTheme(snapshot);
         imported = true;
+        if (scroll != null) offsets.put(section, scroll.getScrollY());
+        offsets.remove(Section.CHAT);
         section = Section.CHAT;
         if (items != null) {
             populate(true);
             centerTab(true);
-            if (!session.isDirty()) NexogramPng.toast(items.getContext(), "Эта тема уже установлена");
+            if (!session.isDirty()) NexogramPng.toast(items.getContext(), getString(R.string.NexogramStudioAlreadyActive));
         }
     }
 
@@ -85,14 +89,14 @@ public final class NexogramDesignStudio extends BaseFragment {
         if (isFinished || leaving || getParentActivity() == null) return;
         NexogramThemeShare theme = NexogramThemeShare.decode(value);
         if (theme != null) importTheme(theme);
-        else NexogramPng.toast(getParentActivity(), "Не найден QR-код темы NexoGram");
+        else NexogramPng.toast(getParentActivity(), getString(R.string.NexogramStudioMissingQr));
     }
 
     public static boolean openLink(LaunchActivity activity, Uri uri) {
         if (uri == null || !"nexogram".equals(uri.getScheme()) || !"theme".equals(uri.getHost())) return false;
         NexogramThemeShare theme = NexogramThemeShare.decode(uri.toString());
         if (theme == null) {
-            NexogramPng.toast(activity, "Проверьте ссылку на тему");
+            NexogramPng.toast(activity, getString(R.string.NexogramStudioInvalidLink));
         } else if (activity.getActionBarLayout().getLastFragment() instanceof NexogramDesignStudio current
                 && !current.leaving && !current.isFinished) {
             current.importTheme(theme);
@@ -112,7 +116,7 @@ public final class NexogramDesignStudio extends BaseFragment {
         try {
             startActivityForResult(intent, THEME_PICK_IMAGE);
         } catch (android.content.ActivityNotFoundException e) {
-            NexogramPng.toast(getParentActivity(), "На устройстве нет приложения для выбора фото");
+            NexogramPng.toast(getParentActivity(), getString(R.string.NexogramStudioNoPicker));
         }
     }
 
@@ -158,7 +162,7 @@ public final class NexogramDesignStudio extends BaseFragment {
         }
         CameraScanActivity.showAsSheet(this, false, CameraScanActivity.TYPE_QR,
                 new CameraScanActivity.CameraScanActivityDelegate() {
-                    @Override public String getSubtitleText() { return "Наведите камеру на QR-код темы NexoGram"; }
+                    @Override public String getSubtitleText() { return getString(R.string.NexogramStudioScanHint); }
                     @Override public void didFindQr(String text) {
                         AndroidUtilities.runOnUIThread(() -> importScanned(text));
                     }
@@ -171,7 +175,7 @@ public final class NexogramDesignStudio extends BaseFragment {
         } else if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             scanTheme();
         } else if (getParentActivity() != null) {
-            NexogramPng.toast(getParentActivity(), "Без камеры можно выбрать QR из галереи");
+            NexogramPng.toast(getParentActivity(), getString(R.string.NexogramStudioGalleryHint));
         }
     }
 
@@ -202,11 +206,17 @@ public final class NexogramDesignStudio extends BaseFragment {
                 } else if (id == UNDO && session.canUndo()) {
                     session.undo();
                     refresh(true);
+                } else if (id == REDO && session.canRedo()) {
+                    session.redo();
+                    refresh(true);
                 }
             }
         });
         undo = actionBar.createMenu().addItem(UNDO, R.drawable.chats_undo);
         undo.setContentDescription(getString(R.string.Undo));
+        redo = actionBar.createMenu().addItem(REDO, R.drawable.chats_undo);
+        redo.getIconView().setScaleX(-1f);
+        redo.setContentDescription(getString(R.string.Redo));
         tabs.clear();
         preview = new NexogramDesignPreview(context);
         LinearLayout editor = column(context);
@@ -241,9 +251,11 @@ public final class NexogramDesignStudio extends BaseFragment {
             NexogramChoiceChip chip = new NexogramChoiceChip(context, label(page), icon(page), false);
             chip.setOnClickListener(v -> {
                 if (section == page) {
-                    scroll.smoothScrollTo(0, 0);
+                    if (NexogramChoiceChip.motionEnabled()) scroll.smoothScrollTo(0, 0);
+                    else scroll.scrollTo(0, 0);
                     return;
                 }
+                offsets.put(section, scroll.getScrollY());
                 section = page;
                 populate(true);
                 centerTab(true);
@@ -263,14 +275,20 @@ public final class NexogramDesignStudio extends BaseFragment {
         LinearLayout footer = new LinearLayout(context);
         footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.setPadding(0, dp(6), 0, 0);
-        resetAll = button(context, getString(R.string.NexogramStudioRestore));
-        resetAll.setOnClickListener(v -> {
-            session.resetAll();
-            refresh(true);
-        });
+        resetMenu = new ImageView(context);
+        resetMenu.setImageResource(R.drawable.msg_reset);
+        resetMenu.setScaleType(ImageView.ScaleType.CENTER);
+        resetMenu.setContentDescription(getString(R.string.NexogramStudioResetMenu));
+        resetMenu.setOnClickListener(v -> chooseReset());
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        resetParams.setMarginEnd(dp(8));
+        footer.addView(resetMenu, resetParams);
+        compare = button(context, getString(R.string.NexogramStudioCompareShort));
+        compare.setContentDescription(getString(R.string.NexogramStudioCompare));
+        compare.setOnClickListener(v -> NexogramThemeCard.compare(this, session, section, preview.isCamera()));
         LinearLayout.LayoutParams first = weight();
         first.setMarginEnd(dp(8));
-        footer.addView(resetAll, first);
+        footer.addView(compare, first);
         apply = button(context, getString(R.string.Apply));
         apply.setOnClickListener(v -> saveDesign());
         footer.addView(apply, weight());
@@ -279,6 +297,21 @@ public final class NexogramDesignStudio extends BaseFragment {
         populate(false);
         tabStrip.post(() -> centerTab(false));
         return root;
+    }
+
+    private void chooseReset() {
+        if (getParentActivity() == null) return;
+        String all = getString(R.string.NexogramStudioRestore);
+        String current = LocaleController.formatString(R.string.NexogramStudioResetSection, label(section));
+        CharSequence[] options = session.canReset(section) ? new CharSequence[]{current, all} : new CharSequence[]{all};
+        showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(getString(R.string.NexogramStudioResetMenu))
+                .setItems(options, (dialog, index) -> {
+                    if (options.length == 2 && index == 0) session.reset(section);
+                    else session.resetAll();
+                    refresh(true);
+                })
+                .setNegativeButton(getString(R.string.Cancel), null).create());
     }
 
     private static LinearLayout column(Context context) {
@@ -346,11 +379,11 @@ public final class NexogramDesignStudio extends BaseFragment {
                 NexogramChoiceChip chip = new NexogramChoiceChip(context, label(preset), 0, true);
                 chip.colors(preset.accent, surface(), text());
                 chip.setOnClickListener(v -> {
-                    session.change(preset.design());
+                    session.change(preset.applyTo(session.value()));
                     refresh(true);
                 });
                 addChip(row, chip);
-                bindings.add(() -> chip.checked(preset == session.value().preset(), chip.isLaidOut()));
+                bindings.add(() -> chip.checked(preset.matchesPalette(session.value()), chip.isLaidOut()));
             }
             items.addView(choices, MATCH, WRAP);
 
@@ -434,14 +467,6 @@ public final class NexogramDesignStudio extends BaseFragment {
                 }
             });
         } else if (section == Section.CHAT) {
-            if (imported) {
-                TextView compare = button(context, getString(R.string.NexogramStudioCompare));
-                compare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24),
-                        surface(), blend(surface(), text(), .08f)));
-                compare.setOnClickListener(v -> NexogramThemeCard.compare(this, session));
-                items.addView(compare, MATCH, WRAP);
-                bindings.add(() -> compare.setVisibility(session.isDirty() ? View.VISIBLE : View.GONE));
-            }
             boolean dark = Theme.isCurrentThemeDark();
             TextView pairTitle = label(context, getString(R.string.NexogramStudioBubblePairs), 13, secondary(), true);
             pairTitle.setPadding(dp(4), dp(2), dp(4), dp(6));
@@ -490,10 +515,12 @@ public final class NexogramDesignStudio extends BaseFragment {
                 pairRow.addView(chip, cp);
                 bindings.add(() -> {
                     boolean active = pair.matches(session.value(), dark);
-                    int accent = pair.outgoing(dark);
-                    bg.setColor(active ? alpha(accent, 34) : surface());
-                    bg.setStroke(dp(active ? 1.5f : 1f), active ? accent : alpha(text(), 22));
-                    title.setTextColor(active ? NexogramDesign.readable(accent, surface(), 4.5) : text());
+                    int accent = resolved(session.value(), Slot.CHIPS);
+                    int background = active ? blend(surface(), accent, .13f) : surface();
+                    chip.setSelected(active);
+                    bg.setColor(background);
+                    bg.setStroke(dp(active ? 1.5f : 1f), active ? readable(accent, background, 3.0) : alpha(text(), 22));
+                    title.setTextColor(active ? readable(accent, background, 4.5) : text());
                 });
             }
             items.addView(pairStrip, MATCH, WRAP);
@@ -507,7 +534,12 @@ public final class NexogramDesignStudio extends BaseFragment {
         for (Slot slot : section.colors) addColor(card, slot);
         for (Level level : section.sliders) addLevel(card, level);
         refresh(animate);
+        Section page = section;
+        int offset = offsets.getOrDefault(page, 0);
         scroll.scrollTo(0, 0);
+        if (offset > 0) scroll.post(() -> {
+            if (page == section && !leaving) scroll.scrollTo(0, offset);
+        });
         if (animate && NexogramChoiceChip.motionEnabled()) {
             items.setAlpha(.60f);
             items.setTranslationY(dp(7));
@@ -663,15 +695,20 @@ public final class NexogramDesignStudio extends BaseFragment {
         int onButton = foreground(button);
         apply.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), button, blend(button, onButton, .12f)));
         apply.setTextColor(onButton);
-        resetAll.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+        compare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
                 dp(24), surface(), blend(surface(), text(), .08f)));
-        resetAll.setTextColor(readable(text(), surface(), 4.5));
+        compare.setTextColor(readable(text(), surface(), 4.5));
+        resetMenu.setColorFilter(readable(text(), surface(), 3));
+        resetMenu.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                dp(24), surface(), blend(surface(), text(), .08f)));
         buttons();
     }
 
     private void buttons() {
         enabled(undo, session.canUndo());
-        enabled(resetAll, !DEFAULT.equals(session.value()) || session.shape() != Shape.CIRCLE);
+        enabled(redo, session.canRedo());
+        enabled(compare, session.isDirty());
+        enabled(resetMenu, !DEFAULT.equals(session.value()) || session.shape() != Shape.CIRCLE);
         enabled(apply, session.isDirty());
     }
 
@@ -685,17 +722,15 @@ public final class NexogramDesignStudio extends BaseFragment {
         leaving = true;
         NexogramDesign previous = NexogramConfig.getDesign();
         Shape previousShape = NexogramConfig.getExpressiveShape();
-        NexogramConfig.setDesign(session.value());
-        NexogramConfig.setExpressiveShape(session.shape());
+        NexogramConfig.setDesign(session.value(), session.shape());
         Theme.refreshThemeColors(false, true);
         ThemeBind.updateAll(true, fragmentView);
         if (imported && getParentActivity() != null) {
             AlertDialog confirmation = new AlertDialog.Builder(getParentActivity())
-                    .setTitle("Тема применена")
-                    .setPositiveButton("Оставить", null)
-                    .setNegativeButton("Отменить", (dialog, which) -> {
-                        NexogramConfig.setDesign(previous);
-                        NexogramConfig.setExpressiveShape(previousShape);
+                    .setTitle(getString(R.string.NexogramStudioApplied))
+                    .setPositiveButton(getString(R.string.NexogramStudioKeep), null)
+                    .setNegativeButton(getString(R.string.Undo), (dialog, which) -> {
+                        NexogramConfig.setDesign(previous, previousShape);
                         Theme.refreshThemeColors(false, true);
                         ThemeBind.updateAll(true, fragmentView);
                     }).create();
