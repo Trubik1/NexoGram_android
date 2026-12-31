@@ -163,6 +163,8 @@ class NexogramPreferencesActivity private constructor(
             ItemId.YANDEX_MUSIC_TOKEN -> action("Яндекс Музыка", if (NexogramConfig.getYandexMusicToken().isNotEmpty()) "Подключено" else "Подключить")
             ItemId.CLOUD_URL -> action("Адрес сервера", NexogramConfig.getCloudUrl())
             ItemId.CLOUD_TOKEN -> action("Токен облака", configured(NexogramConfig.getCloudToken().isNotEmpty()))
+            ItemId.FEED_DIGEST -> uButton(id, "Сводка каналов", R.drawable.msg_message,
+                subtext = "Новости без повторов за сутки или неделю")
             ItemId.WHATS_NEW -> uButton(id, "Что нового",
                 R.drawable.msg_info, subtext = com.radolyn.ayugram.nexogram.NexogramWhatsNewActivity.menuSubtext())
             ItemId.CHECK_UPDATES -> UItem.asButton(id, R.drawable.msg_download, "Проверить обновления")
@@ -370,6 +372,7 @@ class NexogramPreferencesActivity private constructor(
             ItemId.MUSIC_THEME -> showMusicThemeDialog()
             ItemId.QR_LOGO -> QrSapphire.show(this) { listView.adapter?.update(true) }
             ItemId.VOICE_RECORD_COLOR -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.RECORDING))
+            ItemId.FEED_DIGEST -> presentFragment(com.radolyn.ayugram.nexogram.NexogramFeedDigestActivity())
             ItemId.WHATS_NEW -> presentFragment(com.radolyn.ayugram.nexogram.NexogramWhatsNewActivity())
             ItemId.CHECK_UPDATES -> {
                 val act = parentActivity

@@ -49,6 +49,8 @@ public class NexogramSettingsMenuTest {
         assertTrue(java.util.Arrays.asList(NexogramSection.APPEARANCE.getSettings()).contains(STARS_STATS));
         assertEquals(146, WRITE_LOCK_QUIET.getId());
         assertEquals(147, WHATS_NEW.getId());
+        assertEquals(148, FEED_DIGEST.getId());
+        assertTrue(java.util.Arrays.asList(NexogramSection.CHATS.getSettings()).contains(FEED_DIGEST));
         assertTrue(java.util.Arrays.asList(NexogramSection.PRIVACY.getSettings()).contains(WRITE_LOCK_QUIET));
         assertTrue(java.util.Arrays.asList(NexogramSection.VOICE.getSettings()).contains(VOICE_RECORD_COLOR));
     }

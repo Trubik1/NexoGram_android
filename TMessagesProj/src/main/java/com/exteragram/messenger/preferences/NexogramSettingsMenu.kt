@@ -51,7 +51,8 @@ internal enum class NexogramSetting {
     MUSIC_THEME,
     STARS_STATS,
     WRITE_LOCK_QUIET,
-    WHATS_NEW;
+    WHATS_NEW,
+    FEED_DIGEST;
 
     val id: Int = ordinal + 100
 }
@@ -64,7 +65,7 @@ internal enum class NexogramSection(val title: String, val hint: String, vararg 
         ELAPSED_TIME, SHOW_GIFT_CAPTIONS, BUBBLE_INPUT, SQUIRCLE_BUBBLES,
         BLACK_HOLE_DELETE, DELETE_SHATTER_COUNT, LOCAL_PREMIUM),
     CHATS("Чаты и уведомления", "Пересылка, превью ссылок, задержка и автоответы",
-        HIDE_FORWARD_AUTHOR, LINK_PREVIEW, SCHEDULED_SEND, DISABLE_ADS, AUTO_REPLIES, FAKE_NOTIFY),
+        FEED_DIGEST, HIDE_FORWARD_AUTHOR, LINK_PREVIEW, SCHEDULED_SEND, DISABLE_ADS, AUTO_REPLIES, FAKE_NOTIFY),
     ARCHIVE("Архив и сейф", "Удалённые сообщения, правки и ПИН-код",
         SAVE_DELETED, SAVE_EDITED, VIEW_ARCHIVE, ANTI_TTL, ANTI_TTL_ARCHIVE, VAULT_PIN, CLEAR_ARCHIVE),
     ONLINE("Онлайн и расписание", "Таймер, вход по расписанию и трекер",
