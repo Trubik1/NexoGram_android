@@ -9,6 +9,7 @@ import android.content.DialogInterface;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -26,6 +27,7 @@ import android.widget.TextView;
 import com.radolyn.ayugram.nexogram.NexogramDesign.Slot;
 import com.radolyn.ayugram.nexogram.NexogramStudioSession.Section;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
@@ -47,7 +49,10 @@ public final class NexogramColorPicker {
     private final TextView error;
     private final Utilities.Callback<Integer> preview;
     private final AlertDialog dialog;
-    private boolean updating;
+    private final ImageView copy, pin;
+    private final NexogramSwatchStrip strip;
+    private final int original;
+    private boolean updating, edited;
     private int current;
 
     static void open(BaseFragment parent, NexogramStudioSession session, Section page, Slot slot,
@@ -59,7 +64,7 @@ public final class NexogramColorPicker {
         String inherit = slot.parent == null ? null
                 : LocaleController.formatString(R.string.NexogramStudioFollow, label(slot.parent));
         new NexogramColorPicker(parent, label(slot), resolved(session.value(), slot), sample, 146,
-                color -> sample.bind(session.preview(slot, color), page, session.shape()), apply, inherit, true);
+                color -> sample.bind(session.preview(slot, color), page, session.shape()), apply, inherit, session.value(), slot);
     }
 
     public static void openQr(BaseFragment parent, int initial, Utilities.Callback<Integer> apply) {
@@ -80,12 +85,14 @@ public final class NexogramColorPicker {
                     int[] palette = NexogramQrColorLogic.fromArgb(color);
                     bg.setColors(new int[]{palette[0], palette[1]});
                     icon.setColorFilter(palette[2]);
-                }, apply, null, false);
+                }, apply, null, NexogramConfig.getDesign(), null);
     }
 
     private NexogramColorPicker(BaseFragment parent, String title, int initial, View sample, int sampleHeight,
                                  Utilities.Callback<Integer> preview, Utilities.Callback<Integer> apply,
-                                 String inherit, boolean studio) {
+                                 String inherit, NexogramDesign design, Slot slot) {
+        boolean studio = slot != null;
+        original = studio ? design.raw(slot) : initial | 0xff000000;
         Context context = sample.getContext();
         this.preview = preview;
         Theme.ResourcesProvider provider = parent.getResourceProvider();
@@ -109,11 +116,18 @@ public final class NexogramColorPicker {
         code.setGravity(Gravity.CENTER_VERTICAL);
         code.setPadding(0, dp(6), 0, dp(6));
         root.addView(code, -1, -2);
-        View mark = new View(context);
+        copy = new ImageView(context);
         swatch.setShape(GradientDrawable.OVAL);
         swatch.setStroke(dp(1), alpha(text, 60));
-        mark.setBackground(swatch);
-        code.addView(mark, dp(32), dp(32));
+        copy.setBackground(new InsetDrawable(swatch, dp(5)));
+        copy.setImageResource(R.drawable.msg_copy);
+        copy.setScaleType(ImageView.ScaleType.CENTER);
+        copy.setOnClickListener(v -> {
+            String value = NexogramDesign.hex(current);
+            AndroidUtilities.addToClipboard(value);
+            NexogramPng.toast(context, LocaleController.formatString(R.string.NexogramStudioCopiedHex, value));
+        });
+        code.addView(copy, dp(48), dp(48));
         hex = new EditText(context);
         hex.setSingleLine();
         hex.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
@@ -139,13 +153,33 @@ public final class NexogramColorPicker {
             return true;
         });
         LinearLayout.LayoutParams params = weight();
-        params.setMarginStart(dp(12));
+        params.setMarginStart(dp(4));
         code.addView(hex, params);
+        pin = new ImageView(context);
+        pin.setScaleType(ImageView.ScaleType.CENTER);
+        pin.setBackground(Theme.createRadSelectorDrawable(alpha(accent, 24), 24, 24));
+        code.addView(pin, dp(48), dp(48));
         error = label(context, getString(R.string.NexogramStudioBadHex), 14,
                 NexogramDesign.readable(0xffcf3348, surface, 4.5), false);
         error.setVisibility(View.GONE);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(error, -1, -2);
+        strip = new NexogramSwatchStrip(context, design, surface, color -> {
+            edited = true;
+            Color.colorToHSV(color, hsv);
+            update(color, false);
+            AndroidUtilities.hideKeyboard(hex);
+            root.requestFocus();
+        });
+        root.addView(strip, -1, dp(48));
+        pin.setOnClickListener(v -> {
+            if (!NexogramConfig.updateSwatches(current, true)) {
+                NexogramPng.toast(context, getString(R.string.NexogramStudioPinFull));
+                return;
+            }
+            strip.reload();
+            refreshActions();
+        });
 
         final int[] labels = {R.string.NexogramStudioHue, R.string.NexogramStudioSaturation,
                 R.string.NexogramStudioBrightness};
@@ -161,6 +195,7 @@ public final class NexogramColorPicker {
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
                     if (updating || !fromUser) return;
+                    edited = true;
                     hsv[channel] = channel == 0 ? progress : progress / 100f;
                     update(Color.HSVToColor(hsv), false);
                 }
@@ -172,7 +207,10 @@ public final class NexogramColorPicker {
 
         dialog = new AlertDialog.Builder(context, provider)
                 .setTitle(title).setView(root)
-                .setPositiveButton(getString(R.string.Done), (d, which) -> apply.run(current))
+                .setPositiveButton(getString(R.string.Done), (d, which) -> {
+                    if (edited) NexogramConfig.updateSwatches(current, false);
+                    if (edited || !studio) apply.run(NexogramSwatches.selection(original, current, edited));
+                })
                 .setNegativeButton(getString(R.string.Cancel), null).create();
         if (studio) {
             if (inherit != null) option(root, inherit, accent, () -> apply.run(NexogramDesign.INHERIT));
@@ -186,12 +224,13 @@ public final class NexogramColorPicker {
                 int color = NexogramDesign.parseHex(s.toString());
                 setValid(color != 0);
                 if (color == 0) return;
+                edited = true;
                 Color.colorToHSV(color, hsv);
                 update(color, true);
             }
         });
         Color.colorToHSV(initial, hsv);
-        parent.showDialog(dialog);
+        if (parent.showDialog(dialog) == null) return;
         update(initial | 0xff000000, false);
     }
 
@@ -210,16 +249,34 @@ public final class NexogramColorPicker {
 
     private void setValid(boolean ok) {
         error.setVisibility(ok ? View.GONE : View.VISIBLE);
+        copy.setEnabled(ok);
+        pin.setEnabled(ok);
+        copy.setAlpha(ok ? 1f : .45f);
+        pin.setAlpha(ok ? 1f : .45f);
         View done = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
         if (done == null) return;
         done.setEnabled(ok);
         done.setAlpha(ok ? 1f : .45f);
     }
 
+    private void refreshActions() {
+        boolean pinned = strip.pinned(current);
+        if (pin.getDrawable() == null || pin.isSelected() != pinned) {
+            pin.setSelected(pinned);
+            pin.setImageResource(pinned ? R.drawable.msg_unfave : R.drawable.msg_fave);
+            pin.setContentDescription(getString(pinned ? R.string.NexogramStudioUnpinColor : R.string.NexogramStudioPinColor));
+        }
+        pin.setColorFilter(pinned ? NexogramDesign.readable(current, surface, 3) : secondary);
+        copy.setColorFilter(NexogramDesign.foreground(current));
+        copy.setContentDescription(LocaleController.formatString(R.string.NexogramStudioCopyHex, NexogramDesign.hex(current)));
+        strip.highlight(current);
+    }
+
     private void update(int color, boolean typing) {
         updating = true;
         current = color;
         swatch.setColor(color);
+        refreshActions();
         setValid(true);
         if (!typing) {
             hex.setText(NexogramDesign.hex(color));
@@ -236,6 +293,6 @@ public final class NexogramColorPicker {
         bars[1].colors(bright, surface, Color.WHITE, hue);
         bars[2].colors(color, surface, Color.BLACK, bright);
         updating = false;
-        preview.run(color);
+        preview.run(NexogramSwatches.selection(original, color, edited));
     }
 }

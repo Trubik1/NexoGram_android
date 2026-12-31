@@ -93,4 +93,11 @@
     <string name="NexogramStudioShare">Share</string>
     <string name="NexogramStudioImport">Import</string>
     <string name="NexogramStudioCompare">Compare with current theme</string>
+    <string name="NexogramStudioPinColor">Pin this color</string>
+    <string name="NexogramStudioUnpinColor">Unpin this color</string>
+    <string name="NexogramStudioCopyHex">Copy color code %1$s</string>
+    <string name="NexogramStudioCopiedHex">Copied %1$s</string>
+    <string name="NexogramStudioPinFull">You can pin 8 colors. Unpin one to add another.</string>
+    <string name="NexogramStudioPinnedColor">Pinned color %1$s</string>
+    <string name="NexogramStudioSetColor">Choose %1$s</string>
 </resources>

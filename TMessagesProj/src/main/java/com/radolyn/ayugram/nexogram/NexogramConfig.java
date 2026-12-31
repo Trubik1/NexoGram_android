@@ -621,6 +621,21 @@ public final class NexogramConfig {
         designContext = ApplicationLoader.applicationContext;
     }
 
+    static NexogramSwatches getSwatches() {
+        return NexogramSwatches.read(prefs().getString("design_swatches_v1", ""));
+    }
+
+    static synchronized boolean updateSwatches(int color, boolean pin) {
+        NexogramSwatches swatches = getSwatches();
+        if (pin) {
+            if (!swatches.toggle(color)) return false;
+        } else {
+            swatches.remember(color);
+        }
+        prefs().edit().putString("design_swatches_v1", swatches.serialize()).apply();
+        return true;
+    }
+
     static String themeLibraryData() {
         return prefs().getString("design_library_v1", "");
     }

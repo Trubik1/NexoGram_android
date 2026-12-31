@@ -93,4 +93,11 @@
     <string name="NexogramStudioShare">Поделиться</string>
     <string name="NexogramStudioImport">Импорт</string>
     <string name="NexogramStudioCompare">Сравнить с текущей темой</string>
+    <string name="NexogramStudioPinColor">Закрепить цвет</string>
+    <string name="NexogramStudioUnpinColor">Открепить цвет</string>
+    <string name="NexogramStudioCopyHex">Скопировать код цвета %1$s</string>
+    <string name="NexogramStudioCopiedHex">Скопировано %1$s</string>
+    <string name="NexogramStudioPinFull">Можно закрепить 8 цветов. Открепите один, чтобы добавить новый.</string>
+    <string name="NexogramStudioPinnedColor">Закреплённый цвет %1$s</string>
+    <string name="NexogramStudioSetColor">Выбрать %1$s</string>
 </resources>
