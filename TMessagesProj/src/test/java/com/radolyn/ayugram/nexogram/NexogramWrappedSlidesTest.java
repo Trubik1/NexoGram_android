@@ -111,4 +111,25 @@ public class NexogramWrappedSlidesTest {
         assertFalse(NexogramWrappedSlideBuilder.isLightSlide(NexogramWrappedSlideBuilder.KIND_INTRO));
         assertFalse(NexogramWrappedSlideBuilder.isLightSlide(NexogramWrappedSlideBuilder.KIND_STREAK));
     }
+    @Test public void allPosterInksMeetContrastAgainstEveryLayer() {
+        for (int kind = 0; kind <= NexogramWrappedSlideBuilder.KIND_STYLE; kind++) {
+            for (int ink = 3; ink <= 4; ink++) {
+                for (int layer = 0; layer < 3; layer++) {
+                    assertTrue(NexogramDesign.contrast(NexogramWrappedSlideBuilder.tone(kind, ink),
+                            NexogramWrappedSlideBuilder.tone(kind, layer)) >= 4.5);
+                }
+            }
+        }
+    }
+
+    @Test public void swipeCursorAndMetricBoundaries() {
+        assertEquals(.5f, NexogramWrappedSlideBuilder.scrollProgress(1, .5f, 4), .001f);
+        assertEquals(1f, NexogramWrappedSlideBuilder.scrollProgress(3, .5f, 4), .001f);
+        assertEquals(0f, NexogramWrappedSlideBuilder.scrollProgress(0, .5f, 1), .001f);
+        assertEquals(1, NexogramWrappedSlideBuilder.peak(new int[]{1, 8, 8}));
+        assertEquals("59 с", NexogramWrappedSlideBuilder.duration(59));
+        assertEquals("1 мин", NexogramWrappedSlideBuilder.duration(60));
+        assertEquals("1 ч", NexogramWrappedSlideBuilder.duration(3600));
+        assertEquals("1 дн", NexogramWrappedSlideBuilder.duration(86400));
+    }
 }

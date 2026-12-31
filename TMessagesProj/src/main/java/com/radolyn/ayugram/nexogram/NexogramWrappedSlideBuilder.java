@@ -71,9 +71,9 @@ public final class NexogramWrappedSlideBuilder {
             out.add(new SlideMeta(KIND_MONTHS, "ПО МЕСЯЦАМ"));
         }
         if (hasMyPhrases || hasOtherPhrases || hasTopWords || hasLongest || hasMedia) {
-            out.add(new SlideMeta(KIND_TOP, "ГЛАВНЫЕ ФРАЗЫ И СЛОВА"));
+            out.add(new SlideMeta(KIND_TOP, "В ДЕТАЛЯХ"));
         }
-        out.add(new SlideMeta(KIND_OUTRO, "ГОТОВО"));
+        out.add(new SlideMeta(KIND_OUTRO, "ВАШ РИТМ"));
         return out;
     }
 
@@ -114,6 +114,36 @@ public final class NexogramWrappedSlideBuilder {
         if (total <= 0) return 0f;
         int clamped = clampIndex(index, total);
         return (clamped + 1) / (float) total;
+    }
+
+    // Background endpoints, silhouette, ink and secondary ink. No composited text.
+    private static final int[][] PALETTES = {
+            {0xff17191c, 0xff25292e, 0xff393c40, 0xfffff8e9, 0xffd0cdc6},
+            {0xff171c32, 0xff272f4a, 0xff394365, 0xfff3f5ff, 0xffcbd3ee},
+            {0xff102822, 0xff173932, 0xff265047, 0xfff6f7e9, 0xffceded3},
+            {0xff301923, 0xff482431, 0xff633345, 0xfffff2e7, 0xffebcfd1},
+            {0xfff6f2e9, 0xffebe4d6, 0xffdcd2bf, 0xff211e1a, 0xff50493f}
+    };
+
+    static int tone(int kind, int index) {
+        return PALETTES[isLightSlide(kind) ? 4 : kind % 4][index];
+    }
+
+    static int peak(int[] values) {
+        int best = 0;
+        for (int i = 1; i < values.length; i++) if (values[i] > values[best]) best = i;
+        return best;
+    }
+
+    static String duration(long sec) {
+        if (sec < 60) return sec + " с";
+        if (sec < 3600) return sec / 60 + " мин";
+        if (sec < 86400) return sec / 3600 + " ч";
+        return sec / 86400 + " дн";
+    }
+
+    static float scrollProgress(int index, float offset, int total) {
+        return total <= 1 ? 0f : Math.max(0f, Math.min(1f, (index + offset) / (total - 1)));
     }
 
     public static boolean isLightSlide(int kind) {
