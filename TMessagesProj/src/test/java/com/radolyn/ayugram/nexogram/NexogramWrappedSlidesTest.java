@@ -132,4 +132,42 @@ public class NexogramWrappedSlidesTest {
         assertEquals("1 ч", NexogramWrappedSlideBuilder.duration(3600));
         assertEquals("1 дн", NexogramWrappedSlideBuilder.duration(86400));
     }
+
+    @Test public void chartHeightAndScrubbingStayInBounds() {
+        assertArrayEquals(new float[]{0f, .5f, 1f, 1f},
+                NexogramWrappedSlideBuilder.heights(new int[]{0,5,10,10}), .0001f);
+        assertArrayEquals(new float[]{0f, 0f}, NexogramWrappedSlideBuilder.heights(new int[]{0,-1}), 0f);
+        assertEquals(0,NexogramWrappedSlideBuilder.heights(new int[0]).length);
+        assertEquals(0,NexogramWrappedSlideBuilder.pageAt(-.1f, 6));
+        assertEquals(2,NexogramWrappedSlideBuilder.pageAt(.5f, 5));
+        assertEquals(5,NexogramWrappedSlideBuilder.pageAt(1.2f, 6));
+        assertEquals(0,NexogramWrappedSlideBuilder.pageAt(.75f, 1));
+    }
+
+    @Test public void russianNounsFollowDisplayedNumbers() {
+        assertEquals("сообщение", NexogramWrappedSlideBuilder.messages(21));
+        assertEquals("сообщения", NexogramWrappedSlideBuilder.messages(102));
+        assertEquals("сообщений", NexogramWrappedSlideBuilder.messages(112));
+        assertEquals("сообщений", NexogramWrappedSlideBuilder.messages(0));
+        assertEquals("день", NexogramWrappedSlideBuilder.days(101));
+        assertEquals("дня", NexogramWrappedSlideBuilder.days(24));
+        assertEquals("дней", NexogramWrappedSlideBuilder.days(11));
+    }
+
+    @Test public void safeExportNeverUsesTheOriginalTitleOrQuotes() {
+        assertEquals("Наш чат", NexogramWrappedSlideBuilder.chatTitle("Секретное имя", true));
+        assertEquals("Вечерний чат", NexogramWrappedSlideBuilder.chatTitle(" Вечерний\nчат ", false));
+        assertEquals("Наш чат", NexogramWrappedSlideBuilder.chatTitle(null, false));
+        String text = NexogramWrappedSlideBuilder.safeSummary(231, 18, 12, 4);
+        assertTrue(text.contains("231 сообщение"));
+        assertTrue(text.contains("12 дней"));
+        assertTrue(text.contains("4 дня"));
+    }
+
+    @Test public void wrapsAtWordBoundariesWithoutBreakingSurrogates() {
+        assertEquals(6, NexogramWrappedSlideBuilder.breakAt("Первый второй третий", 9));
+        assertEquals(3, NexogramWrappedSlideBuilder.breakAt("abc🔥def", 4));
+        assertEquals(2, NexogramWrappedSlideBuilder.breakAt("🔥", 1));
+        assertEquals(0, NexogramWrappedSlideBuilder.breakAt("", 3));
+    }
 }

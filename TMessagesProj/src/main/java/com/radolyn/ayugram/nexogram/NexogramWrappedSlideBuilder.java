@@ -57,7 +57,7 @@ public final class NexogramWrappedSlideBuilder {
     ) {
         List<SlideMeta> out = new ArrayList<>();
         out.add(new SlideMeta(KIND_INTRO, "ИТОГИ ЧАТА"));
-        out.add(new SlideMeta(KIND_BALANCE, "КТО БОЛЬШЕ ПИШЕТ"));
+        out.add(new SlideMeta(KIND_BALANCE, "БАЛАНС ПЕРЕПИСКИ"));
         if (hasReplyTimes) {
             out.add(new SlideMeta(KIND_REPLIES, "СКОРОСТЬ ОТВЕТА"));
         }
@@ -65,13 +65,13 @@ public final class NexogramWrappedSlideBuilder {
             out.add(new SlideMeta(KIND_STYLE, "СТИЛЬ И РИТМ"));
         }
         out.add(new SlideMeta(KIND_STREAK, "СЕРИИ И ПАУЗЫ"));
-        out.add(new SlideMeta(KIND_HOURS, "КОГДА ОБЩАЕТЕСЬ"));
+        out.add(new SlideMeta(KIND_HOURS, "ВРЕМЯ ОБЩЕНИЯ"));
         out.add(new SlideMeta(KIND_WEEKDAYS, "ДНИ НЕДЕЛИ"));
         if (hasMonthly) {
             out.add(new SlideMeta(KIND_MONTHS, "ПО МЕСЯЦАМ"));
         }
         if (hasMyPhrases || hasOtherPhrases || hasTopWords || hasLongest || hasMedia) {
-            out.add(new SlideMeta(KIND_TOP, "В ДЕТАЛЯХ"));
+            out.add(new SlideMeta(KIND_TOP, "ДЕТАЛИ РАЗГОВОРА"));
         }
         out.add(new SlideMeta(KIND_OUTRO, "ВАШ РИТМ"));
         return out;
@@ -140,6 +140,57 @@ public final class NexogramWrappedSlideBuilder {
         if (sec < 3600) return sec / 60 + " мин";
         if (sec < 86400) return sec / 3600 + " ч";
         return sec / 86400 + " дн";
+    }
+
+    static float[] heights(int[] counts) {
+        float[] result = new float[counts.length];
+        if (counts.length == 0) return result;
+        int maximum = counts[peak(counts)];
+        if (maximum > 0) {
+            for (int i = 0; i < counts.length; i++) result[i] = Math.max(0, counts[i]) / (float) maximum;
+        }
+        return result;
+    }
+
+    static int pageAt(float progress, int total) {
+        return clampIndex(Math.round(progress * (total - 1)), total);
+    }
+
+    static String word(long count, String one, String few, String many) {
+        long ending = count % 100;
+        if (ending >= 11 && ending <= 14) return many;
+        if (count % 10 == 1) return one;
+        return count % 10 >= 2 && count % 10 <= 4 ? few : many;
+    }
+
+    static String messages(long n) {
+        return word(n, "сообщение", "сообщения", "сообщений");
+    }
+
+    static String days(long n) {
+        return word(n, "день", "дня", "дней");
+    }
+
+    static String chatTitle(String title, boolean hidden) {
+        if (hidden || title == null) return "Наш чат";
+        String clean = title.replace('\n',' ').replace('\r',' ').trim();
+        return clean.isEmpty() ? "Наш чат" : clean;
+    }
+
+    // Only numerical fields may leave the report when private sharing is selected.
+    static String safeSummary(int total, int mine, int active, int streak) {
+        return "Итоги чата · NexoGram\n" + total + " " + messages(total)
+                + "\nОт меня — " + mine + "\nНа связи — " + active + " " + days(active)
+                + "\nЛучшая серия — " + streak + " " + days(streak);
+    }
+
+    static int breakAt(String text, int limit) {
+        int end = Math.min(text.length(), Math.max(0, limit));
+        if (end == text.length()) return end;
+        int space = text.lastIndexOf(' ', end);
+        if (space > end / 2) return space;
+        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) end--;
+        return end > 0 ? end : Character.charCount(text.codePointAt(0));
     }
 
     static float scrollProgress(int index, float offset, int total) {

@@ -61,15 +61,30 @@ public final class NexogramChatWrappedDialog {
         LinearLayout header = new LinearLayout(ctx);
         addAction(header, "Закрыть", dialog::dismiss);
         TextView counter = addAction(header, formatSlideCounter(0, totalSlides), null);
-        addAction(header, "Ещё", () -> {
+        ViewPager pager = new ViewPager(ctx);
+        Poster[] pages = new Poster[totalSlides];
+        boolean[] hidden = {false};
+        TextView more = addAction(header, "Ещё", null);
+        more.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), 0xff25272a, 0xff393c40));
+        more.setOnClickListener(v -> {
             List<String> options = new ArrayList<>();
             List<Runnable> handlers = new ArrayList<>();
-            options.add("Поделиться текстом");
-            handlers.add(() -> NexogramPng.send(ctx, new Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, shareText)));
-            options.add("Скопировать текст");
+            options.add(hidden[0] ? "Показать название и цитаты" : "Скрыть название и цитаты");
             handlers.add(() -> {
-                AndroidUtilities.addToClipboard(shareText);
+                hidden[0] = !hidden[0];
+                java.util.Arrays.fill(pages, null);
+                pager.getAdapter().notifyDataSetChanged();
+                more.setText(hidden[0] ? "Без имён" : "Ещё");
+                more.setContentDescription(hidden[0] ? "Меню. Название и цитаты скрыты" : "Ещё");
+            });
+            String text = hidden[0] ? safeSummary(report.totalMsgs, report.myCount, report.totalActiveDays,
+                    report.maxStreakDays) : shareText;
+            options.add(hidden[0] ? "Поделиться только цифрами" : "Поделиться текстом");
+            handlers.add(() -> NexogramPng.send(ctx, new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text)));
+            options.add(hidden[0] ? "Скопировать только цифры" : "Скопировать текст");
+            handlers.add(() -> {
+                AndroidUtilities.addToClipboard(text);
                 NexogramPng.toast(ctx, "Текст скопирован");
             });
             if (onAppend != null) {
@@ -85,20 +100,19 @@ public final class NexogramChatWrappedDialog {
         });
         root.addView(header, -1, -2);
 
-        ViewPager pager = new ViewPager(ctx);
         pager.setPageMargin(dp(8));
-        Poster[] pages = new Poster[totalSlides];
         pager.setAdapter(new PagerAdapter() {
             @Override public int getCount() { return totalSlides; }
+            @Override public int getItemPosition(Object object) { return POSITION_NONE; }
             @Override public boolean isViewFromObject(View view, Object item) { return item == view; }
             @Override public void destroyItem(ViewGroup parent, int position, Object item) {
                 parent.removeView((View) item);
             }
             @Override public Object instantiateItem(ViewGroup parent, int position) {
-                if (pages[position] == null) pages[position] = new Poster(report, slides.get(position), position, totalSlides);
+                if (pages[position] == null) pages[position] = new Poster(report, slides.get(position), position, totalSlides, hidden[0]);
                 Poster poster = pages[position];
                 View page = new View(ctx) {
-                    private float down;
+                    private float down = -1;
                     @Override public boolean onTouchEvent(MotionEvent event) {
                         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) down = event.getX();
                         return super.onTouchEvent(event);
@@ -106,8 +120,9 @@ public final class NexogramChatWrappedDialog {
 
                     @Override public boolean performClick() {
                         super.performClick();
-                        int delta = resolveTapAction(down / Math.max(1, getWidth()));
-                        pager.setCurrentItem(clampIndex(position + delta, totalSlides), true);
+                        int delta = down < 0 ? 1 : resolveTapAction(down / Math.max(1, getWidth()));
+                        down = -1;
+                        pager.setCurrentItem(clampIndex(position + delta, totalSlides), NexogramChoiceChip.motionEnabled());
                         return true;
                     }
 
@@ -131,8 +146,8 @@ public final class NexogramChatWrappedDialog {
             }
         });
         root.addView(pager, new LinearLayout.LayoutParams(-1, 0, 1));
-        Indicator indicator = new Indicator(ctx, totalSlides);
-        root.addView(indicator, -1, dp(32));
+        Indicator indicator = new Indicator(ctx, pager, totalSlides);
+        root.addView(indicator, -1, dp(48));
         pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
             @Override public void onPageScrolled(int position, float offset, int pixels) {
                 indicator.progress = scrollProgress(position, offset, totalSlides);
@@ -141,6 +156,7 @@ public final class NexogramChatWrappedDialog {
 
             @Override public void onPageSelected(int position) {
                 counter.setText(formatSlideCounter(position, totalSlides));
+                indicator.setProgress(Math.round(indicator.getMax() * scrollProgress(position, 0, totalSlides)));
             }
         });
 
@@ -174,19 +190,36 @@ public final class NexogramChatWrappedDialog {
         return button;
     }
 
-    private static final class Indicator extends View {
+    private static final class Indicator extends SeekBar {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int count;
         private float progress;
 
-        Indicator(Context ctx, int count) {
+        Indicator(Context ctx, ViewPager pager, int count) {
             super(ctx);
             this.count = count;
+            setMax(1000);
+            setContentDescription("Страница итогов");
+            setLayoutDirection(LAYOUT_DIRECTION_LTR);
+            setBackground(null);
+            setOnSeekBarChangeListener(new OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar bar, int index, boolean fromUser) {
+                    if (fromUser) pager.setCurrentItem(pageAt(index / (float) bar.getMax(), count), false);
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar) {}
+                @Override public void onStopTrackingTouch(SeekBar bar) {}
+            });
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            int inset = Math.max(dp(12), (w - dp(28) * (count - 1)) / 2);
+            setPadding(inset, 0, inset, 0);
         }
 
         @Override protected void onDraw(Canvas c) {
-            float step = Math.min(dp(24), getWidth() / (float) count);
-            float start = (getWidth() - step * (count - 1)) / 2f;
+            float start = getPaddingLeft();
+            float step = (getWidth() - start - getPaddingRight()) / Math.max(1, count - 1);
             float y = getHeight() / 2f;
             paint.setColor(0xff77797b);
             for (int i = 0; i < count; i++) c.drawCircle(start + i * step, y, dp(2), paint);

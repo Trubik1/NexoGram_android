@@ -8,6 +8,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import android.widget.Toast;
+import androidx.activity.ComponentActivity;
+import androidx.activity.result.ActivityResultCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
@@ -20,8 +24,12 @@ final class NexogramPng {
     interface Renderer { Bitmap render(); }
 
     static void export(Context context, String prefix, boolean save, Renderer renderer) {
+        String name = prefix + "_" + System.currentTimeMillis() + ".png";
+        if (save && Build.VERSION.SDK_INT < 29) {
+            saveDocument(context, name, renderer);
+            return;
+        }
         Utilities.globalQueue.postRunnable(() -> {
-            String name = prefix + "_" + System.currentTimeMillis() + ".png";
             Uri pending = null;
             Bitmap image = null;
             try {
@@ -43,10 +51,6 @@ final class NexogramPng {
                 } else {
                     File file = new File(context.getCacheDir(), name);
                     write(image, new FileOutputStream(file));
-                    if (save) {
-                        org.telegram.messenger.MediaController.saveFile(file.getPath(), context, 0, name, "image/png");
-                        return;
-                    }
                     Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".provider", file);
                     send(context, new Intent(Intent.ACTION_SEND).setType("image/png")
                             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
@@ -60,6 +64,44 @@ final class NexogramPng {
                 if (image != null) image.recycle();
             }
         });
+    }
+
+    // Android 7–9: use a single document grant. MediaController may reject an app-private
+    // cache source and writing directly to Pictures requires broad storage access.
+    private static void saveDocument(Context context, String name, Renderer renderer) {
+        if (!(AndroidUtilities.findActivity(context) instanceof ComponentActivity activity)) {
+            toast(context, "Не удалось открыть выбор папки");
+            return;
+        }
+        class Save implements ActivityResultCallback<Uri> {
+            ActivityResultLauncher<String> picker;
+
+            @Override public void onActivityResult(Uri uri) {
+                picker.unregister();
+                if (uri == null) return;
+                Utilities.globalQueue.postRunnable(() -> {
+                    Bitmap image = null;
+                    try {
+                        image = renderer.render();
+                        write(image, context.getContentResolver().openOutputStream(uri));
+                        toast(context, "Карточка сохранена");
+                    } catch (Exception error) {
+                        toast(context, "Не удалось сохранить карточку");
+                    } finally {
+                        if (image != null) image.recycle();
+                    }
+                });
+            }
+        }
+        Save callback = new Save();
+        try {
+            callback.picker = activity.getActivityResultRegistry().register("nexogram_png_" + name,
+                    new ActivityResultContracts.CreateDocument("image/png"), callback);
+            callback.picker.launch(name);
+        } catch (RuntimeException error) {
+            if (callback.picker != null) callback.picker.unregister();
+            toast(context, "Не удалось открыть выбор папки");
+        }
     }
 
     private static void write(Bitmap image, OutputStream stream) throws IOException {
