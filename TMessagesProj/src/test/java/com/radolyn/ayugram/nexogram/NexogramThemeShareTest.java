@@ -46,4 +46,36 @@ public class NexogramThemeShareTest {
             assertNull(decode(PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(data)));
         }
     }
+
+    @Test public void visibleLinksUseExactUtf16Ranges() {
+        String second = encode(DEFAULT.withColor(Slot.ACCENT, 0xff115533), Shape.FLOWER);
+        String message = "🌿 Тема «" + link + "».\n(" + second + "), ещё текст";
+        java.util.List<String> found = new java.util.ArrayList<>();
+        visitLinks(message, (start, end) -> found.add(message.substring(start, end)));
+        assertEquals(java.util.Arrays.asList(link, second), found);
+    }
+
+    @Test public void doNotLinkPartialOrNestedUris() {
+        for (String text : new String[]{"https://site.test/?x=" + link, "не" + link, link + "?ref=test",
+                link + "/data", link + ".bad", link + "#fragment", link + "=", link + "%00",
+                link + "x", link + "а", link.replace("/v1/", "/v2/"), link.substring(0, link.length()-1)}) {
+            visitLinks(text, (start, end) -> fail(text));
+        }
+    }
+
+    @Test public void importAndUndoAreOneEditIncludingShape() {
+        NexogramDesign old = DEFAULT.withColor(Slot.BUTTONS, 0xff123456);
+        NexogramStudioSession draft = new NexogramStudioSession(old, Shape.GEM);
+        draft.changeShape(Shape.ARCH);
+        draft.importTheme(decode(link));
+        draft.importTheme(decode(link));
+        assertEquals(DEFAULT, draft.value());
+        assertEquals(Shape.CIRCLE, draft.shape());
+        draft.undo();
+        assertEquals(old, draft.value());
+        assertEquals(Shape.ARCH, draft.shape());
+        draft.undo();
+        assertFalse(draft.isDirty());
+        assertFalse(draft.canUndo());
+    }
 }

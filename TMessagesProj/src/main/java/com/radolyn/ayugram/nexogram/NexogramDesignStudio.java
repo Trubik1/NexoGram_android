@@ -5,7 +5,13 @@ import static com.radolyn.ayugram.nexogram.NexogramDesignUi.*;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.Manifest;
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.net.Uri;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -21,7 +27,13 @@ import android.widget.TextView;
 
 import com.radolyn.ayugram.nexogram.NexogramStudioSession.Section;
 
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.Utilities;
+import org.telegram.ui.CameraScanActivity;
+import org.telegram.ui.LaunchActivity;
+import org.telegram.ui.QrShare.QrScanOverlay;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -53,36 +65,114 @@ public final class NexogramDesignStudio extends BaseFragment {
     private boolean leaving;
     private boolean imported;
 
-    public void importLink(String link) {
-        NexogramThemeShare snapshot = NexogramThemeShare.decode(link);
-        if (snapshot == null) {
-            NexogramPng.toast(getParentActivity(), "Ссылка повреждена или версия темы не поддерживается");
-            return;
-        }
-        session.beginTracking();
-        session.change(snapshot.design);
-        session.changeShape(snapshot.shape);
-        session.endTracking();
+    private static final int THEME_PICK_IMAGE = 8170, THEME_CAMERA = 8171;
+    private int imageRequest;
+
+    void importTheme(NexogramThemeShare snapshot) {
+        if (isFinished || leaving) return;
+        imageRequest++;
+        session.importTheme(snapshot);
         imported = true;
         section = Section.CHAT;
         if (items != null) {
             populate(true);
             centerTab(true);
-            scroll.scrollTo(0, 0);
+            if (!session.isDirty()) NexogramPng.toast(items.getContext(), "Эта тема уже установлена");
         }
     }
 
-    public static boolean openLink(org.telegram.ui.LaunchActivity activity, android.net.Uri uri) {
+    private void importScanned(String value) {
+        if (isFinished || leaving || getParentActivity() == null) return;
+        NexogramThemeShare theme = NexogramThemeShare.decode(value);
+        if (theme != null) importTheme(theme);
+        else NexogramPng.toast(getParentActivity(), "Не найден QR-код темы NexoGram");
+    }
+
+    public static boolean openLink(LaunchActivity activity, Uri uri) {
         if (uri == null || !"nexogram".equals(uri.getScheme()) || !"theme".equals(uri.getHost())) return false;
-        String link = uri.toString();
-        if (NexogramThemeShare.decode(link) == null) {
+        NexogramThemeShare theme = NexogramThemeShare.decode(uri.toString());
+        if (theme == null) {
             NexogramPng.toast(activity, "Проверьте ссылку на тему");
+        } else if (activity.getActionBarLayout().getLastFragment() instanceof NexogramDesignStudio current
+                && !current.leaving && !current.isFinished) {
+            current.importTheme(theme);
         } else {
             NexogramDesignStudio studio = new NexogramDesignStudio(Section.CHAT);
-            studio.importLink(link);
+            studio.importTheme(theme);
             activity.presentFragment(studio, false, false);
         }
         return true;
+    }
+
+    void pickThemeImage() {
+        if (getParentActivity() == null) return;
+        imageRequest++;
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, THEME_PICK_IMAGE);
+        } catch (android.content.ActivityNotFoundException e) {
+            NexogramPng.toast(getParentActivity(), "На устройстве нет приложения для выбора фото");
+        }
+    }
+
+    @Override public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        if (requestCode != THEME_PICK_IMAGE) {
+            super.onActivityResultFragment(requestCode, resultCode, data);
+            return;
+        }
+        if (resultCode != Activity.RESULT_OK || getParentActivity() == null) return;
+        Uri uri = data == null ? null : data.getData();
+        if (uri == null || !"content".equals(uri.getScheme())) {
+            importScanned(null);
+            return;
+        }
+        int request = ++imageRequest;
+        Utilities.globalQueue.postRunnable(() -> {
+            String found = null;
+            Bitmap bitmap = null;
+            try {
+                bitmap = ImageLoader.loadBitmap(null, uri, 1440, 1440, true);
+                if (bitmap != null) {
+                    found = QrScanOverlay.readQr(bitmap, text -> NexogramThemeShare.decode(text) != null);
+                }
+            } catch (RuntimeException ignored) {
+                // A revoked single-photo grant is treated just like an unreadable QR.
+            } finally {
+                if (bitmap != null) bitmap.recycle();
+            }
+            String link = found;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (request == imageRequest) importScanned(link);
+            });
+        });
+    }
+
+    void scanTheme() {
+        Activity activity = getParentActivity();
+        if (activity == null || isFinished) return;
+        imageRequest++;
+        if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(new String[]{Manifest.permission.CAMERA}, THEME_CAMERA);
+            return;
+        }
+        CameraScanActivity.showAsSheet(this, false, CameraScanActivity.TYPE_QR,
+                new CameraScanActivity.CameraScanActivityDelegate() {
+                    @Override public String getSubtitleText() { return "Наведите камеру на QR-код темы NexoGram"; }
+                    @Override public void didFindQr(String text) {
+                        AndroidUtilities.runOnUIThread(() -> importScanned(text));
+                    }
+                });
+    }
+
+    @Override public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] results) {
+        if (requestCode != THEME_CAMERA) {
+            super.onRequestPermissionsResultFragment(requestCode, permissions, results);
+        } else if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            scanTheme();
+        } else if (getParentActivity() != null) {
+            NexogramPng.toast(getParentActivity(), "Без камеры можно выбрать QR из галереи");
+        }
     }
 
     public NexogramDesignStudio() { this(Section.PALETTE); }
@@ -346,6 +436,14 @@ public final class NexogramDesignStudio extends BaseFragment {
                 }
             });
         } else if (section == Section.CHAT) {
+            if (imported) {
+                TextView compare = button(context, "Сравнить с текущей темой");
+                compare.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24),
+                        surface(), blend(surface(), text(), .08f)));
+                compare.setOnClickListener(v -> NexogramThemeCard.compare(this, session));
+                items.addView(compare, MATCH, WRAP);
+                bindings.add(() -> compare.setVisibility(session.isDirty() ? View.VISIBLE : View.GONE));
+            }
             boolean dark = Theme.isCurrentThemeDark();
             TextView pairTitle = label(context, getString(R.string.NexogramStudioBubblePairs), 13, secondary(), true);
             pairTitle.setPadding(dp(4), dp(2), dp(4), dp(6));

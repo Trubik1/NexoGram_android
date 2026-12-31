@@ -418,6 +418,14 @@ public class QrShareActivity extends BaseFragment {
         return new CameraScanActivity.CameraScanActivityDelegate() {
             @Override
             public void didFindQr(String text) {
+                if (text != null && text.startsWith("nexogram://theme/")) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!fragment.isFinished && fragment.getParentActivity() != null) {
+                            Browser.openUrl(fragment.getParentActivity(), text);
+                        }
+                    });
+                    return;
+                }
                 final String username = Browser.extractUsername(text);
                 if (TextUtils.isEmpty(username)) {
                     showScanError();

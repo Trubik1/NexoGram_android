@@ -1,6 +1,9 @@
 package com.radolyn.ayugram.nexogram;
 
 import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 import static com.radolyn.ayugram.nexogram.NexogramDesign.*;
 import static com.radolyn.ayugram.nexogram.NexogramDesign.Slot.*;
@@ -17,6 +20,23 @@ public final class NexogramThemeShare {
             Shape.FLOWER, Shape.GEM, Shape.SOFTBURST, Shape.ARCH, Shape.PILL};
     private static final String ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     private static final int MAX_BYTES = 1 + LEVELS.length + COLORS.length * 4 + 4;
+
+    private static final int MAX_CHARS = (MAX_BYTES * 8 + 5) / 6;
+    private static final Pattern MESSAGE_LINK = Pattern.compile(
+            "(?:^|[\\s\\p{Z}«“‘(\\[\"'<>])(" + Pattern.quote(PREFIX)
+            + "[A-Za-z0-9_-]{43," + MAX_CHARS + "})(?=[.,:;!?…»”’)\\]\"'<>]*+(?:$|[\\s\\p{Z}]))");
+
+    public interface LinkVisitor {
+        void found(int start, int end);
+    }
+
+    /** Only link a complete, validated theme, never an embedded part of another URL. */
+    public static void visitLinks(CharSequence text, LinkVisitor visitor) {
+        Matcher matcher = MESSAGE_LINK.matcher(text);
+        while (matcher.find()) {
+            if (decode(matcher.group(1)) != null) visitor.found(matcher.start(1), matcher.end(1));
+        }
+    }
 
     public final NexogramDesign design;
     public final Shape shape;
@@ -60,7 +80,7 @@ public final class NexogramThemeShare {
     public static NexogramThemeShare decode(String link) {
         if (link == null || !link.startsWith(PREFIX)) return null;
         int length = link.length() - PREFIX.length();
-        if (length % 4 == 1 || length > (MAX_BYTES * 8 + 5) / 6) return null;
+        if (length % 4 == 1 || length > MAX_CHARS) return null;
         ByteBuffer b = ByteBuffer.allocate(MAX_BYTES);
         int bits = 0, count = 0;
         for (int i = PREFIX.length(); i < link.length(); i++) {
@@ -75,21 +95,22 @@ public final class NexogramThemeShare {
         if (b.remaining() < 1 + LEVELS.length + COLORS.length + 4) return null;
         int id = b.get() & 255;
         if (id >= SHAPES.length) return null;
-        NexogramDesign d = DEFAULT;
+        HashMap<String, Integer> fields = new HashMap<>();
         for (Level level : LEVELS) {
             int v = b.get() & 255;
             if (v > 101) return null;
-            d = d.withLevel(level, v - 1);
+            if (v != 0) fields.put(level.key, v - 1);
         }
         for (Slot slot : COLORS) {
             if (b.remaining() <= 4) return null;
             int tag = b.get() & 255;
-            if (tag <= 1) d = d.withColor(slot, tag);
+            if (tag == 0) continue;
+            if (tag == 1) fields.put(slot.key, THEME);
             else if (tag == 2 && b.remaining() >= 7) {
-                d = d.withColor(slot, 0xff000000 | ((b.get() & 255) << 16) | (b.getShort() & 65535));
+                fields.put(slot.key, 0xff000000 | ((b.get() & 255) << 16) | (b.getShort() & 65535));
             } else return null;
         }
         if (b.remaining() != 4 || checksum(b) != b.getInt()) return null;
-        return new NexogramThemeShare(d, SHAPES[id]);
+        return new NexogramThemeShare(NexogramDesign.read(fields), SHAPES[id]);
     }
 }

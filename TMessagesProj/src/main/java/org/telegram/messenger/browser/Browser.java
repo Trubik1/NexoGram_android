@@ -778,6 +778,10 @@ public class Browser {
     }
 
     public static boolean isInternalUri(Uri uri, boolean all, boolean[] forceBrowser) {
+        if (uri == null) return false;
+        if ("nexogram".equals(uri.getScheme())) {
+            return com.radolyn.ayugram.nexogram.NexogramThemeShare.decode(uri.toString()) != null;
+        }
         String host = AndroidUtilities.getHostAuthority(uri);
         host = host != null ? host.toLowerCase() : "";
 

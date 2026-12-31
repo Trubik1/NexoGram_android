@@ -65,6 +65,15 @@ public final class NexogramStudioSession {
         draftShape = target;
     }
 
+    /** Import the whole draft in one step, preserving any edits made before import. */
+    public void importTheme(NexogramThemeShare theme) {
+        endTracking();
+        if (draft.equals(theme.design) && draftShape == theme.shape) return;
+        remember(draft, draftShape);
+        draft = theme.design;
+        draftShape = theme.shape;
+    }
+
     public void resetAll() {
         if (DEFAULT.equals(draft) && draftShape == Shape.CIRCLE) return;
         if (tracking == null) remember(draft, draftShape);
