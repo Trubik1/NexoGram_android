@@ -2111,6 +2111,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }
                 } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
                     Uri data = intent.getData();
+                    if (com.radolyn.ayugram.nexogram.NexogramDesignStudio.openLink(this, data)) {
+                        intent.setAction(null);
+                        return true;
+                    }
 
                     final LinkManager linkManager = new LinkManager(this, intentAccount[0], progress, openedTelegram);
                     if (linkManager.handle(data)) {

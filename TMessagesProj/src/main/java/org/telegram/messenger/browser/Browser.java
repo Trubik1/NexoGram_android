@@ -370,6 +370,11 @@ public class Browser {
         if (context == null || uri == null) {
             return;
         }
+        if ("nexogram".equals(uri.getScheme()) && "theme".equals(uri.getHost())) {
+            context.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, uri,
+                    context, org.telegram.ui.LaunchActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
         FeedReports.pendingLink.opened(uri.toString()); // a chat's open_link, sent at the open
         if (!keepWebAuthTokens) {
             uri = withoutWebAuthTokens(uri);

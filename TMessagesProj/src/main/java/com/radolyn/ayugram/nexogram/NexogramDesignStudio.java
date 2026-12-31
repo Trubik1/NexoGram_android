@@ -51,6 +51,39 @@ public final class NexogramDesignStudio extends BaseFragment {
     private LinearLayout items;
     private TextView resetAll, apply;
     private boolean leaving;
+    private boolean imported;
+
+    public void importLink(String link) {
+        NexogramThemeShare snapshot = NexogramThemeShare.decode(link);
+        if (snapshot == null) {
+            NexogramPng.toast(getParentActivity(), "Ссылка повреждена или версия темы не поддерживается");
+            return;
+        }
+        session.beginTracking();
+        session.change(snapshot.design);
+        session.changeShape(snapshot.shape);
+        session.endTracking();
+        imported = true;
+        section = Section.CHAT;
+        if (items != null) {
+            populate(true);
+            centerTab(true);
+            scroll.scrollTo(0, 0);
+        }
+    }
+
+    public static boolean openLink(org.telegram.ui.LaunchActivity activity, android.net.Uri uri) {
+        if (uri == null || !"nexogram".equals(uri.getScheme()) || !"theme".equals(uri.getHost())) return false;
+        String link = uri.toString();
+        if (NexogramThemeShare.decode(link) == null) {
+            NexogramPng.toast(activity, "Проверьте ссылку на тему");
+        } else {
+            NexogramDesignStudio studio = new NexogramDesignStudio(Section.CHAT);
+            studio.importLink(link);
+            activity.presentFragment(studio, false, false);
+        }
+        return true;
+    }
 
     public NexogramDesignStudio() { this(Section.PALETTE); }
 
@@ -199,6 +232,18 @@ public final class NexogramDesignStudio extends BaseFragment {
         items.animate().cancel();
         items.removeAllViews();
         if (section == Section.PALETTE) {
+            LinearLayout actions = new LinearLayout(context);
+            TextView share = button(context, "Поделиться");
+            TextView paste = button(context, "Импорт");
+            share.setOnClickListener(v -> NexogramThemeCard.show(getParentActivity(), session.value(), session.shape()));
+            paste.setOnClickListener(v -> NexogramThemeCard.paste(getParentActivity(), this));
+            for (TextView action : new TextView[]{share, paste}) {
+                action.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), surface(), blend(surface(), text(), .08f)));
+                LinearLayout.LayoutParams params = weight();
+                params.setMargins(dp(4), 0, dp(4), dp(8));
+                actions.addView(action, params);
+            }
+            items.addView(actions, MATCH, WRAP);
             HorizontalScrollView choices = strip(context);
             LinearLayout row = new LinearLayout(context);
             choices.addView(row, WRAP, WRAP);
@@ -538,11 +583,27 @@ public final class NexogramDesignStudio extends BaseFragment {
     private void saveDesign() {
         if (leaving || !session.isDirty()) return;
         leaving = true;
+        NexogramDesign previous = NexogramConfig.getDesign();
+        Shape previousShape = NexogramConfig.getExpressiveShape();
         NexogramConfig.setDesign(session.value());
         NexogramConfig.setExpressiveShape(session.shape());
         Theme.refreshThemeColors(false, true);
         ThemeBind.updateAll(true, fragmentView);
-        finishFragment();
+        if (imported && getParentActivity() != null) {
+            AlertDialog confirmation = new AlertDialog.Builder(getParentActivity())
+                    .setTitle("Тема применена")
+                    .setPositiveButton("Оставить", null)
+                    .setNegativeButton("Отменить", (dialog, which) -> {
+                        NexogramConfig.setDesign(previous);
+                        NexogramConfig.setExpressiveShape(previousShape);
+                        Theme.refreshThemeColors(false, true);
+                        ThemeBind.updateAll(true, fragmentView);
+                    }).create();
+            confirmation.setOnDismissListener(dialog -> finishFragment());
+            confirmation.show();
+        } else {
+            finishFragment();
+        }
     }
 
     @Override public boolean isSwipeBackEnabled(MotionEvent event) {
