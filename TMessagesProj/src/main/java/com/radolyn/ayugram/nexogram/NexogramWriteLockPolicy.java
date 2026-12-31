@@ -15,6 +15,27 @@ public final class NexogramWriteLockPolicy {
 
     private NexogramWriteLockPolicy() {}
 
+    // Limit a confirmation to the synchronous send batch, even when it throws.
+    static final class Approval {
+        private final ThreadLocal<Long> destination = new ThreadLocal<>();
+
+        boolean allows(long peer) {
+            Long current = destination.get();
+            return current != null && current == peer;
+        }
+
+        void run(long peer, Runnable action) {
+            Long previous = destination.get();
+            destination.set(peer);
+            try {
+                action.run();
+            } finally {
+                if (previous == null) destination.remove();
+                else destination.set(previous);
+            }
+        }
+    }
+
     public static boolean isLocked(long lockedUntilMs, long nowMs) {
         if (lockedUntilMs == LOCK_FOREVER) return true;
         return lockedUntilMs > 0L && nowMs < lockedUntilMs;

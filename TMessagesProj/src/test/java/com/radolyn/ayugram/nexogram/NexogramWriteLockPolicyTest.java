@@ -55,4 +55,17 @@ public class NexogramWriteLockPolicyTest {
         assertTrue(NexogramWriteLockPolicy.isLockedNow(NexogramWriteLockPolicy.LOCK_FOREVER, now, false, 23, 8, 12));
         assertFalse(NexogramWriteLockPolicy.isLockedNow(now - 10, now, true, 23, 8, 2));
     }
+
+    @Test public void approvalExpiresWhenTheForwardBatchReturnsOrThrows() {
+        NexogramWriteLockPolicy.Approval scope = new NexogramWriteLockPolicy.Approval();
+        scope.run(-100, () -> {
+            assertTrue(scope.allows(-100));
+            assertFalse(scope.allows(101));
+            scope.run(101, () -> assertFalse(scope.allows(-100)));
+            assertTrue(scope.allows(-100));
+        });
+        assertFalse(scope.allows(-100));
+        assertThrows(IllegalStateException.class, () -> scope.run(-100, () -> { throw new IllegalStateException(); }));
+        assertFalse(scope.allows(-100));
+    }
 }

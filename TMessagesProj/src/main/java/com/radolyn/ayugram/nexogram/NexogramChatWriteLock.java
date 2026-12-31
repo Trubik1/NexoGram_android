@@ -26,8 +26,7 @@ public final class NexogramChatWriteLock {
 
     private static final String PREFS = "nexogram_write_lock";
     private static volatile Map<Long, Long> cache;
-    private static volatile long tempBypassDialogId = 0L;
-    private static volatile long tempBypassUntilMs = 0L;
+    private static final NexogramWriteLockPolicy.Approval approval = new NexogramWriteLockPolicy.Approval();
 
     private NexogramChatWriteLock() {}
 
@@ -86,18 +85,20 @@ public final class NexogramChatWriteLock {
                 .apply();
     }
 
-    public static long getLockedUntil(long dialogId) {
+    public static synchronized long getLockedUntil(long dialogId) {
         if (dialogId == 0L) return 0L;
         Long val = map().get(dialogId);
         return val == null ? 0L : val;
     }
 
-    public static int getLockedCount() {
+    public static synchronized int getLockedCount() {
         long now = System.currentTimeMillis();
         int count = 0;
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        boolean quiet = NexogramWriteLockPolicy.isInQuietHours(isQuietHoursEnabled(), getQuietStartHour(), getQuietEndHour(), hour);
         for (long until : map().values()) {
             if (NexogramWriteLockPolicy.isLocked(until, now)
-                    || until == NexogramWriteLockPolicy.LOCK_QUIET_ONLY) count++;
+                    || (quiet && until == NexogramWriteLockPolicy.LOCK_QUIET_ONLY)) count++;
         }
         return count;
     }
@@ -120,7 +121,7 @@ public final class NexogramChatWriteLock {
     public static boolean isChatLockedNow(long dialogId) {
         if (dialogId == 0L) return false;
         long now = System.currentTimeMillis();
-        if (dialogId == tempBypassDialogId && now < tempBypassUntilMs) {
+        if (approval.allows(dialogId)) {
             return false;
         }
         long until = getLockedUntil(dialogId);
@@ -144,12 +145,10 @@ public final class NexogramChatWriteLock {
         if (map().remove(dialogId) != null) save();
     }
 
-    public static void allowOnce(long dialogId) {
-        tempBypassDialogId = dialogId;
-        tempBypassUntilMs = System.currentTimeMillis() + 3_500L;
-    }
-
     public static String menuLabel(long dialogId) {
+        if (getLockedUntil(dialogId) == NexogramWriteLockPolicy.LOCK_QUIET_ONLY) {
+            return isChatLockedNow(dialogId) ? "Замок · тихие часы" : "Замок · по расписанию";
+        }
         if (isChatLockedNow(dialogId)) {
             long until = getLockedUntil(dialogId);
             return "Замок отправки: Вкл (" + NexogramWriteLockPolicy.formatRemaining(until, System.currentTimeMillis()) + ")";
@@ -214,7 +213,7 @@ public final class NexogramChatWriteLock {
                 .setTitle("Замок отправки")
                 .setView(root)
                 .setNegativeButton("Закрыть", null);
-        if (locked) {
+        if (locked || getLockedUntil(dialogId) == NexogramWriteLockPolicy.LOCK_QUIET_ONLY) {
             b.setPositiveButton("Снять замок", (d, w) -> {
                 unlock(dialogId);
                 Toast.makeText(ctx, "Замок снят", Toast.LENGTH_SHORT).show();
@@ -233,10 +232,9 @@ public final class NexogramChatWriteLock {
                     .setTitle("Чат под замком")
                     .setMessage("В этом чате включён замок отправки (" + rem + "). Всё равно отправить?")
                     .setPositiveButton("Отправить один раз", (d, w) -> {
-                        allowOnce(dialogId);
-                        if (retrySend != null) retrySend.run();
+                        if (retrySend != null) approval.run(dialogId, retrySend);
                     })
-                    .setNeutralButton("Снять замок", (d, w) -> {
+                    .setNeutralButton("Снять и отправить", (d, w) -> {
                         unlock(dialogId);
                         Toast.makeText(ctx, "Замок снят", Toast.LENGTH_SHORT).show();
                         if (retrySend != null) retrySend.run();

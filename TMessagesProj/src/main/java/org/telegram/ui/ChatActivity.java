@@ -4887,6 +4887,9 @@ public class ChatActivity extends BaseFragment implements
             headerItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() {
                 @Override
                 public void onShowSubMenu() {
+                    if (writeLockMenuItem != null) {
+                        writeLockMenuItem.setText(com.radolyn.ayugram.nexogram.NexogramChatWriteLock.menuLabel(dialog_id));
+                    }
                     updateScrimSourceBitmap();
                 }
 
@@ -51294,7 +51297,6 @@ public class ChatActivity extends BaseFragment implements
                 icons.add(R.drawable.ai_chat);
             }
             if (com.radolyn.ayugram.nexogram.NexogramVoiceGram.canConvert(selectedObject)
-                    && !selectedObject.isVoiceOnce() && !selectedObject.isRoundOnce()
                     && !noforwardsOrPaidMedia) {
                 items.add("В голосовое (VoiceGram)");
                 options.add(OPTION_NEXOG_VOICEGRAM);

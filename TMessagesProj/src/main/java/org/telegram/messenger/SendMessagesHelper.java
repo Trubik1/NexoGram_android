@@ -2269,8 +2269,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         long monoForumPeerId,
         MessageSuggestionParams suggestionParams
     ) {
+        if (messages == null || messages.isEmpty()) {
+            return 0;
+        }
         if (com.radolyn.ayugram.nexogram.NexogramChatWriteLock.isChatLockedNow(peer)) {
-            final ArrayList<MessageObject> copy = messages == null ? null : new ArrayList<>(messages);
+            final ArrayList<MessageObject> copy = new ArrayList<>(messages);
             org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
                 if (org.telegram.ui.LaunchActivity.instance != null) {
                     com.radolyn.ayugram.nexogram.NexogramChatWriteLock.checkAndBlock(
@@ -2284,9 +2287,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             "Чат под замком отправки", android.widget.Toast.LENGTH_SHORT).show();
                 }
             });
-            return 0;
-        }
-        if (messages == null || messages.isEmpty()) {
             return 0;
         }
         int sendResult = 0;
