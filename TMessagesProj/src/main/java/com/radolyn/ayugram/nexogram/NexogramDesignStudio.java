@@ -574,8 +574,12 @@ public final class NexogramDesignStudio extends BaseFragment {
         card.addView(row, MATCH, WRAP);
         bindings.add(() -> {
             NexogramDesign design = session.value();
-            circle.setColor(resolved(design, slot));
+            int display = displayTone(design, slot);
+            circle.setColor(display);
             String summary = status(design, slot);
+            if (design.has(slot) && display != resolved(design, slot)) {
+                summary = LocaleController.formatString(R.string.NexogramStudioDisplayPair, summary, hex(display));
+            }
             value.setText(summary);
             clear.setVisibility(design.has(slot) ? View.VISIBLE : View.INVISIBLE);
         });

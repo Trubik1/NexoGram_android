@@ -262,19 +262,35 @@ public final class NexogramDesign {
         return alpha << 24 | (color & 0x00ffffff);
     }
 
-    /** Explicit message text color if chosen, otherwise auto-adjusted for WCAG 4.5:1 legibility. */
+    /** The raw override is always kept. Only the displayed foreground is adapted for legibility. */
+    public int onSurface(Slot slot, int theme, int surface, double minimum) {
+        return has(slot) ? readable(color(slot, theme), surface, minimum) : theme;
+    }
+
+    public static int over(int color, int base) {
+        return blend(base | 0xff000000, color | 0xff000000, (color >>> 24) / 255f);
+    }
+
+    /** Approximate the backing color in previews and on glass without sampling a private wallpaper image. */
+    public int wallpaperSurface(int wallpaper, int surface) {
+        int base = (wallpaper >>> 24) == 0 ? surface : blend(wallpaper, surface, .42f);
+        return over(wallpaperOverlay(), base);
+    }
+
+    public int panelSurface(int panel, int wallpaper) {
+        return over(glass(0xd7000000 | (panel & 0x00ffffff)), wallpaper);
+    }
+
     public int bubbleText(boolean outgoing, int themeText, int fallbackBubble) {
-        Slot textSlot = outgoing ? Slot.OUTGOING_TEXT : Slot.INCOMING_TEXT;
-        Slot bubbleSlot = outgoing ? Slot.OUTGOING : Slot.INCOMING;
-        int bg = has(bubbleSlot) ? color(bubbleSlot, fallbackBubble) : fallbackBubble;
-        if (has(textSlot)) {
-            int chosen = color(textSlot, themeText);
-            return (bg & 0xff000000) == 0 ? chosen : readable(chosen, bg, 3.0);
-        }
-        if (has(bubbleSlot)) {
-            return readable(themeText, bg, 4.5);
-        }
-        return themeText;
+        return bubbleTextOn(outgoing, themeText, color(outgoing ? Slot.OUTGOING : Slot.INCOMING, fallbackBubble));
+    }
+
+    public int bubbleTextOn(boolean outgoing, int themeText, int visibleBubble) {
+        Slot text = outgoing ? Slot.OUTGOING_TEXT : Slot.INCOMING_TEXT;
+        Slot background = outgoing ? Slot.OUTGOING : Slot.INCOMING;
+        if (!has(text) && !has(background) && level(Level.BUBBLE_OPACITY) < 0) return themeText;
+        int desired = color(text, themeText);
+        return (visibleBubble >>> 24) == 0 ? desired : readable(desired, visibleBubble, 4.5);
     }
 
     /** Maps Level.BUBBLE_RADIUS (0..100) to 4..22dp, preserving stockDp when unset (-1). */
@@ -284,10 +300,13 @@ public final class NexogramDesign {
         return 4 + Math.round(18f * raw / 100f);
     }
 
-    /** The shader and the grain brush need the same three stops, including for neutral colors. */
     /** The transient transcript belongs to the recording. The send button and the glass have separate colors. */
     public int liveWordStart(int adaptiveThemeTint) {
         return color(Slot.VOICE, adaptiveThemeTint);
+    }
+
+    public int liveWordStartOn(int adaptiveThemeTint, int panel) {
+        return onSurface(Slot.VOICE, adaptiveThemeTint, panel, 4.5);
     }
 
     /** Hold the arrival color for the first fifth, then ease into the unchanged chat text. */
@@ -300,6 +319,7 @@ public final class NexogramDesign {
         return has(Slot.VIDEO) ? readable(color(Slot.VIDEO, themeLabel), panel, 4.5) : themeLabel;
     }
 
+    /** The shader and the grain brush need the same three stops, including for neutral colors. */
     public int waveTone(int index, int stock) {
         if (!has(Slot.WAVE)) return stock;
         int color = color(Slot.WAVE, stock);

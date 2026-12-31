@@ -280,7 +280,9 @@ public class VoiceFieldOverlay extends View {
         // contrast-pushed near-white tone; Day keeps the readable tone
         accent = dark ? ColorUtils.blendARGB(sendColor, 0xFFFFFFFF, .12f)
             : DictationController.readableTone(sendColor, white, dark);
-        tintAccent = liveDesign.liveWordStart(accent);
+        int panel = liveDesign.panelSurface(Theme.getColor(Theme.key_chat_messagePanelBackground, rp),
+            liveDesign.wallpaperSurface(Theme.getColor(Theme.key_chat_wallpaper, rp), white));
+        tintAccent = liveDesign.liveWordStartOn(accent, panel);
         tintGlowR = dark ? dp(7) : 0;
         // user 11-14: the to-be-cut mark lighter and clearer — the theme's light accent (the new words' tone), not the
         // send colour half-transparent over the dark glass (it read murky); the pale words lean to the same accent

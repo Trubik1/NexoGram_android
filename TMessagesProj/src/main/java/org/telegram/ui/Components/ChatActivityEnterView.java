@@ -20589,7 +20589,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (key == Theme.key_chat_messagePanelVoicePressed) {
             return NexogramPalette.recordingIcon(isInVideoMode, base);
         }
-        return NexogramPalette.composer(key, base, isInVideoMode);
+        return NexogramPalette.composer(key, base, isInVideoMode, resourcesProvider);
     }
 
     private int recordingGlyph() {
@@ -21557,6 +21557,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 drawableInverse.setColorFilter(new PorterDuffColorFilter(inverseColor, PorterDuff.Mode.SRC_IN));
             }
             int countTextColor = Theme.isCurrentThemeMonet(resourcesProvider) ? Theme.getColor(Theme.key_chat_messagePanelBackground, resourcesProvider) : 0xFFFFFFFF;
+            if (sendFill != 0 && isNewDesignSendButton) countTextColor = NexogramDesign.foreground(sendFill);
             if (countTextColor != countColor) {
                 count.setTextColor(countColor = countTextColor);
             }

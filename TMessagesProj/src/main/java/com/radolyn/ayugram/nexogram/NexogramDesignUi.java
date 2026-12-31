@@ -58,6 +58,34 @@ final class NexogramDesignUi {
         return design.color(slot, theme(slot));
     }
 
+    static int wallpaper(NexogramDesign design) {
+        return design.wallpaperSurface(base(Theme.key_chat_wallpaper), surface());
+    }
+
+    static int panel(NexogramDesign design) {
+        return design.panelSurface(base(Theme.key_chat_messagePanelBackground), wallpaper(design));
+    }
+
+    static boolean hasDisplayTone(Slot slot) {
+        switch (slot) {
+            case INCOMING_TEXT: case OUTGOING_TEXT: case INPUT_ICONS: case CURSOR:
+            case INPUT_SCROLL: case CHAT_SCROLL: case WAVE: case RECORD_CONTROLS:
+            case FOCUS: case DICTATION: return true;
+            default: return false;
+        }
+    }
+
+    static int displayTone(NexogramDesign design, Slot slot) {
+        if (!hasDisplayTone(slot)) return resolved(design, slot);
+        if (slot == Slot.INCOMING_TEXT || slot == Slot.OUTGOING_TEXT) {
+            boolean outgoing = slot == Slot.OUTGOING_TEXT;
+            int color = design.bubble(outgoing, theme(outgoing ? Slot.OUTGOING : Slot.INCOMING), false);
+            return design.bubbleTextOn(outgoing, theme(slot), NexogramDesign.over(color, wallpaper(design)));
+        }
+        int surface = slot == Slot.CHAT_SCROLL ? wallpaper(design) : panel(design);
+        return design.onSurface(slot, theme(slot), surface, 3.0);
+    }
+
     static int surface() { return base(Theme.key_windowBackgroundWhite); }
     static int text() { return base(Theme.key_windowBackgroundWhiteBlackText); }
     static int secondary() {

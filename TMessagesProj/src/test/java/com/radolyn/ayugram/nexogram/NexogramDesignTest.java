@@ -259,4 +259,57 @@ public class NexogramDesignTest {
         assertEquals(0, parseHex(null));
         assertEquals("#D12C41", hex(RED));
     }
+
+    @Test public void customTextIsLegibleOnStockAndTranslucentBubblesAndKeepsRawHex() {
+        for (boolean out : new boolean[]{true, false}) {
+            Slot text = out ? OUTGOING_TEXT : INCOMING_TEXT;
+            Slot bubble = out ? OUTGOING : INCOMING;
+            for (int wallpaper : new int[]{0xff111624, 0xfff9faff}) {
+                for (int color : new int[]{0xffffffff, 0xff0a1935, 0xff646fe2, 0xff7c7c7c}) {
+                    NexogramDesign d = DEFAULT.withColor(text, color);
+                    assertTrue(contrast(d.bubbleText(out, RED, color), color) >= 4.5);
+                    assertEquals(color, d.raw(text));
+                    for (int opacity : new int[]{0, 40, 100}) {
+                        d = d.withColor(bubble, color).withLevel(BUBBLE_OPACITY, opacity);
+                        int visible = over(d.bubble(out, BASE, false), wallpaper);
+                        int fg = d.bubbleTextOn(out, RED, visible);
+                        assertTrue(contrast(fg, visible) >= 4.5);
+                        assertEquals(color, d.raw(text));
+                    }
+                }
+            }
+        }
+        assertEquals(0x88334455, DEFAULT.bubbleTextOn(true, 0x88334455, 0xff354252));
+    }
+
+    @Test public void inheritedAndManualControlsFollowGlassWithoutChangingThemeFallbacks() {
+        for (int surface : new int[]{0xff121622, 0xfff1f3fc, 0xff838383}) {
+            for (Slot slot : new Slot[]{INPUT_ICONS, CURSOR, RECORD_CONTROLS, WAVE, INPUT_SCROLL, CHAT_SCROLL, FOCUS, DICTATION}) {
+                int stock = 0x78abcdef;
+                NexogramDesign d = DEFAULT.withColor(ACCENT, surface);
+                assertEquals(stock, d.theme(slot).onSurface(slot, stock, surface, 3));
+                assertTrue(contrast(d.onSurface(slot, stock, surface, 3), surface) >= 3);
+                assertEquals(surface, d.color(slot, stock));
+                int safe = foreground(surface);
+                assertEquals(safe, d.withColor(slot, safe).onSurface(slot, stock, surface, 3));
+            }
+        }
+        NexogramDesign d = Preset.GARNET.design().withLevel(DENSITY, 0);
+        assertEquals(BLUE, d.panelSurface(RED, BLUE));
+        assertEquals(RED, DEFAULT.withLevel(DENSITY, 100).panelSurface(RED, BLUE));
+        assertEquals(BLUE, over(0x00ffffff, BLUE));
+        assertEquals(RED, over(RED, BLUE));
+        assertEquals(RED, d.withColor(WALLPAPER, RED).withLevel(WALLPAPER_STRENGTH, 100)
+                .wallpaperSurface(0, BLUE));
+    }
+
+    @Test public void transcriptionStartsInTheChosenHueOnLightAndDarkPanels() {
+        NexogramDesign d = DEFAULT.withColor(ACCENT, RED).withColor(SEND, BLUE);
+        assertEquals(RED, d.liveWordStartOn(BLUE, 0xffffffff));
+        int night = d.liveWordStartOn(BLUE, 0xff261f28);
+        assertTrue(contrast(night, 0xff261f28) >= 4.5);
+        assertTrue(((night >> 16) & 255) > (night & 255));
+        assertEquals(BLUE, d.theme(VOICE).liveWordStartOn(BLUE, 0xff121315));
+        assertEquals(RED, d.raw(ACCENT));
+    }
 }

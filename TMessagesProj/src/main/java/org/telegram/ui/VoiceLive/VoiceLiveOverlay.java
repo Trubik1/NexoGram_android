@@ -577,13 +577,13 @@ public class VoiceLiveOverlay extends View {
         textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp) | 0xFF000000;
         textPaint.setColor(textColor);
         liveDesign = NexogramConfig.getDesign();
-        tintAccent = liveDesign.liveWordStart(dark
-            ? androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .12f)
-            : androidx.core.graphics.ColorUtils.blendARGB(accent, textColor, .32f));
+        int arrival = dark ? androidx.core.graphics.ColorUtils.blendARGB(accent, 0xFFFFFFFF, .12f)
+            : androidx.core.graphics.ColorUtils.blendARGB(accent, textColor, .32f);
         tintGlow = dp(7);
         placeholderPaint.setColor(Theme.multAlpha(textColor, dark ? .42f : .36f));
         blurOk = Build.VERSION.SDK_INT >= 31 && org.telegram.messenger.SharedConfig.getDevicePerformanceClass() != org.telegram.messenger.SharedConfig.PERFORMANCE_CLASS_LOW;
         fillColor = dark ? 0xE6262A31 : 0xE0E9ECF0; // day: a grey frost so the white pills read on it
+        tintAccent = liveDesign.liveWordStartOn(arrival, NexogramDesign.over(fillColor, white));
         shadowColor = dark ? 0x66000000 : 0x24000000;
         shadowAlphaSet = -1;
         glowKey = 0;

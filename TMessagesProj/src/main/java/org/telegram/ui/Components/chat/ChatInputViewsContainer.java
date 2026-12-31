@@ -268,11 +268,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             this, 0, 170, org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT);
 
     private void drawFocusOutline(Canvas canvas) {
-        com.radolyn.ayugram.nexogram.NexogramDesign design =
-                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
         boolean listening = dictationDrawer != null;
-        int color = design.color(listening ? com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION
-                : com.radolyn.ayugram.nexogram.NexogramDesign.Slot.FOCUS, 0);
+        int color = com.radolyn.ayugram.nexogram.NexogramPalette.focus(listening);
         if (color == 0) return;
         float focus = designFocus.set(listening || findFocus() instanceof android.widget.EditText);
         if (focus <= 0) return;

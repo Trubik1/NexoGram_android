@@ -17,8 +17,8 @@ public final class NexogramScrollIndicator {
 
     public void draw(Canvas canvas, View view, NexogramDesign.Slot slot, int offset, int extent,
                      int range, int top, int bottom) {
-        int color = NexogramConfig.getDesign().color(slot, 0);
-        if (color == 0) return;
+        NexogramDesign design = NexogramConfig.getDesign();
+        if (!design.has(slot)) return;
         boolean chat = slot == NexogramDesign.Slot.CHAT_SCROLL;
         int track = bottom - top;
         int thumb = NexogramScrollMetrics.length(track, extent, range, dp(chat ? 25 : 12));
@@ -45,7 +45,7 @@ public final class NexogramScrollIndicator {
         int y = top + NexogramScrollMetrics.position(track, thumb, offset, extent, range);
         int width = dp(chat ? 3 : 2);
         int x = LocaleController.isRTL ? dp(2) : view.getWidth() - dp(2) - width;
-        paint.setColor(color);
+        paint.setColor(NexogramDesignUi.displayTone(design, slot));
         paint.setAlpha(Math.round(212 * alpha));
         canvas.drawRoundRect(x, y, x + width, y + thumb, width / 2f, width / 2f, paint);
     }

@@ -100,4 +100,7 @@
     <string name="NexogramStudioPinFull">You can pin 8 colors. Unpin one to add another.</string>
     <string name="NexogramStudioPinnedColor">Pinned color %1$s</string>
     <string name="NexogramStudioSetColor">Choose %1$s</string>
+    <string name="NexogramStudioDisplayExact">In chat · %1$s</string>
+    <string name="NexogramStudioDisplayAdjusted">For contrast in chat · %1$s</string>
+    <string name="NexogramStudioDisplayPair">%1$s · on screen %2$s</string>
 </resources>

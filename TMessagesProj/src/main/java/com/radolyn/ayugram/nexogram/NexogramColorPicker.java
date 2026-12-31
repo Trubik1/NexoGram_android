@@ -52,6 +52,9 @@ public final class NexogramColorPicker {
     private final ImageView copy, pin;
     private final NexogramSwatchStrip strip;
     private final int original;
+    private final TextView visibleTone;
+    private final NexogramDesignPreview chat;
+    private final Slot selectedSlot;
     private boolean updating, edited;
     private int current;
 
@@ -107,6 +110,15 @@ public final class NexogramColorPicker {
         root.requestFocus();
         root.setPadding(dp(20), 0, dp(20), dp(4));
         root.addView(sample, -1, dp(sampleHeight));
+        selectedSlot = slot;
+        chat = studio ? (NexogramDesignPreview) sample : null;
+        if (studio && hasDisplayTone(slot)) {
+            visibleTone = label(context, "", 13, secondary, false);
+            visibleTone.setPadding(dp(4), dp(6), dp(4), 0);
+            root.addView(visibleTone, -1, -2);
+        } else {
+            visibleTone = null;
+        }
         if (!studio) {
             TextView detail = label(context, getString(R.string.NexogramStudioQrHint), 14, secondary, false);
             detail.setPadding(0, dp(9), 0, 0);
@@ -294,5 +306,11 @@ public final class NexogramColorPicker {
         bars[2].colors(color, surface, Color.BLACK, bright);
         updating = false;
         preview.run(NexogramSwatches.selection(original, color, edited));
+        if (visibleTone != null) {
+            int shown = chat.displayTone(selectedSlot);
+            visibleTone.setText(LocaleController.formatString(shown == color
+                    ? R.string.NexogramStudioDisplayExact : R.string.NexogramStudioDisplayAdjusted,
+                    NexogramDesign.hex(shown)));
+        }
     }
 }

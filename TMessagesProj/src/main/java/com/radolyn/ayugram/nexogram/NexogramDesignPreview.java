@@ -94,32 +94,31 @@ public final class NexogramDesignPreview extends View {
         setClickable(record);
         setFocusable(record);
         setContentDescription(getString(record ? R.string.NexogramStudioPreviewTap : R.string.NexogramStudioPreview));
-        int surface = surface();
-        wallpaper = theme(WALLPAPER);
-        if ((wallpaper & 0x00ffffff) == 0) wallpaper = blend(surface, theme(ACCENT), .10f);
-        wallpaper = blend(wallpaper, surface, .42f);
-        int overlay = value.wallpaperOverlay();
-        wallpaper = over(overlay, wallpaper);
+        wallpaper = NexogramDesignUi.wallpaper(value);
         panel = base(Theme.key_chat_messagePanelBackground) | 0xff000000;
         glass = value.glass(alpha(panel, 215));
         int glassSurface = over(glass, wallpaper);
+        for (Slot slot : SLOTS) {
+            if (hasDisplayTone(slot) && slot != INCOMING_TEXT && slot != OUTGOING_TEXT) {
+                int background = slot == CHAT_SCROLL ? wallpaper : glassSurface;
+                colors[slot.ordinal()] = value.onSurface(slot, get(slot), background, 3);
+            }
+        }
         ink = readable(text(), glassSurface, 4.5);
         muted = readable(secondary(), glassSurface, 4.5);
         chip = resolved(value, CHIPS);
         accent = readable(resolved(value, ACCENT), glassSurface, 4.5);
         in = value.bubble(false, theme(INCOMING), false);
         out = value.bubble(true, theme(OUTGOING), false);
-        inText = value.bubbleText(false, base(Theme.key_chat_messageTextIn), over(in, wallpaper));
-        outText = value.bubbleText(true, base(Theme.key_chat_messageTextOut), over(out, wallpaper));
+        inText = colors[INCOMING_TEXT.ordinal()] = value.bubbleTextOn(false, base(Theme.key_chat_messageTextIn), over(in, wallpaper));
+        outText = colors[OUTGOING_TEXT.ordinal()] = value.bubbleTextOn(true, base(Theme.key_chat_messageTextOut), over(out, wallpaper));
         bubbleRadius = value.bubbleRadiusDp(SharedConfig.bubbleRadius);
         gradient = null;
         animate = record && NexogramChoiceChip.motionEnabled();
         invalidate();
     }
 
-    private static int over(int color, int base) {
-        return blend(base, color | 0xff000000, (color >>> 24) / 255f);
-    }
+    int displayTone(Slot slot) { return get(slot); }
 
     private int get(Slot slot) { return colors[slot.ordinal()]; }
 
@@ -185,10 +184,10 @@ public final class NexogramDesignPreview extends View {
         canvas.drawRect(0, 0, w, HEIGHT, p);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(1.3f);
-        p.setColor(alpha(get(ACCENT), 43));
-        for (int i = 0; i < 10; i++) {
-            canvas.drawCircle(w * .77f, 144, 34 + i * 12, p);
+        p.setStrokeWidth(1.1f);
+        p.setColor(alpha(get(ACCENT), 28));
+        for (int i = 0; i < 5; i++) {
+            canvas.drawCircle(w * .86f, 141, 42 + i * 25, p);
         }
         p.setStyle(Paint.Style.FILL);
         panel(canvas, 8, 8, w - 16, 36, 18);
@@ -201,7 +200,7 @@ public final class NexogramDesignPreview extends View {
         label(canvas, "3", 84, 26, foreground(chip), 13, 12);
         label(canvas, folders, 119, 26, muted, 14, w - 185);
         p.setColor(get(BUTTONS));
-        int side = Math.round(w) - 27;
+        int side = Math.round(w) - 29;
         canvas.save();
         canvas.translate(side, 26);
         canvas.drawPath(badge, p);
@@ -227,9 +226,9 @@ public final class NexogramDesignPreview extends View {
                 float outRight = w - 13;
                 rect(canvas, outLeft, 88, outRight, 127, r, out);
                 int outBg = over(out, wallpaper);
-                int replyTint = readable(outText, outBg, 4.0);
+                int replyTint = readable(outText, outBg, 4.5);
                 rect(canvas, outLeft + 10, 94, outLeft + 12.5f, 106, 1.2f, replyTint);
-                label(canvas, incoming, outLeft + 17, 100, alpha(replyTint, 210), 10f, 120);
+                label(canvas, incoming, outLeft + 17, 100, replyTint, 11f, 120);
                 label(canvas, outgoing, outLeft + 11, 115, outText, 14.5f, 93);
                 int check = readable(base(Theme.key_chat_outSentCheckRead), outBg, 3.5);
                 label(canvas, "21:31", outRight - 62, 116, readable(base(Theme.key_chat_outTimeText), outBg, 4.5), 11f, 32);
@@ -283,7 +282,7 @@ public final class NexogramDesignPreview extends View {
 
     private void drawInput(Canvas canvas, float w) {
         panel(canvas, 9, 133, w - 69, 42, 21);
-        if (design.has(FOCUS) || section == Section.INPUT) {
+        if (section == Section.INPUT) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.6f);
             rect(canvas, 9, 133, w - 60, 175, 21, get(FOCUS));
@@ -356,7 +355,7 @@ public final class NexogramDesignPreview extends View {
         if (!video) {
             float phase = animate ? t * 2f % 1f : .25f;
             float age = phase < .8f ? phase / .8f : (1f - phase) / .2f;
-            int word = blend(design.liveWordStart(accent), ink, liveWordProgress(age));
+            int word = blend(design.liveWordStartOn(accent, over(glass, wallpaper)), ink, liveWordProgress(age));
             label(canvas, outgoing, 122, 154, word, 15, w - 178);
         }
         glyph(canvas, cross, Math.round(w) - 34, 154, 23, control);

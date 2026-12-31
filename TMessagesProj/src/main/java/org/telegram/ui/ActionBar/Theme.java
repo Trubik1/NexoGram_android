@@ -9252,7 +9252,7 @@ public class Theme {
                     return compactColor;
                 }
             }
-            return com.radolyn.ayugram.nexogram.NexogramPalette.apply(key, provider.getColor(key));
+            return com.radolyn.ayugram.nexogram.NexogramPalette.apply(key, provider.getColor(key), provider);
         }
         return getColor(key);
     }

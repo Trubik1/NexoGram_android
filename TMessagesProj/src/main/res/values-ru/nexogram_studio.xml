@@ -100,4 +100,7 @@
     <string name="NexogramStudioPinFull">Можно закрепить 8 цветов. Открепите один, чтобы добавить новый.</string>
     <string name="NexogramStudioPinnedColor">Закреплённый цвет %1$s</string>
     <string name="NexogramStudioSetColor">Выбрать %1$s</string>
+    <string name="NexogramStudioDisplayExact">В чате · %1$s</string>
+    <string name="NexogramStudioDisplayAdjusted">С учётом контраста · %1$s</string>
+    <string name="NexogramStudioDisplayPair">%1$s · на экране %2$s</string>
 </resources>
