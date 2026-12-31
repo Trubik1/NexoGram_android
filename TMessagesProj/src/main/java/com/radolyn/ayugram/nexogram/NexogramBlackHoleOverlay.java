@@ -53,6 +53,8 @@ public class NexogramBlackHoleOverlay extends View {
     private final Path clipPath = new Path();
     private final Matrix drawMatrix = new Matrix();
 
+    private NexogramDeleteRenderer renderer;
+    private Bitmap bubble;
     private float progress = 0f;
 
     // Style 1 & 5: Dust / Sand particles
@@ -144,6 +146,15 @@ public class NexogramBlackHoleOverlay extends View {
     }
 
     private void initEffect() {
+        if (NexogramDeleteMotion.supports(style)) {
+            int w = snapshot.getWidth(), h = snapshot.getHeight();
+            int x = Math.round(contentLeft * w / viewW), y = Math.round(contentTop * h / viewH);
+            bubble = Bitmap.createBitmap(snapshot, x, y,
+                    Math.min(w - x, Math.round(contentW * w / viewW)),
+                    Math.min(h - y, Math.round(contentH * h / viewH)));
+            renderer = new NexogramDeleteRenderer();
+            return;
+        }
         switch (style) {
             case NexogramConfig.DELETE_ANIM_THANOS:
                 initThanos();
@@ -431,7 +442,7 @@ public class NexogramBlackHoleOverlay extends View {
     public static void triggerForView(Activity activity, View targetView) {
         if (activity == null || targetView == null || activity.isFinishing() || activity.isDestroyed()) return;
         int style = NexogramConfig.getDeleteAnimationStyle();
-        if (style == NexogramConfig.DELETE_ANIM_OFF) return;
+        if (style == NexogramConfig.DELETE_ANIM_OFF || !NexogramChoiceChip.motionEnabled()) return;
 
         int w = targetView.getWidth();
         int h = targetView.getHeight();
@@ -468,28 +479,7 @@ public class NexogramBlackHoleOverlay extends View {
     }
 
     private void start() {
-        long duration;
-        switch (style) {
-            case NexogramConfig.DELETE_ANIM_THANOS:
-                duration = 920L;
-                break;
-            case NexogramConfig.DELETE_ANIM_SHATTER:
-                duration = 780L;
-                break;
-            case NexogramConfig.DELETE_ANIM_PEEL:
-                duration = 660L;
-                break;
-            case NexogramConfig.DELETE_ANIM_BLOCKS:
-                duration = 740L;
-                break;
-            case NexogramConfig.DELETE_ANIM_SAND:
-                duration = 880L;
-                break;
-            default:
-                duration = 720L;
-                break;
-        }
-
+        long duration = NexogramDeleteMotion.duration(style, NexogramConfig.getDeleteAnimationSpeed());
         ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
         anim.setDuration(duration);
         anim.setInterpolator(new LinearInterpolator());
@@ -516,6 +506,7 @@ public class NexogramBlackHoleOverlay extends View {
         if (parent != null) {
             parent.removeView(this);
         }
+        if (bubble != null && bubble != snapshot && !bubble.isRecycled()) bubble.recycle();
         if (snapshot != null && !snapshot.isRecycled()) {
             snapshot.recycle();
         }
@@ -527,6 +518,11 @@ public class NexogramBlackHoleOverlay extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (snapshot == null || snapshot.isRecycled()) return;
+        if (renderer != null) {
+            renderer.draw(canvas, bubble, style, progress, originX + contentLeft, originY + contentTop,
+                    contentW, contentH, density, contentLeft + contentW / 2 < viewW / 2f);
+            return;
+        }
         switch (style) {
             case NexogramConfig.DELETE_ANIM_THANOS:
                 drawThanos(canvas);

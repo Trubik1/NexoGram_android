@@ -11,6 +11,8 @@ import com.radolyn.ayugram.nexogram.NexogramArchiveClient
 import com.radolyn.ayugram.nexogram.NexogramArchiveView
 import com.radolyn.ayugram.nexogram.NexogramDictationSettingsSheet
 import com.radolyn.ayugram.nexogram.NexogramVoiceColorLogic
+import com.radolyn.ayugram.nexogram.NexogramChoiceChip
+import com.radolyn.ayugram.nexogram.NexogramDesign
 import com.radolyn.ayugram.nexogram.NexogramDesignStudio
 import com.radolyn.ayugram.nexogram.NexogramStudioSession
 import org.telegram.ui.QrShare.QrSapphire
@@ -864,28 +866,28 @@ class NexogramPreferencesActivity private constructor(
 
     private fun getDeleteAnimationLabel(style: Int): String = when (style) {
         NexogramConfig.DELETE_ANIM_OFF -> "Отключено"
-        NexogramConfig.DELETE_ANIM_THANOS -> "1. Распад в пыль (Thanos)"
-        NexogramConfig.DELETE_ANIM_SHATTER -> "2. Кристальные осколки"
-        NexogramConfig.DELETE_ANIM_PEEL -> "3. Отклеивание стикера"
-        NexogramConfig.DELETE_ANIM_BLOCKS -> "4. Пиксельные блоки"
-        NexogramConfig.DELETE_ANIM_SAND -> "5. Гравитационный песок"
-        NexogramConfig.DELETE_ANIM_DROP -> "6. Капля"
-        NexogramConfig.DELETE_ANIM_FOLD -> "7. Гармошка"
-        NexogramConfig.DELETE_ANIM_VORTEX -> "8. Воронка"
-        NexogramConfig.DELETE_ANIM_SURF -> "9. Прибой"
-        NexogramConfig.DELETE_ANIM_CRT -> "10. Кинескоп"
-        else -> "2. Кристальные осколки"
+        NexogramConfig.DELETE_ANIM_THANOS -> "Распад в пыль"
+        NexogramConfig.DELETE_ANIM_SHATTER -> "Кристальные осколки"
+        NexogramConfig.DELETE_ANIM_PEEL -> "Отклеивание стикера"
+        NexogramConfig.DELETE_ANIM_BLOCKS -> "Пиксельные блоки"
+        NexogramConfig.DELETE_ANIM_SAND -> "Гравитационный песок"
+        NexogramConfig.DELETE_ANIM_DROP -> "Капля"
+        NexogramConfig.DELETE_ANIM_FOLD -> "Гармошка"
+        NexogramConfig.DELETE_ANIM_VORTEX -> "Воронка"
+        NexogramConfig.DELETE_ANIM_SURF -> "Прибой"
+        NexogramConfig.DELETE_ANIM_CRT -> "Кинескоп"
+        else -> "Кристальные осколки"
     }
 
     private fun showDeleteAnimationPicker() {
         val ctx = context ?: return
         val options = arrayOf(
             "Отключено" to "Обычное мгновенное исчезновение без эффекта.",
-            "1. Распад в пыль (Thanos)" to "Сообщение рассыпается на пылинки слева направо.",
-            "2. Кристальные осколки" to "Пузырь разбивается на стеклянные треугольники с бликом.",
-            "3. Отклеивание стикера" to "Сообщение сворачивается и отклеивается с тенью.",
-            "4. Пиксельные блоки" to "Крупные квадратные тайлы разлетаются и падают вниз.",
-            "5. Гравитационный песок" to "Сообщение осыпается снизу вверх, как мелкий песок.",
+            "Распад в пыль" to "Сообщение рассыпается на пылинки слева направо.",
+            "Кристальные осколки" to "Пузырь разбивается на стеклянные треугольники с бликом.",
+            "Отклеивание стикера" to "Сообщение сворачивается и отклеивается с тенью.",
+            "Пиксельные блоки" to "Крупные квадратные тайлы разлетаются и падают вниз.",
+            "Гравитационный песок" to "Сообщение осыпается снизу вверх, как мелкий песок.",
             getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_DROP) to "Края плавно стягиваются в каплю у нижнего угла.",
             getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_FOLD) to "Пузырь складывается по шести сгибам и исчезает.",
             getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_VORTEX) to "Центр закручивается первым и увлекает края за собой.",
@@ -899,7 +901,12 @@ class NexogramPreferencesActivity private constructor(
             setPadding(pad, AndroidUtilities.dp(10f), pad, AndroidUtilities.dp(4f))
         }
 
-        val accent = Theme.getColor(Theme.key_featuredStickers_addButton)
+        val background = Theme.getColor(Theme.key_dialogBackground)
+        val ink = Theme.getColor(Theme.key_dialogTextBlack)
+        val muted = NexogramDesign.readable(Theme.getColor(Theme.key_dialogTextGray3), background, 4.5)
+        val accent = NexogramDesign.readable(Theme.getColor(Theme.key_featuredStickers_addButton), background, 3.0)
+        var speed = NexogramConfig.getDeleteAnimationSpeed()
+        val motion = NexogramChoiceChip.motionEnabled()
         val deleteHeader = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -913,12 +920,18 @@ class NexogramPreferencesActivity private constructor(
         deleteHeader.addView(deleteBadge, LinearLayout.LayoutParams(AndroidUtilities.dp(38f), AndroidUtilities.dp(38f)).apply {
             marginEnd = AndroidUtilities.dp(10f)
         })
-        deleteHeader.addView(android.widget.TextView(ctx).apply {
-            text = "Предпросмотр эффекта удаления"
-            textSize = 14.5f
+        val effectName = android.widget.TextView(ctx).apply {
+            textSize = 16f
             typeface = AndroidUtilities.bold()
-            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            setTextColor(ink)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        deleteHeader.addView(effectName, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val time = android.widget.TextView(ctx).apply {
+            textSize = 14f
+            setTextColor(muted)
+        }
+        deleteHeader.addView(time)
         root.addView(deleteHeader)
 
         val preview = com.radolyn.ayugram.nexogram.NexogramDeletePreviewView(ctx, selected)
@@ -929,71 +942,82 @@ class NexogramPreferencesActivity private constructor(
         ))
 
         val descTv = android.widget.TextView(ctx).apply {
-            text = options[selected].second + " (нажмите на превью, чтобы повторить)"
             textSize = 14f
-            setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
-            setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(10f))
+            minLines = 2
+            setTextColor(muted)
+            setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(6f))
         }
         root.addView(descTv)
 
-        val choices = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val rows = ArrayList<android.widget.TextView>()
-        val textPri = Theme.getColor(Theme.key_dialogTextBlack)
-        val cardBg = Theme.getColor(Theme.key_windowBackgroundGray)
-
-        fun refreshRows() {
-            for (i in rows.indices) {
-                val tv = rows[i]
-                val active = i == selected
-                val bg = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = AndroidUtilities.dp(12f).toFloat()
-                    setColor(if (active) androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 38) else cardBg)
-                    if (active) setStroke(AndroidUtilities.dp(1.4f), accent)
-                }
-                tv.isSelected = active
-                tv.background = bg
-                tv.setTextColor(if (active) accent else textPri)
-                tv.text = (if (active) "●  " else "○  ") + options[i].first
-            }
-            descTv.text = options[selected].second + " (нажмите на превью, чтобы повторить)"
-        }
-
-        for (i in options.indices) {
-            val tv = android.widget.TextView(ctx).apply {
-                textSize = 15f
-                minHeight = AndroidUtilities.dp(48f)
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                typeface = AndroidUtilities.bold()
-                setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(10f), AndroidUtilities.dp(14f), AndroidUtilities.dp(10f))
-                setOnClickListener {
-                    selected = i
-                    preview.setStyle(i)
-                    refreshRows()
-                }
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = AndroidUtilities.dp(6f)
-            }
-            rows.add(tv)
-            choices.addView(tv, lp)
-        }
-        refreshRows()
-
-        val scroll = android.widget.ScrollView(ctx).apply {
+        // Horizontal choices keep the preview in sight and avoid two vertical scroll views
+        // competing for the same gesture in landscape and split-screen.
+        fun strip(choices: LinearLayout) = android.widget.HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
             addView(choices)
-            isVerticalScrollBarEnabled = true
+            root.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
-        val viewport = ctx.resources.displayMetrics.heightPixels
-        root.addView(scroll, LinearLayout.LayoutParams(-1, minOf(AndroidUtilities.dp(272f), viewport / 3)))
-        scroll.post { scroll.scrollTo(0, (rows[selected].top - scroll.height / 3).coerceAtLeast(0)) }
+        fun chip(row: LinearLayout, title: String): NexogramChoiceChip {
+            val item = NexogramChoiceChip(ctx, title, 0, false).apply {
+                colors(accent, background, ink)
+                minHeight = AndroidUtilities.dp(48f)
+            }
+            row.addView(item, LinearLayout.LayoutParams(-2, -2).apply {
+                if (row.childCount > 0) marginStart = AndroidUtilities.dp(6f)
+            })
+            return item
+        }
+        val choices = LinearLayout(ctx)
+        val styles = strip(choices)
+        val rows = options.map { chip(choices, it.first) }
+        val tempo = LinearLayout(ctx).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        val speeds = strip(tempo)
+        tempo.addView(android.widget.TextView(ctx).apply {
+            text = "Темп"
+            textSize = 14f
+            setTextColor(muted)
+        })
+        val rates = listOf(75 to "0,75×", 100 to "1×", 125 to "1,25×", 150 to "1,5×")
+        val buttons = rates.map { chip(tempo, it.second) }
+
+        fun refreshRows(animate: Boolean) {
+            val canPlay = selected != NexogramConfig.DELETE_ANIM_OFF && motion
+            effectName.text = options[selected].first
+            time.text = if (canPlay) "${preview.durationMs} мс" else ""
+            descTv.text = if (!motion && selected != NexogramConfig.DELETE_ANIM_OFF)
+                "Анимации отключены в системе." else options[selected].second
+            preview.isClickable = canPlay
+            preview.contentDescription = if (canPlay) "Повторить анимацию удаления" else "Образец сообщения"
+            speeds.visibility = if (canPlay) View.VISIBLE else View.GONE
+            rows.forEachIndexed { index, item -> item.checked(index == selected, animate) }
+            buttons.forEachIndexed { index, item -> item.checked(rates[index].first == speed, animate) }
+            val chosen = rows[selected]
+            styles.post {
+                val x = chosen.left - (styles.width - chosen.width) / 2
+                if (animate && motion) styles.smoothScrollTo(x, 0) else styles.scrollTo(x, 0)
+            }
+            val rate = buttons[rates.indexOfFirst { it.first == speed }.coerceAtLeast(0)]
+            speeds.post { speeds.scrollTo(rate.left - (speeds.width - rate.width) / 2, 0) }
+        }
+        rows.forEachIndexed { index, item ->
+            item.setOnClickListener {
+                selected = index
+                preview.setStyle(index)
+                refreshRows(true)
+            }
+        }
+        buttons.forEachIndexed { index, item ->
+            item.setOnClickListener {
+                speed = rates[index].first
+                preview.setSpeed(speed)
+                refreshRows(true)
+            }
+        }
+        refreshRows(false)
         AlertDialog.Builder(ctx)
             .setTitle("Анимация удаления сообщений")
             .setView(root)
             .setPositiveButton("Выбрать") { _, _ ->
-                NexogramConfig.setDeleteAnimationStyle(selected)
+                NexogramConfig.setDeleteAnimation(selected, speed)
                 listView.adapter?.update(true)
             }
             .setNegativeButton("Отмена", null)

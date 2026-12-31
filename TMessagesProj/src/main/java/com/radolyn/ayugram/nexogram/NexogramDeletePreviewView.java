@@ -2,6 +2,7 @@ package com.radolyn.ayugram.nexogram;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -15,6 +16,8 @@ import android.view.animation.LinearInterpolator;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.util.Random;
 
@@ -38,7 +41,11 @@ public final class NexogramDeletePreviewView extends View {
     private final Path clipPath = new Path();
     private final Path shardPath = new Path();
 
-    private int style = NexogramConfig.DELETE_ANIM_SHATTER;
+    private int style;
+    private int speed = NexogramConfig.getDeleteAnimationSpeed();
+    private int duration;
+    private final NexogramDeleteRenderer renderer = new NexogramDeleteRenderer();
+    private Bitmap sample;
     private float rawProgress = 0f;
     private ValueAnimator animator;
     private int bubbleStart = 0xFF2B8AFF;
@@ -75,17 +82,16 @@ public final class NexogramDeletePreviewView extends View {
     public NexogramDeletePreviewView(Context context, int initialStyle) {
         super(context);
         this.style = initialStyle;
-        bgPaint.setColor(0xFF141A24);
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(AndroidUtilities.dpf2(1f));
-        borderPaint.setColor(0x28FFFFFF);
 
         textPaint.setColor(0xFFFFFFFF);
-        textPaint.setTextSize(AndroidUtilities.dp(13.5f));
+        textPaint.setTextSize(AndroidUtilities.dp(14f));
         textPaint.setTypeface(AndroidUtilities.bold());
 
         metaPaint.setColor(0xB8FFFFFF);
-        metaPaint.setTextSize(AndroidUtilities.dp(9.5f));
+        metaPaint.setTextSize(AndroidUtilities.dp(11f));
+        metaPaint.setTextAlign(Paint.Align.RIGHT);
 
         peelBackPaint.setColor(0xFF1D4E89);
         shadowPaint.setColor(0x66000000);
@@ -96,15 +102,19 @@ public final class NexogramDeletePreviewView extends View {
     }
 
     private void applyDesignColors() {
-        NexogramDesign d = NexogramConfig.getDesign();
-        int baseOut = d.color(NexogramDesign.Slot.OUTGOING,
-                d.color(NexogramDesign.Slot.ACCENT, 0xFF2B8AFF));
-        bubbleStart = baseOut | 0xFF000000;
-        bubbleEnd = NexogramDesign.blend(bubbleStart, 0xFF000000, 0.22f);
-        bubbleFg = d.bubbleText(true, NexogramDesign.foreground(bubbleStart), bubbleStart);
+        NexogramDesign d = NexogramPalette.displayDesign();
+        int background = Theme.getColor(Theme.key_windowBackgroundGray);
+        int tint = d.wallpaperOverlay();
+        background = NexogramDesign.blend(background, tint | 0xff000000, (tint >>> 24) / 255f);
+        bgPaint.setColor(background);
+        borderPaint.setColor(NexogramDesignUi.alpha(NexogramDesign.foreground(background), 27));
+        int bubble = Theme.getColor(Theme.key_chat_outBubble);
+        bubbleStart = NexogramDesign.blend(background, bubble | 0xff000000, (bubble >>> 24) / 255f);
+        bubbleEnd = NexogramDesign.blend(bubbleStart, background, .05f);
+        bubbleFg = NexogramDesign.readable(Theme.getColor(Theme.key_chat_messageTextOut), bubbleStart, 4.5);
         particleMid = NexogramDesign.blend(bubbleStart, 0xFFFFFFFF, 0.36f);
         particleLight = NexogramDesign.blend(bubbleStart, 0xFFFFFFFF, 0.72f);
-        bubbleRadDp = Math.max(4f, Math.min(20f, d.bubbleRadiusDp(15)));
+        bubbleRadDp = d.bubbleRadiusDp(SharedConfig.bubbleRadius);
         peelBackPaint.setColor(NexogramDesign.blend(bubbleStart, 0xFF000000, 0.32f));
         textPaint.setColor(bubbleFg);
         metaPaint.setColor(Color.argb(190, Color.red(bubbleFg), Color.green(bubbleFg), Color.blue(bubbleFg)));
@@ -142,12 +152,25 @@ public final class NexogramDeletePreviewView extends View {
         replay();
     }
 
+    public void setSpeed(int percent) {
+        speed = NexogramDeleteMotion.speed(percent);
+        replay();
+    }
+
+    public int getDurationMs() {
+        return NexogramDeleteMotion.duration(style, speed);
+    }
+
     public void replay() {
         if (animator != null) {
             animator.cancel();
         }
+        rawProgress = 0f;
+        invalidate();
+        duration = getDurationMs();
+        if (duration == 0 || !isAttachedToWindow() || !NexogramChoiceChip.motionEnabled()) return;
         animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(2200L);
+        animator.setDuration(NexogramDeleteMotion.loopDuration(duration));
         animator.setRepeatCount(ValueAnimator.INFINITE);
         animator.setInterpolator(new LinearInterpolator());
         animator.addUpdateListener(a -> {
@@ -169,6 +192,8 @@ public final class NexogramDeletePreviewView extends View {
             animator.cancel();
             animator = null;
         }
+        if (sample != null) sample.recycle();
+        sample = null;
         super.onDetachedFromWindow();
     }
 
@@ -194,22 +219,26 @@ public final class NexogramDeletePreviewView extends View {
         float bh = AndroidUtilities.dp(44f);
         float bx = (w - bw) * 0.5f;
         float by = (h - bh) * 0.5f;
-        bubbleRect.set(bx, by, bx + bw, by + bh);
-        bubblePaint.setShader(new LinearGradient(
-                bx, by, bx + bw, by + bh,
-                new int[]{bubbleStart, bubbleEnd},
-                null, Shader.TileMode.CLAMP));
-
-        // Timeline: [0..0.18] hold intact, [0.18..0.85] animate delete, [0.85..1.0] brief pause before loop
-        float t;
-        if (rawProgress < 0.18f) {
-            t = 0f;
-        } else if (rawProgress > 0.86f) {
-            t = 1f;
-        } else {
-            t = (rawProgress - 0.18f) / 0.68f;
+        if (bw < 1 || bh < 1) return;
+        if (bubbleRect.left != bx || bubbleRect.top != by || bubbleRect.right != bx + bw || bubbleRect.bottom != by + bh) {
+            bubbleRect.set(bx, by, bx + bw, by + bh);
+            bubblePaint.setShader(new LinearGradient(bx, by, bx + bw, by + bh,
+                    bubbleStart, bubbleEnd, Shader.TileMode.CLAMP));
         }
 
+        float t = NexogramDeleteMotion.previewTime(rawProgress, duration);
+        if (NexogramDeleteMotion.supports(style)) {
+            if (t >= 1) return;
+            if (sample == null || sample.getWidth() != Math.round(bw) || sample.getHeight() != Math.round(bh)) {
+                if (sample != null) sample.recycle();
+                sample = Bitmap.createBitmap(Math.round(bw), Math.round(bh), Bitmap.Config.ARGB_8888);
+                Canvas buffer = new Canvas(sample);
+                buffer.translate(-bx, -by);
+                drawIntactBubble(buffer, bubbleRect, 1f);
+            }
+            renderer.draw(canvas, sample, style, t, bx, by, bw, bh, AndroidUtilities.density, false);
+            return;
+        }
         if (t <= 0.001f) {
             drawIntactBubble(canvas, bubbleRect, 1f);
             return;
@@ -249,9 +278,14 @@ public final class NexogramDeletePreviewView extends View {
         bubblePaint.setAlpha(255);
 
         textPaint.setAlpha(a);
-        metaPaint.setAlpha(Math.round(185 * Math.max(0f, Math.min(1f, alpha))));
-        canvas.drawText("Привет! Как дела?", r.left + AndroidUtilities.dp(14f), r.centerY() + AndroidUtilities.dp(4f), textPaint);
-        canvas.drawText("00:55 ✓✓", r.right - AndroidUtilities.dp(49f), r.bottom - AndroidUtilities.dp(6f), metaPaint);
+        metaPaint.setAlpha(Math.round(.9f * a));
+        float padding = AndroidUtilities.dp(14f);
+        if (r.width() > padding * 2 + textPaint.measureText("Привет!")) {
+            String message = r.width() >= padding * 2 + textPaint.measureText("Привет! Как дела?")
+                    ? "Привет! Как дела?" : "Привет!";
+            canvas.drawText(message, r.left + padding, r.top + AndroidUtilities.dp(19f), textPaint);
+            canvas.drawText("21:54  ✓✓", r.right - padding, r.bottom - AndroidUtilities.dp(8f), metaPaint);
+        }
     }
 
     private void drawThanosPreview(Canvas canvas, float t) {
@@ -321,7 +355,6 @@ public final class NexogramDeletePreviewView extends View {
                 }
             }
         }
-        borderPaint.setColor(0x28FFFFFF);
     }
 
     private void drawPeelPreview(Canvas canvas, float t) {

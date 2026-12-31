@@ -472,18 +472,33 @@ public final class NexogramConfig {
     public static final int DELETE_ANIM_PEEL = 3;
     public static final int DELETE_ANIM_BLOCKS = 4;
     public static final int DELETE_ANIM_SAND = 5;
+    public static final int DELETE_ANIM_DROP = NexogramDeleteMotion.DROP;
+    public static final int DELETE_ANIM_FOLD = NexogramDeleteMotion.FOLD;
+    public static final int DELETE_ANIM_VORTEX = NexogramDeleteMotion.VORTEX;
+    public static final int DELETE_ANIM_SURF = NexogramDeleteMotion.SURF;
+    public static final int DELETE_ANIM_CRT = NexogramDeleteMotion.CRT;
 
     public static int getDeleteAnimationStyle() {
         if (prefs().contains("delete_anim_style")) {
-            return prefs().getInt("delete_anim_style", DELETE_ANIM_SHATTER);
+            int style = prefs().getInt("delete_anim_style", DELETE_ANIM_SHATTER);
+            return style >= DELETE_ANIM_OFF && style <= DELETE_ANIM_CRT ? style : DELETE_ANIM_SHATTER;
         }
         return prefs().getBoolean("black_hole_delete", true) ? DELETE_ANIM_SHATTER : DELETE_ANIM_OFF;
     }
 
+    public static int getDeleteAnimationSpeed() {
+        return NexogramDeleteMotion.speed(prefs().getInt("delete_anim_speed", 100));
+    }
+
     public static void setDeleteAnimationStyle(int style) {
-        int clamped = Math.max(DELETE_ANIM_OFF, Math.min(DELETE_ANIM_SAND, style));
+        setDeleteAnimation(style, getDeleteAnimationSpeed());
+    }
+
+    public static void setDeleteAnimation(int style, int speed) {
+        int clamped = Math.max(DELETE_ANIM_OFF, Math.min(DELETE_ANIM_CRT, style));
         prefs().edit()
                 .putInt("delete_anim_style", clamped)
+                .putInt("delete_anim_speed", NexogramDeleteMotion.speed(speed))
                 .putBoolean("black_hole_delete", clamped != DELETE_ANIM_OFF)
                 .apply();
     }
