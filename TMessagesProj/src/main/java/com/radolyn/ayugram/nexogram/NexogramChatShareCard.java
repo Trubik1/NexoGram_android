@@ -6,8 +6,6 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import java.util.List;
 import java.util.Locale;
-import org.json.JSONArray;
-import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import com.radolyn.ayugram.nexogram.NexogramChatAiHelper.ChatReport;
 import com.radolyn.ayugram.nexogram.NexogramChatAiHelper.CountItem;
@@ -74,7 +72,8 @@ public final class NexogramChatShareCard {
             shapeColor = tone(palette, 2);
             chart = Chart.of(kind, r);
             balance = kind == KIND_BALANCE && r.totalMsgs > 0 ? Math.max(0, Math.min(1, r.myCount / (float)r.totalMsgs)) : -1;
-            shape = silhouette(SHAPES[kind % SHAPES.length], chart != null);
+            shape = NexogramShapePath.fit(SHAPES[kind % SHAPES.length], chart != null
+                    ? new RectF(440, 220, 1168, 844) : new RectF(368, 296, 1168, 1032));
             switch (kind) {
                 case KIND_BALANCE:
                     value = Math.round(Math.max(0, balance) * 100) + "%";
@@ -323,31 +322,4 @@ public final class NexogramChatShareCard {
     }
 
     // Bundled static paths use Lottie in/out tangents relative to each vertex.
-    private static Path silhouette(NexogramDesign.Shape shape, boolean compact) {
-        Path path = new Path();
-        try {
-            JSONObject data = new JSONObject(AndroidUtilities.readRes(NexogramExpressive.shapeRawRes(shape)))
-                    .getJSONArray("layers").getJSONObject(0).getJSONArray("shapes").getJSONObject(0)
-                    .getJSONArray("it").getJSONObject(0).getJSONObject("ks").getJSONObject("k");
-            JSONArray v = data.getJSONArray("v"), in = data.getJSONArray("i"), out = data.getJSONArray("o");
-            path.moveTo(x(v,0), y(v,0));
-            for (int i = 0; i < v.length(); i++) {
-                int j = (i + 1) % v.length();
-                path.cubicTo(x(v,i)+x(out,i), y(v,i)+y(out,i), x(v,j)+x(in,j), y(v,j)+y(in,j), x(v,j), y(v,j));
-            }
-            path.close();
-            RectF bounds = new RectF();
-            path.computeBounds(bounds, true);
-            Matrix transform = new Matrix();
-            transform.setRectToRect(bounds, compact ? new RectF(440, 220, 1168, 844) : new RectF(368, 296, 1168, 1032), Matrix.ScaleToFit.CENTER);
-            path.transform(transform);
-        } catch (Exception error) {
-            path.reset();
-            path.addCircle(768, 664, 352, Path.Direction.CW);
-        }
-        return path;
-    }
-
-    private static float x(JSONArray a, int i) throws Exception { return (float) a.getJSONArray(i).getDouble(0); }
-    private static float y(JSONArray a, int i) throws Exception { return (float) a.getJSONArray(i).getDouble(1); }
 }

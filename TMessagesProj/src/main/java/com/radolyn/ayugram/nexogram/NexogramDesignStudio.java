@@ -379,7 +379,7 @@ public final class NexogramDesignStudio extends BaseFragment {
                 tile.setBackground(tileBg);
                 View silhouette = NexogramExpressive.shapeView(context, shape, 34, text());
                 tile.addView(silhouette, dp(34), dp(34));
-                TextView caption = label(context, label(shape), 11, secondary(), true);
+                TextView caption = label(context, label(shape), 13, secondary(), true);
                 caption.setGravity(Gravity.CENTER);
                 caption.setSingleLine();
                 caption.setPadding(0, dp(5), 0, 0);
@@ -394,15 +394,13 @@ public final class NexogramDesignStudio extends BaseFragment {
                 bindings.add(() -> {
                     boolean active = session.shape() == shape;
                     int accent = resolved(session.value(), Slot.ACCENT);
-                    tileBg.setColor(active ? alpha(accent, 34) : alpha(text(), 10));
-                    tileBg.setStroke(active ? dp(1.5f) : 0, accent);
-                    int shapeTint = active ? accent : alpha(text(), 140);
-                    if (silhouette instanceof RLottieImageView) {
-                        NexogramExpressive.applyTint((RLottieImageView) silhouette, shapeTint);
-                    } else if (silhouette.getBackground() instanceof GradientDrawable) {
-                        ((GradientDrawable) silhouette.getBackground()).setColor(shapeTint);
-                    }
-                    caption.setTextColor(active ? NexogramDesign.readable(accent, surface(), 4.0) : secondary());
+                    tile.setSelected(active);
+                    int background = blend(surface(), active ? accent : text(), active ? .13f : .04f);
+                    int shapeTint = active ? readable(accent, background, 3.0) : secondary();
+                    tileBg.setColor(background);
+                    tileBg.setStroke(active ? dp(1.5f) : 0, shapeTint);
+                    silhouette.getBackground().setTint(shapeTint);
+                    caption.setTextColor(readable(active ? accent : secondary(), background, 4.5));
                 });
             }
             shapeCard.addView(shapeStrip, MATCH, WRAP);
@@ -423,12 +421,7 @@ public final class NexogramDesignStudio extends BaseFragment {
                 } else if (badgeHolder.getChildCount() > 0 && badgeHolder.getChildAt(0) instanceof FrameLayout) {
                     FrameLayout frame = (FrameLayout) badgeHolder.getChildAt(0);
                     if (frame.getChildCount() >= 2) {
-                        View bgShape = frame.getChildAt(0);
-                        if (bgShape instanceof RLottieImageView) {
-                            NexogramExpressive.applyTint((RLottieImageView) bgShape, accent);
-                        } else if (bgShape.getBackground() instanceof GradientDrawable) {
-                            ((GradientDrawable) bgShape.getBackground()).setColor(accent);
-                        }
+                        frame.getChildAt(0).getBackground().setTint(accent);
                         if (frame.getChildAt(1) instanceof RLottieImageView) {
                             NexogramExpressive.applyTint((RLottieImageView) frame.getChildAt(1), foreground(accent));
                         }

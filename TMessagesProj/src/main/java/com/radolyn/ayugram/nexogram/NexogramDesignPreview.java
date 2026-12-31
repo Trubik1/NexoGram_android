@@ -11,6 +11,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -20,6 +21,7 @@ import android.view.View;
 import com.radolyn.ayugram.nexogram.NexogramStudioSession.Section;
 
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
 
 /** Self-contained example chat, never reads messages or calls the microphone or camera. */
@@ -38,6 +40,7 @@ public final class NexogramDesignPreview extends View {
     private NexogramDesign design = DEFAULT;
     private Section section = Section.PALETTE;
     private Shape shape = Shape.CIRCLE;
+    private Path badge;
     private boolean video;
     private int panel, wallpaper, ink, muted, accent, glass, chip, in, out, inText, outText;
     private float bubbleRadius = 15f;
@@ -82,7 +85,11 @@ public final class NexogramDesignPreview extends View {
         for (Slot slot : SLOTS) colors[slot.ordinal()] = resolved(value, slot);
         section = page;
         design = value;
-        shape = expressiveShape == null ? Shape.CIRCLE : expressiveShape;
+        Shape next = expressiveShape == null ? Shape.CIRCLE : expressiveShape;
+        if (badge == null || shape != next) {
+            shape = next;
+            badge = NexogramShapePath.fit(shape, new RectF(-14, -14, 14, 14));
+        }
         boolean record = page == Section.RECORDING;
         setClickable(record);
         setFocusable(record);
@@ -104,7 +111,7 @@ public final class NexogramDesignPreview extends View {
         out = value.bubble(true, theme(OUTGOING), false);
         inText = value.bubbleText(false, base(Theme.key_chat_messageTextIn), over(in, wallpaper));
         outText = value.bubbleText(true, base(Theme.key_chat_messageTextOut), over(out, wallpaper));
-        bubbleRadius = Math.max(4f, Math.min(20f, value.bubbleRadiusDp(15)));
+        bubbleRadius = value.bubbleRadiusDp(SharedConfig.bubbleRadius);
         gradient = null;
         animate = record && NexogramChoiceChip.motionEnabled();
         invalidate();
@@ -131,7 +138,14 @@ public final class NexogramDesignPreview extends View {
         p.setColor(color);
         p.setTextSize(size);
         float measured = p.measureText(text);
-        if (measured > available) p.setTextSize(Math.max(10, size * available / measured));
+        if (measured > available) {
+            p.setTextSize(Math.max(Math.min(11, size), size * available / measured));
+            if (p.measureText(text) > available) {
+                int end = p.breakText(text, true, Math.max(0, available - p.measureText("…")), null);
+                if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) end--;
+                text = text.substring(0, end) + "…";
+            }
+        }
         canvas.drawText(text, x, y - (p.ascent() + p.descent()) / 2, p);
     }
 
@@ -188,7 +202,10 @@ public final class NexogramDesignPreview extends View {
         label(canvas, folders, 119, 26, muted, 14, w - 185);
         p.setColor(get(BUTTONS));
         int side = Math.round(w) - 27;
-        canvas.drawCircle(side, 26, 13, p);
+        canvas.save();
+        canvas.translate(side, 26);
+        canvas.drawPath(badge, p);
+        canvas.restore();
         p.setColor(foreground(get(BUTTONS)));
         rect(canvas, side - 6, 25, side + 6, 27, 1, p.getColor());
         rect(canvas, side - 1, 20, side + 1, 32, 1, p.getColor());
@@ -197,24 +214,25 @@ public final class NexogramDesignPreview extends View {
         if (section == Section.RECORDING) {
             drawRecording(canvas, w);
         } else {
-            float r = bubbleRadius;
+            // Fit a full-size chat radius into the scaled-down preview without flattening the last slider steps.
+            float r = bubbleRadius * .75f;
             if (section == Section.CHAT) {
-                rect(canvas, 13, 50, 178, 84, r, in);
+                rect(canvas, 13, 50, 187, 84, r, in);
                 label(canvas, incoming, 25, 67, inText, 14.5f, 114);
-                int inMeta = readable(inText, over(in, wallpaper), 3.5);
-                label(canvas, "21:30", 142, 74, alpha(inMeta, 195), 9.5f, 30);
+                int inMeta = readable(base(Theme.key_chat_inTimeText), over(in, wallpaper), 4.5);
+                label(canvas, "21:30", 145, 71, inMeta, 11f, 32);
 
                 // Outgoing bubble with reply quote bar + timestamp + read double-check
-                float outLeft = w - 166;
+                float outLeft = w - 184;
                 float outRight = w - 13;
                 rect(canvas, outLeft, 88, outRight, 127, r, out);
                 int outBg = over(out, wallpaper);
                 int replyTint = readable(outText, outBg, 4.0);
                 rect(canvas, outLeft + 10, 94, outLeft + 12.5f, 106, 1.2f, replyTint);
                 label(canvas, incoming, outLeft + 17, 100, alpha(replyTint, 210), 10f, 120);
-                label(canvas, outgoing, outLeft + 11, 116, outText, 14.5f, 92);
+                label(canvas, outgoing, outLeft + 11, 115, outText, 14.5f, 93);
                 int check = readable(base(Theme.key_chat_outSentCheckRead), outBg, 3.5);
-                label(canvas, "21:31", outRight - 55, 118, alpha(check, 210), 9.5f, 28);
+                label(canvas, "21:31", outRight - 62, 116, readable(base(Theme.key_chat_outTimeText), outBg, 4.5), 11f, 32);
                 p.setStrokeWidth(1.6f);
                 p.setColor(check);
                 canvas.drawLine(outRight - 27, 118, outRight - 24, 121, p);

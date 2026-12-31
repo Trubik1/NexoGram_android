@@ -5,7 +5,9 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.RectF;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.PathShape;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -43,9 +45,10 @@ public final class NexogramExpressive {
     /** Creates an RLottieImageView playing a Material Expressive animation tinted to tintColor. */
     public static RLottieImageView lottieIcon(Context context, int rawRes, int sizeDp, int tintColor, boolean autoRepeat) {
         RLottieImageView view = new RLottieImageView(context);
-        int sizePx = Math.max(16, dp(sizeDp));
+        // RLottieImageView converts dp to physical pixels internally.
+        int size = Math.max(16, sizeDp);
         view.setAutoRepeat(autoRepeat);
-        view.setAnimation(rawRes, sizePx, sizePx);
+        view.setAnimation(rawRes, size, size);
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         applyTint(view, tintColor);
         if (NexogramChoiceChip.motionEnabled()) {
@@ -67,24 +70,13 @@ public final class NexogramExpressive {
 
     /** Static tinted silhouette View for the chosen Material 3 Expressive shape. */
     public static View shapeView(Context context, Shape shape, int sizeDp, int tintColor) {
-        int rawRes = shapeRawRes(shape);
-        if (rawRes == 0) {
-            View circle = new View(context);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(tintColor);
-            circle.setBackground(bg);
-            return circle;
-        }
-        RLottieImageView view = new RLottieImageView(context);
-        int sizePx = Math.max(16, dp(sizeDp));
-        view.setAutoRepeat(false);
-        view.setAnimation(rawRes, sizePx, sizePx);
-        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        view.setProgress(0f);
-        view.stopAnimation();
-        applyTint(view, tintColor);
-        return view;
+        float side = Math.max(1, sizeDp);
+        ShapeDrawable background = new ShapeDrawable(new PathShape(
+                NexogramShapePath.fit(shape, new RectF(0, 0, side, side)), side, side));
+        background.setTint(tintColor);
+        View silhouette = new View(context);
+        silhouette.setBackground(background);
+        return silhouette;
     }
 
     /** Places a foreground vector icon centered inside the user's chosen M3 Expressive shape badge. */

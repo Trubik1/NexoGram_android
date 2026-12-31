@@ -59,7 +59,7 @@ public final class NexogramColorPicker {
         String inherit = slot.parent == null ? null
                 : LocaleController.formatString(R.string.NexogramStudioFollow, label(slot.parent));
         new NexogramColorPicker(parent, label(slot), resolved(session.value(), slot), sample, 146,
-                color -> sample.bind(session.preview(slot, color), page), apply, inherit, true);
+                color -> sample.bind(session.preview(slot, color), page, session.shape()), apply, inherit, true);
     }
 
     public static void openQr(BaseFragment parent, int initial, Utilities.Callback<Integer> apply) {
