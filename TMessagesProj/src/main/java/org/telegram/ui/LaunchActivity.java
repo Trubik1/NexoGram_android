@@ -524,6 +524,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         updateTaskDescription();
         AndroidUtilities.runOnUIThread(com.radolyn.ayugram.nexogram.NexogramMusicTheme::refresh);
         AndroidUtilities.runOnUIThread(() -> com.radolyn.ayugram.nexogram.NexogramUpdater.checkForUpdates(LaunchActivity.this, true), 4000);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!isFinishing() && actionBarLayout != null && actionBarLayout.getLastFragment() != null) {
+                com.radolyn.ayugram.nexogram.NexogramWhatsNewActivity.maybeAutoOpen(actionBarLayout.getLastFragment());
+            }
+        }, 2200);
         if (Build.VERSION.SDK_INT >= 24) {
             AndroidUtilities.isInMultiwindow = isInMultiWindowMode();
         }

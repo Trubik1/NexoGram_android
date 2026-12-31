@@ -15,6 +15,7 @@ import com.radolyn.ayugram.nexogram.NexogramDesignStudio
 import com.radolyn.ayugram.nexogram.NexogramStudioSession
 import org.telegram.ui.QrShare.QrSapphire
 import com.radolyn.ayugram.nexogram.NexogramCloudClient
+import com.radolyn.ayugram.nexogram.NexogramChatWriteLock
 import com.radolyn.ayugram.nexogram.NexogramConfig
 import com.radolyn.ayugram.nexogram.NexogramFakeNotifyHelper
 import com.radolyn.ayugram.nexogram.NexogramUpdater
@@ -37,6 +38,8 @@ class NexogramPreferencesActivity private constructor(
 
     override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
         if (section == null) {
+            items.add(settingRow(ItemId.WHATS_NEW))
+            items.add(UItem.asShadow())
             items.add(UItem.asHeader("Приложение"))
             for (page in NexogramSection.entries) {
                 if (page == NexogramSection.ONLINE) {
@@ -109,7 +112,7 @@ class NexogramPreferencesActivity private constructor(
             ItemId.MARK_READ_AFTER_SEND -> toggle("Отмечать чат прочитанным после ответа", NexogramConfig.isMarkReadAfterSend())
             ItemId.NO_REFERRAL -> toggle("Очищать реферальные и трекинг-ссылки", NexogramConfig.isNoReferralEnabled())
             ItemId.WRITE_LOCK_QUIET -> uButton(id, "Тихие часы для замка отправки",
-                R.drawable.msg_permissions, subtext = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.quietHoursSummary())
+                R.drawable.msg_permissions, subtext = NexogramChatWriteLock.quietHoursSummary())
 
             ItemId.DESIGN_STUDIO -> uButton(id, getString(R.string.NexogramStudioTitle),
                 R.drawable.msg_palette, subtext = NexogramDesignStudio.summary())
@@ -129,7 +132,7 @@ class NexogramPreferencesActivity private constructor(
             ItemId.LOCAL_PREMIUM -> toggle("Локальный Premium", NexogramConfig.isLocalPremiumEnabled())
 
             ItemId.HIDE_FORWARD_AUTHOR -> toggle("Пересылать без автора по умолчанию", NexogramConfig.isHideAuthorOnForward())
-            ItemId.LINK_PREVIEW -> toggle("Предпросмотр ссылок при зажатии", NexogramConfig.isLinkPreviewEnabled())
+            ItemId.LINK_PREVIEW -> toggle(getString(R.string.NexogramLinkPreviewToggle), NexogramConfig.isLinkPreviewEnabled())
             ItemId.SCHEDULED_SEND -> toggle("Задерживать отправку на 10 секунд", NexogramConfig.isUseScheduledMessages())
             ItemId.DISABLE_ADS -> toggle("Отключить рекламу в каналах", NexogramConfig.isDisableAds())
             ItemId.AUTO_REPLIES -> UItem.asButton(id, "Автоответы и триггеры")
@@ -160,6 +163,8 @@ class NexogramPreferencesActivity private constructor(
             ItemId.YANDEX_MUSIC_TOKEN -> action("Яндекс Музыка", if (NexogramConfig.getYandexMusicToken().isNotEmpty()) "Подключено" else "Подключить")
             ItemId.CLOUD_URL -> action("Адрес сервера", NexogramConfig.getCloudUrl())
             ItemId.CLOUD_TOKEN -> action("Токен облака", configured(NexogramConfig.getCloudToken().isNotEmpty()))
+            ItemId.WHATS_NEW -> uButton(id, "Что нового",
+                R.drawable.msg_info, subtext = com.radolyn.ayugram.nexogram.NexogramWhatsNewActivity.menuSubtext())
             ItemId.CHECK_UPDATES -> UItem.asButton(id, R.drawable.msg_download, "Проверить обновления")
         }
     }
@@ -365,6 +370,7 @@ class NexogramPreferencesActivity private constructor(
             ItemId.MUSIC_THEME -> showMusicThemeDialog()
             ItemId.QR_LOGO -> QrSapphire.show(this) { listView.adapter?.update(true) }
             ItemId.VOICE_RECORD_COLOR -> presentFragment(NexogramDesignStudio(NexogramStudioSession.Section.RECORDING))
+            ItemId.WHATS_NEW -> presentFragment(com.radolyn.ayugram.nexogram.NexogramWhatsNewActivity())
             ItemId.CHECK_UPDATES -> {
                 val act = parentActivity
                 if (act != null) {
@@ -408,59 +414,57 @@ class NexogramPreferencesActivity private constructor(
 
     private fun showWriteLockQuietHoursDialog() {
         val ctx = parentActivity ?: return
-        val presets = arrayOf(
-            Triple("Выключено", -1, -1),
-            Triple("22:00 – 07:00", 22, 7),
-            Triple("23:00 – 08:00", 23, 8),
-            Triple("00:00 – 09:00", 0, 9),
-            Triple("01:00 – 10:00", 1, 10)
-        )
-        val enabled = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.isQuietHoursEnabled()
-        val curStart = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.getQuietStartHour()
-        val curEnd = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.getQuietEndHour()
-        val selected = if (!enabled) 0 else presets.indexOfFirst { it.second == curStart && it.third == curEnd }.coerceAtLeast(0)
-        val lockedCount = com.radolyn.ayugram.nexogram.NexogramChatWriteLock.getLockedCount()
-
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), AndroidUtilities.dp(4f), 0)
+        val hours = intArrayOf(NexogramChatWriteLock.getQuietStartHour(), NexogramChatWriteLock.getQuietEndHour())
+        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val enabled = org.telegram.ui.Cells.TextCheckCell(ctx, 18, true, resourceProvider).apply {
+            setTextAndCheck("Включить расписание", NexogramChatWriteLock.isQuietHoursEnabled(), true)
+            setOnClickListener { setChecked(!isChecked) }
         }
-        val info = android.widget.TextView(ctx).apply {
-            text = "Чатов под замком: $lockedCount. В меню любого чата выберите «Только в тихие часы»."
-            textSize = 13f
-            setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourceProvider))
-            setPadding(AndroidUtilities.dp(18f), AndroidUtilities.dp(4f), AndroidUtilities.dp(18f), AndroidUtilities.dp(10f))
-        }
-        root.addView(info)
-
-        val builder = AlertDialog.Builder(ctx, resourceProvider)
-            .setTitle("Тихие часы для замка отправки")
-            .setView(root)
-            .setNegativeButton(getString(R.string.Cancel), null)
-        if (lockedCount > 0) {
-            builder.setPositiveButton("Снять все ($lockedCount)") { _, _ ->
-                com.radolyn.ayugram.nexogram.NexogramChatWriteLock.unlockAll()
-                android.widget.Toast.makeText(ctx, "Все замки отправки сняты", android.widget.Toast.LENGTH_SHORT).show()
-                listView.adapter?.update(true)
+        root.addView(enabled)
+        val labels = arrayOf("Начало", "Конец")
+        val pad = AndroidUtilities.dp(18f)
+        for (index in hours.indices) {
+            val row = android.widget.TextView(ctx).apply {
+                setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider))
+                textSize = 16f
+                setPadding(pad, 0, pad, 0)
+                minHeight = AndroidUtilities.dp(48f)
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                background = Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourceProvider), 2)
             }
-        }
-        presets.forEachIndexed { idx, preset ->
-            val row = org.telegram.ui.Cells.RadioButtonCell(ctx, true)
-            row.setTextAndValue(preset.first, "", idx < presets.lastIndex, idx == selected)
-            row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourceProvider), 2))
+            fun update() {
+                row.text = String.format(java.util.Locale.ROOT, "%s    %02d:00", labels[index], hours[index])
+            }
+            update()
             row.setOnClickListener {
-                builder.dismissRunnable.run()
-                if (idx == 0) {
-                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.setQuietHoursEnabled(false)
-                } else {
-                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.setQuietHours(preset.second, preset.third)
-                    com.radolyn.ayugram.nexogram.NexogramChatWriteLock.setQuietHoursEnabled(true)
-                }
-                listView.adapter?.update(true)
+                val choices = Array(24) { String.format(java.util.Locale.ROOT, "%02d:00", it) }
+                org.telegram.ui.Components.AlertsCreator.createSingleChoiceDialog(ctx, choices, labels[index], hours[index]) { _, hour ->
+                    if (hour == hours[1 - index]) {
+                        Toast.makeText(ctx, "Начало и конец должны отличаться", Toast.LENGTH_SHORT).show()
+                    } else {
+                        hours[index] = hour
+                        enabled.setChecked(true)
+                        update()
+                    }
+                }.show()
             }
             root.addView(row)
         }
-        showDialog(builder.create())
+        root.addView(android.widget.TextView(ctx).apply {
+            text = "Сейчас под замком · ${NexogramChatWriteLock.getLockedCount()}. В меню чата выберите «Только в тихие часы». Время местное."
+            textSize = 14f
+            setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourceProvider))
+            setPadding(pad, pad / 2, pad, pad)
+        })
+        showDialog(AlertDialog.Builder(ctx, resourceProvider)
+            .setTitle("Тихие часы для замка отправки")
+            .setView(root)
+            .setNegativeButton(getString(R.string.Cancel), null)
+            .setPositiveButton(getString(R.string.Save)) { _, _ ->
+                NexogramChatWriteLock.setQuietHours(hours[0], hours[1])
+                NexogramChatWriteLock.setQuietHoursEnabled(enabled.isChecked)
+                listView.adapter?.update(true)
+            }.create())
     }
 
     private fun showFakeNotifyDialog() {
@@ -862,6 +866,11 @@ class NexogramPreferencesActivity private constructor(
         NexogramConfig.DELETE_ANIM_PEEL -> "3. Отклеивание стикера"
         NexogramConfig.DELETE_ANIM_BLOCKS -> "4. Пиксельные блоки"
         NexogramConfig.DELETE_ANIM_SAND -> "5. Гравитационный песок"
+        NexogramConfig.DELETE_ANIM_DROP -> "6. Капля"
+        NexogramConfig.DELETE_ANIM_FOLD -> "7. Гармошка"
+        NexogramConfig.DELETE_ANIM_VORTEX -> "8. Воронка"
+        NexogramConfig.DELETE_ANIM_SURF -> "9. Прибой"
+        NexogramConfig.DELETE_ANIM_CRT -> "10. Кинескоп"
         else -> "2. Кристальные осколки"
     }
 
@@ -873,7 +882,12 @@ class NexogramPreferencesActivity private constructor(
             "2. Кристальные осколки" to "Пузырь разбивается на стеклянные треугольники с бликом.",
             "3. Отклеивание стикера" to "Сообщение сворачивается и отклеивается с тенью.",
             "4. Пиксельные блоки" to "Крупные квадратные тайлы разлетаются и падают вниз.",
-            "5. Гравитационный песок" to "Сообщение осыпается снизу вверх, как мелкий песок."
+            "5. Гравитационный песок" to "Сообщение осыпается снизу вверх, как мелкий песок.",
+            getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_DROP) to "Края плавно стягиваются в каплю у нижнего угла.",
+            getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_FOLD) to "Пузырь складывается по шести сгибам и исчезает.",
+            getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_VORTEX) to "Центр закручивается первым и увлекает края за собой.",
+            getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_SURF) to "Гребень волны проходит по тексту и уносит его.",
+            getDeleteAnimationLabel(NexogramConfig.DELETE_ANIM_CRT) to "Вспышка сжимается в тонкую линию и гаснет в точке."
         )
         var selected = NexogramConfig.getDeleteAnimationStyle().coerceIn(0, options.lastIndex)
         val pad = AndroidUtilities.dp(18f)
@@ -905,19 +919,21 @@ class NexogramPreferencesActivity private constructor(
         root.addView(deleteHeader)
 
         val preview = com.radolyn.ayugram.nexogram.NexogramDeletePreviewView(ctx, selected)
+        preview.contentDescription = "Повторить анимацию удаления"
         root.addView(preview, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            AndroidUtilities.dp(116f)
+            AndroidUtilities.dp(100f)
         ))
 
         val descTv = android.widget.TextView(ctx).apply {
             text = options[selected].second + " (нажмите на превью, чтобы повторить)"
-            textSize = 12.5f
+            textSize = 14f
             setTextColor(Theme.getColor(Theme.key_dialogTextGray3))
             setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(10f))
         }
         root.addView(descTv)
 
+        val choices = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val rows = ArrayList<android.widget.TextView>()
         val textPri = Theme.getColor(Theme.key_dialogTextBlack)
         val cardBg = Theme.getColor(Theme.key_windowBackgroundGray)
@@ -931,6 +947,7 @@ class NexogramPreferencesActivity private constructor(
                     setColor(if (active) androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 38) else cardBg)
                     if (active) setStroke(AndroidUtilities.dp(1.4f), accent)
                 }
+                tv.isSelected = active
                 tv.background = bg
                 tv.setTextColor(if (active) accent else textPri)
                 tv.text = (if (active) "●  " else "○  ") + options[i].first
@@ -940,7 +957,9 @@ class NexogramPreferencesActivity private constructor(
 
         for (i in options.indices) {
             val tv = android.widget.TextView(ctx).apply {
-                textSize = 14f
+                textSize = 15f
+                minHeight = AndroidUtilities.dp(48f)
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 typeface = AndroidUtilities.bold()
                 setPadding(AndroidUtilities.dp(14f), AndroidUtilities.dp(10f), AndroidUtilities.dp(14f), AndroidUtilities.dp(10f))
                 setOnClickListener {
@@ -956,14 +975,20 @@ class NexogramPreferencesActivity private constructor(
                 bottomMargin = AndroidUtilities.dp(6f)
             }
             rows.add(tv)
-            root.addView(tv, lp)
+            choices.addView(tv, lp)
         }
         refreshRows()
 
-        val scroll = android.widget.ScrollView(ctx).apply { addView(root) }
+        val scroll = android.widget.ScrollView(ctx).apply {
+            addView(choices)
+            isVerticalScrollBarEnabled = true
+        }
+        val viewport = ctx.resources.displayMetrics.heightPixels
+        root.addView(scroll, LinearLayout.LayoutParams(-1, minOf(AndroidUtilities.dp(272f), viewport / 3)))
+        scroll.post { scroll.scrollTo(0, (rows[selected].top - scroll.height / 3).coerceAtLeast(0)) }
         AlertDialog.Builder(ctx)
             .setTitle("Анимация удаления сообщений")
-            .setView(scroll)
+            .setView(root)
             .setPositiveButton("Выбрать") { _, _ ->
                 NexogramConfig.setDeleteAnimationStyle(selected)
                 listView.adapter?.update(true)
@@ -1255,5 +1280,13 @@ class NexogramPreferencesActivity private constructor(
             .setView(root)
             .setPositiveButton("Закрыть", null)
             .show()
+    }
+
+    companion object {
+        @JvmStatic
+        fun openSection(name: String): NexogramPreferencesActivity {
+            val section = NexogramSection.entries.firstOrNull { it.name == name }
+            return NexogramPreferencesActivity(section)
+        }
     }
 }

@@ -50,7 +50,8 @@ internal enum class NexogramSetting {
     LINK_PREVIEW,
     MUSIC_THEME,
     STARS_STATS,
-    WRITE_LOCK_QUIET;
+    WRITE_LOCK_QUIET,
+    WHATS_NEW;
 
     val id: Int = ordinal + 100
 }

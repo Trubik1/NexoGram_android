@@ -11,7 +11,7 @@ import static org.junit.Assert.*;
 
 public class NexogramSettingsMenuTest {
     @Test public void allSettingsRemainReachableExactlyOnce() {
-        EnumSet<NexogramSetting> found = EnumSet.of(CHECK_UPDATES);
+        EnumSet<NexogramSetting> found = EnumSet.of(CHECK_UPDATES, WHATS_NEW);
         for (NexogramSection page : NexogramSection.values()) {
             assertTrue(page.getSettings().length > 0);
             assertFalse(page.getTitle().isEmpty());
@@ -40,7 +40,15 @@ public class NexogramSettingsMenuTest {
         assertSame(CHAT_COLORS, design[2]);
         assertEquals(138, DICTATION.getId());
         assertEquals(141, CHAT_COLORS.getId());
+        assertEquals(142, NO_REFERRAL.getId());
+        assertEquals(143, LINK_PREVIEW.getId());
+        assertEquals(144, MUSIC_THEME.getId());
+        assertEquals(145, STARS_STATS.getId());
+        assertTrue(java.util.Arrays.asList(NexogramSection.CHATS.getSettings()).contains(LINK_PREVIEW));
+        assertTrue(java.util.Arrays.asList(NexogramSection.MUSIC.getSettings()).contains(MUSIC_THEME));
+        assertTrue(java.util.Arrays.asList(NexogramSection.APPEARANCE.getSettings()).contains(STARS_STATS));
         assertEquals(146, WRITE_LOCK_QUIET.getId());
+        assertEquals(147, WHATS_NEW.getId());
         assertTrue(java.util.Arrays.asList(NexogramSection.PRIVACY.getSettings()).contains(WRITE_LOCK_QUIET));
         assertTrue(java.util.Arrays.asList(NexogramSection.VOICE.getSettings()).contains(VOICE_RECORD_COLOR));
     }
