@@ -8172,17 +8172,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         com.radolyn.ayugram.nexogram.NexogramRoundVideoFlash.SquareCrop sq =
                 com.radolyn.ayugram.nexogram.NexogramRoundVideoFlash.computeCenterSquareCrop(effW, effH);
 
-        if (info.cropState == null) {
-            info.cropState = new MediaController.CropState();
-            info.cropState.cropPx = 0f;
-            info.cropState.cropPy = 0f;
-            info.cropState.cropScale = 1f;
-            info.cropState.cropPw = sq.cropPw;
-            info.cropState.cropPh = sq.cropPh;
-            info.cropState.transformWidth = effW;
-            info.cropState.transformHeight = effH;
-            info.cropState.initied = true;
-        }
         info.roundVideo = true;
         org.telegram.utils.recorder.round.RoundVideoSession.OutputResolution targetRes =
                 com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.effectiveResolution(
@@ -8190,6 +8179,17 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 );
         int side = com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.gallerySide(
                 effW, effH, targetRes.getSize());
+        if (info.cropState == null) {
+            info.cropState = new MediaController.CropState();
+            info.cropState.cropPx = 0f;
+            info.cropState.cropPy = 0f;
+            info.cropState.cropScale = 1f;
+            info.cropState.cropPw = sq.cropPw;
+            info.cropState.cropPh = sq.cropPh;
+            info.cropState.initied = true;
+        }
+        info.cropState.transformWidth = side;
+        info.cropState.transformHeight = side;
         info.resultWidth = side;
         info.resultHeight = side;
         info.bitrate = com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.effectiveBitrate(
