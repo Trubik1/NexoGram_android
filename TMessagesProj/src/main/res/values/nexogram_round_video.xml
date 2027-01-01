@@ -11,8 +11,9 @@
     <string name="NexogramRoundQuality480">480p · Standard (1.2 Mbps)</string>
     <string name="NexogramRoundQuality640">640p · High (1.6 Mbps)</string>
     <string name="NexogramRoundQuality720">720p HD · Sharp (2.0 Mbps)</string>
-    <string name="NexogramRoundQuality1008">1008p · Full Screen FHD+ (2.8 Mbps)</string>
-    <string name="NexogramRoundQuality1344">1344p · Full Screen QHD+ (3.8 Mbps)</string>
-    <string name="NexogramRoundQualityHint">1008p matches a fullscreen round on FHD+ (1080p) screens pixel-for-pixel. 1344p targets QHD+ (1440p) displays and uses larger files.</string>
+    <string name="NexogramRoundQuality848">848p · Dual MAX (2.5 Mbps)</string>
+    <string name="NexogramRoundQuality1008">1008p · FHD+ (2.8 Mbps)</string>
+    <string name="NexogramRoundQuality1280">1280p · MAX (3.5 Mbps)</string>
+    <string name="NexogramRoundQualityHint">Telegram limits round videos to 1280 px per side. 848p keeps dual camera (848×1280). 1008p and 1280p record crisp square frames.</string>
     <string name="NexogramRoundTrimmedToast">Video trimmed to 60 seconds for round message</string>
 </resources>

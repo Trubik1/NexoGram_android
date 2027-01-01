@@ -11,24 +11,29 @@ import org.telegram.utils.recorder.round.RoundVideoSession;
 import org.telegram.utils.roundvideo.RoundVideoShapes;
 
 /**
- * Pure policy helpers for round video output quality presets (up to pixel-perfect
- * 1008p FHD+ fullscreen and 1344p QHD+ fullscreen) and gallery-to-round metadata.
+ * Pure policy helpers for round video output quality presets up to Telegram's universal
+ * client limit (1280x1280 square; 848x1280 packed dual-cam) and gallery-to-round metadata.
  */
 public final class NexogramRoundVideoQuality {
+
+    /** Hard limit enforced by MessageObject.isRoundVideoDocument across Telegram clients. */
+    public static final int TELEGRAM_MAX_SIDE = 1280;
 
     public static final int SIZE_360 = 360;
     public static final int SIZE_480 = 480;
     public static final int SIZE_640 = 640;
     public static final int SIZE_720 = 720;
+    public static final int SIZE_848 = 848;
     public static final int SIZE_1008 = 1008;
-    public static final int SIZE_1344 = 1344;
+    public static final int SIZE_1280 = 1280;
 
     public static final int BITRATE_360 = 750_000;
     public static final int BITRATE_480 = 1_200_000;
     public static final int BITRATE_640 = 1_600_000;
     public static final int BITRATE_720 = 2_000_000;
+    public static final int BITRATE_848 = 2_500_000;
     public static final int BITRATE_1008 = 2_800_000;
-    public static final int BITRATE_1344 = 3_800_000;
+    public static final int BITRATE_1280 = 3_500_000;
 
     /** Ordered from lowest to highest for the picker dialog. */
     public static final RoundVideoSession.OutputResolution[] PRESETS = {
@@ -36,8 +41,9 @@ public final class NexogramRoundVideoQuality {
             RoundVideoSession.OutputResolution.P480,
             RoundVideoSession.OutputResolution.P640,
             RoundVideoSession.OutputResolution.P720,
+            RoundVideoSession.OutputResolution.P848,
             RoundVideoSession.OutputResolution.P1008,
-            RoundVideoSession.OutputResolution.P1344
+            RoundVideoSession.OutputResolution.P1280
     };
 
     private NexogramRoundVideoQuality() {}
@@ -51,8 +57,9 @@ public final class NexogramRoundVideoQuality {
 
     /** Recommended H.264 base bitrate (bps) for a square side length. */
     public static int recommendedBitrate(int size) {
-        if (size >= SIZE_1344) return BITRATE_1344;
+        if (size >= SIZE_1280) return BITRATE_1280;
         if (size >= SIZE_1008) return BITRATE_1008;
+        if (size >= SIZE_848) return BITRATE_848;
         if (size >= SIZE_720) return BITRATE_720;
         if (size >= SIZE_640) return BITRATE_640;
         if (size >= SIZE_480) return BITRATE_480;
@@ -73,12 +80,17 @@ public final class NexogramRoundVideoQuality {
         return (side + Math.round(16f * scale) + Math.round(224f * scale) + 15) / 16 * 16;
     }
 
+    /** Whether a 2:3 packed dual-cam frame stays valid in official Telegram clients. */
+    public static boolean allowsDualPacking(int side) {
+        return side > 0 && side <= TELEGRAM_MAX_SIDE && packedHeight(side) <= TELEGRAM_MAX_SIDE;
+    }
+
     /** Computes a valid encoder-aligned square side for gallery video -> round conversion. */
     public static int gallerySide(int effWidth, int effHeight, int targetSize) {
-        int safeTarget = Math.max(256, targetSize);
+        int safeTarget = Math.max(256, Math.min(TELEGRAM_MAX_SIDE, targetSize));
         int minSrc = Math.max(256, Math.min(Math.max(1, effWidth), Math.max(1, effHeight)));
         int side = Math.min(safeTarget, minSrc);
-        return Math.max(256, (side / 16) * 16);
+        return Math.max(256, Math.min(TELEGRAM_MAX_SIDE, (side / 16) * 16));
     }
 
     /** Returns the picker index corresponding to a resolution enum value. */
@@ -142,8 +154,9 @@ public final class NexogramRoundVideoQuality {
 
     public static String shortLabel(RoundVideoSession.OutputResolution resolution) {
         int size = effectiveResolution(resolution).getSize();
-        if (size == SIZE_1344) return "1344p QHD+";
-        if (size == SIZE_1008) return "1008p Full";
+        if (size == SIZE_1280) return "1280p MAX";
+        if (size == SIZE_1008) return "1008p FHD+";
+        if (size == SIZE_848) return "848p Dual";
         if (size == SIZE_720) return "720p HD";
         return size + "p";
     }

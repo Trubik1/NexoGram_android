@@ -461,14 +461,15 @@ final class RoundVideoCameraController {
         return frameHeight > outputSize;
     }
 
-    /** Taller frames on devices that can show both cameras, so both fit in them; the round's square elsewhere. */
+    /** Taller frames on devices that can show both cameras (only when packed height stays <= 1280 for all Telegram clients). */
     private int chooseFrameHeight(int frameRate) {
         if (dualActiveMode && displayState != null) {
             final int packed = RoundVideoFramePacking.frameHeight(outputSize);
-            if (RoundVideoCodecRecorder.supportsSize(outputSize, packed, frameRate)) {
+            if (outputSize <= 1280 && packed <= 1280
+                    && RoundVideoCodecRecorder.supportsSize(outputSize, packed, frameRate)) {
                 return packed;
             }
-            diagnostics.log("packed frame unsupported by the encoder: " + outputSize + "x" + packed);
+            diagnostics.log("packed frame skipped (exceeds 1280 limit or unsupported): " + outputSize + "x" + packed);
         }
         return outputSize;
     }
@@ -3130,10 +3131,13 @@ final class RoundVideoCameraController {
         if (cameraResolution == RoundVideoSession.CameraResolution.LOW) {
             return outputResolution.getSize();
         }
-        if (outputResolution == RoundVideoSession.OutputResolution.P1344) {
+        if (outputResolution == RoundVideoSession.OutputResolution.P1280) {
             return 1440;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P1008) {
+            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1440 : 1080;
+        }
+        if (outputResolution == RoundVideoSession.OutputResolution.P848) {
             return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1440 : 1080;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P720) {

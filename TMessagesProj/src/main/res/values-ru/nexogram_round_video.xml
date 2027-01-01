@@ -11,8 +11,9 @@
     <string name="NexogramRoundQuality480">480p · стандарт (1.2 Мбит/с)</string>
     <string name="NexogramRoundQuality640">640p · высокое (1.6 Мбит/с)</string>
     <string name="NexogramRoundQuality720">720p HD · чёткое (2.0 Мбит/с)</string>
-    <string name="NexogramRoundQuality1008">1008p · Full Screen FHD+ (2.8 Мбит/с)</string>
-    <string name="NexogramRoundQuality1344">1344p · Full Screen QHD+ (3.8 Мбит/с)</string>
-    <string name="NexogramRoundQualityHint">1008p — пиксель-в-пиксель для открытого кружка на FHD+ (1080p). 1344p — максимум для QHD+ (1440p), файлы будут тяжелее.</string>
+    <string name="NexogramRoundQuality848">848p · Dual MAX (2.5 Мбит/с)</string>
+    <string name="NexogramRoundQuality1008">1008p · FHD+ (2.8 Мбит/с)</string>
+    <string name="NexogramRoundQuality1280">1280p · MAX (3.5 Мбит/с)</string>
+    <string name="NexogramRoundQualityHint">Лимит кружка в Telegram — 1280 px по стороне. 848p сохраняет две камеры (848×1280). 1008p и 1280p пишут чёткий квадрат для всех клиентов.</string>
     <string name="NexogramRoundTrimmedToast">Видео обрезано до 60 сек для кружка</string>
 </resources>

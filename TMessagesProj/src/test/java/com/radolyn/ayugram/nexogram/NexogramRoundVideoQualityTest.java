@@ -13,16 +13,22 @@ import static org.junit.Assert.*;
 public class NexogramRoundVideoQualityTest {
 
     @Test
-    public void packedHeightsAreMultipleOf16() {
+    public void packedHeightsAreMultipleOf16AndDualPackingRespects1280Limit() {
         assertEquals(544, NexogramRoundVideoQuality.packedHeight(360));
         assertEquals(720, NexogramRoundVideoQuality.packedHeight(480));
         assertEquals(960, NexogramRoundVideoQuality.packedHeight(640));
         assertEquals(1088, NexogramRoundVideoQuality.packedHeight(720));
-        assertEquals(1520, NexogramRoundVideoQuality.packedHeight(1008));
-        assertEquals(2016, NexogramRoundVideoQuality.packedHeight(1344));
+        assertEquals(1280, NexogramRoundVideoQuality.packedHeight(848));
+        assertTrue(NexogramRoundVideoQuality.allowsDualPacking(360));
+        assertTrue(NexogramRoundVideoQuality.allowsDualPacking(480));
+        assertTrue(NexogramRoundVideoQuality.allowsDualPacking(640));
+        assertTrue(NexogramRoundVideoQuality.allowsDualPacking(720));
+        assertTrue(NexogramRoundVideoQuality.allowsDualPacking(848));
+        assertFalse(NexogramRoundVideoQuality.allowsDualPacking(1008));
+        assertFalse(NexogramRoundVideoQuality.allowsDualPacking(1280));
         for (RoundVideoSession.OutputResolution res : NexogramRoundVideoQuality.PRESETS) {
             assertEquals(0, res.getSize() % 8);
-            assertEquals(0, NexogramRoundVideoQuality.packedHeight(res.getSize()) % 16);
+            assertTrue(res.getSize() <= NexogramRoundVideoQuality.TELEGRAM_MAX_SIDE);
         }
     }
 
@@ -30,10 +36,12 @@ public class NexogramRoundVideoQualityTest {
     public void effectiveResolutionDefaultsTo480WhenNull() {
         assertEquals(RoundVideoSession.OutputResolution.P480,
                 NexogramRoundVideoQuality.effectiveResolution(null));
+        assertEquals(RoundVideoSession.OutputResolution.P848,
+                NexogramRoundVideoQuality.effectiveResolution(RoundVideoSession.OutputResolution.P848));
         assertEquals(RoundVideoSession.OutputResolution.P1008,
                 NexogramRoundVideoQuality.effectiveResolution(RoundVideoSession.OutputResolution.P1008));
-        assertEquals(RoundVideoSession.OutputResolution.P1344,
-                NexogramRoundVideoQuality.effectiveResolution(RoundVideoSession.OutputResolution.P1344));
+        assertEquals(RoundVideoSession.OutputResolution.P1280,
+                NexogramRoundVideoQuality.effectiveResolution(RoundVideoSession.OutputResolution.P1280));
     }
 
     @Test
@@ -42,16 +50,17 @@ public class NexogramRoundVideoQualityTest {
         assertEquals(1_200_000, NexogramRoundVideoQuality.effectiveBitrate(0, 480));
         assertEquals(1_600_000, NexogramRoundVideoQuality.effectiveBitrate(1_200_000, 640));
         assertEquals(2_000_000, NexogramRoundVideoQuality.effectiveBitrate(1_200_000, 720));
+        assertEquals(2_500_000, NexogramRoundVideoQuality.effectiveBitrate(1_200_000, 848));
         assertEquals(2_800_000, NexogramRoundVideoQuality.effectiveBitrate(1_200_000, 1008));
-        assertEquals(3_800_000, NexogramRoundVideoQuality.effectiveBitrate(2_000_000, 1344));
-        assertEquals(4_500_000, NexogramRoundVideoQuality.effectiveBitrate(4_500_000, 1344));
+        assertEquals(3_500_000, NexogramRoundVideoQuality.effectiveBitrate(2_000_000, 1280));
+        assertEquals(4_500_000, NexogramRoundVideoQuality.effectiveBitrate(4_500_000, 1280));
     }
 
     @Test
-    public void gallerySideAlignsTo16AndClamps() {
+    public void gallerySideAlignsTo16AndClampsToTelegramMax() {
         assertEquals(1008, NexogramRoundVideoQuality.gallerySide(1080, 1920, 1008));
-        assertEquals(1072, NexogramRoundVideoQuality.gallerySide(1080, 1920, 1344));
-        assertEquals(1344, NexogramRoundVideoQuality.gallerySide(1440, 2560, 1344));
+        assertEquals(1072, NexogramRoundVideoQuality.gallerySide(1080, 1920, 1280));
+        assertEquals(1280, NexogramRoundVideoQuality.gallerySide(1440, 2560, 1440));
         assertEquals(496, NexogramRoundVideoQuality.gallerySide(500, 900, 640));
         assertEquals(256, NexogramRoundVideoQuality.gallerySide(100, 100, 480));
     }
@@ -79,17 +88,15 @@ public class NexogramRoundVideoQualityTest {
 
     @Test
     public void presetIndexesAndLabelsAreConsistent() {
-        assertEquals(6, NexogramRoundVideoQuality.PRESETS.length);
+        assertEquals(7, NexogramRoundVideoQuality.PRESETS.length);
         assertEquals(0, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P360));
-        assertEquals(1, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P480));
-        assertEquals(2, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P640));
-        assertEquals(3, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P720));
-        assertEquals(4, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P1008));
-        assertEquals(5, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P1344));
-        assertEquals("1344p QHD+", NexogramRoundVideoQuality.shortLabel(RoundVideoSession.OutputResolution.P1344));
-        assertEquals("1008p Full", NexogramRoundVideoQuality.shortLabel(RoundVideoSession.OutputResolution.P1008));
-        assertEquals("720p HD", NexogramRoundVideoQuality.shortLabel(RoundVideoSession.OutputResolution.P720));
-        assertEquals("2.8 Мбит/с", NexogramRoundVideoQuality.bitrateLabel(2_800_000));
-        assertEquals("3.8 Мбит/с", NexogramRoundVideoQuality.bitrateLabel(3_800_000));
+        assertEquals(4, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P848));
+        assertEquals(5, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P1008));
+        assertEquals(6, NexogramRoundVideoQuality.presetIndex(RoundVideoSession.OutputResolution.P1280));
+        assertEquals("1280p MAX", NexogramRoundVideoQuality.shortLabel(RoundVideoSession.OutputResolution.P1280));
+        assertEquals("1008p FHD+", NexogramRoundVideoQuality.shortLabel(RoundVideoSession.OutputResolution.P1008));
+        assertEquals("848p Dual", NexogramRoundVideoQuality.shortLabel(RoundVideoSession.OutputResolution.P848));
+        assertEquals("2.5 Мбит/с", NexogramRoundVideoQuality.bitrateLabel(2_500_000));
+        assertEquals("3.5 Мбит/с", NexogramRoundVideoQuality.bitrateLabel(3_500_000));
     }
 }

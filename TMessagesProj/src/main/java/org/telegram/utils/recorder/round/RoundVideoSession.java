@@ -42,10 +42,12 @@ public final class RoundVideoSession {
 
     /** Square resolution written by the video encoder. */
     public enum OutputResolution {
-        /** 1344 x 1344 output (QHD+ fullscreen). */
-        P1344(1344),
-        /** 1008 x 1008 output (FHD+ fullscreen). */
+        /** 1280 x 1280 output (hard Telegram round-video limit, single-cam square). */
+        P1280(1280),
+        /** 1008 x 1008 output (FHD+ fullscreen pixel-perfect, single-cam square). */
         P1008(1008),
+        /** 848 x 848 output (848 x 1280 packed, max dual-cam compatible with all Telegram clients). */
+        P848(848),
         /** 720 x 720 output (HD). */
         P720(720),
         /** 640 x 640 output (High). */

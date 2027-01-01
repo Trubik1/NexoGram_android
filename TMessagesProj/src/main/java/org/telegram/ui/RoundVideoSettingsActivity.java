@@ -108,11 +108,12 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         if (position == ROW_OUTPUT_RESOLUTION) {
             showChoice(
                     R.string.RoundVideoOutputResolution,
-                    new CharSequence[]{"1344p QHD+", "1008p Full Screen", "720p HD", "640p", "480p", "360p"},
+                    new CharSequence[]{"1280p MAX", "1008p FHD+", "848p Dual-Cam", "720p HD", "640p", "480p", "360p"},
                     index -> {
                         RoundVideoSession.OutputResolution[] order = {
-                                RoundVideoSession.OutputResolution.P1344,
+                                RoundVideoSession.OutputResolution.P1280,
                                 RoundVideoSession.OutputResolution.P1008,
+                                RoundVideoSession.OutputResolution.P848,
                                 RoundVideoSession.OutputResolution.P720,
                                 RoundVideoSession.OutputResolution.P640,
                                 RoundVideoSession.OutputResolution.P480,

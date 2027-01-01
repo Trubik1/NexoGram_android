@@ -504,8 +504,9 @@ class NexogramPreferencesActivity private constructor(
             getString(R.string.NexogramRoundQuality480),
             getString(R.string.NexogramRoundQuality640),
             getString(R.string.NexogramRoundQuality720),
+            getString(R.string.NexogramRoundQuality848),
             getString(R.string.NexogramRoundQuality1008),
-            getString(R.string.NexogramRoundQuality1344)
+            getString(R.string.NexogramRoundQuality1280)
         )
         val selected = NexogramRoundVideoQuality.presetIndex(
             SharedSettings.roundVideoOutputResolution.get()
