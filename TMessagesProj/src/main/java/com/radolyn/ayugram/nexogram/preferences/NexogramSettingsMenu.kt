@@ -58,9 +58,7 @@ internal enum class NexogramSetting(rowId: Int? = null) {
     ROUND_VIDEO_SHAPE(148),
     NEW_PROFILE_DESIGN(150),
     GIFT_MARKET(151),
-    ROUND_VIDEO_QUALITY(152),
-    ROUND_VIDEO_IPHONE_MODE(153),
-    ROUND_VIDEO_BAKE_SHAPE(154);
+    ROUND_VIDEO_QUALITY(152);
 
     val id: Int = rowId ?: (ordinal + 100)
 
@@ -72,8 +70,7 @@ internal enum class NexogramSection(val title: String, val hint: String, vararg 
         GHOST_MASTER, SEND_READ, SEND_TYPING, SEND_ONLINE, STORY_GHOST, MARK_READ_AFTER_SEND, NO_REFERRAL, WRITE_LOCK_QUIET),
     APPEARANCE("Оформление", "Студия, цвета сообщений, QR-код, форма и качество кружков",
         DESIGN_STUDIO, QR_LOGO, CHAT_COLORS, ROUND_VIDEO_SHAPE,
-        ROUND_VIDEO_QUALITY, ROUND_VIDEO_IPHONE_MODE, ROUND_VIDEO_BAKE_SHAPE,
-        NEW_PROFILE_DESIGN, GIFT_MARKET,
+        ROUND_VIDEO_QUALITY, NEW_PROFILE_DESIGN, GIFT_MARKET,
         STARS_STATS, ELAPSED_TIME, SHOW_GIFT_CAPTIONS, BUBBLE_INPUT, SQUIRCLE_BUBBLES,
         BLACK_HOLE_DELETE, DELETE_SHATTER_COUNT, LOCAL_PREMIUM),
     CHATS("Чаты и уведомления", "Пересылка, превью ссылок, задержка и автоответы",

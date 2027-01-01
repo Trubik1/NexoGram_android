@@ -648,12 +648,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         showInitialPlaceholder();
         updatePlainRound();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
-        final boolean iphoneMode = !plainRound && com.radolyn.ayugram.nexogram.NexogramConfig.isRoundVideoIphoneMode();
-        final boolean bakeShape = !plainRound && com.radolyn.ayugram.nexogram.NexogramConfig.isRoundVideoBakeShapeEnabled();
         activeOutputResolution = com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.effectiveResolution(
-                SharedSettings.roundVideoOutputResolution.get(), iphoneMode);
+                SharedSettings.roundVideoOutputResolution.get());
         final int activeBitrate = com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.effectiveBitrate(
-                SharedSettings.roundVideoVideoBitrate.get(), activeOutputResolution.getSize(), iphoneMode);
+                SharedSettings.roundVideoVideoBitrate.get(), activeOutputResolution.getSize());
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 // the media cache: a sent file is moved from it to the document's place, and clearing the cache reaches what a crash left
                 .setOutputDirectory(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE))
@@ -665,8 +663,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
                 .setDisplayMetadataEnabled(!plainRound)
-                .setForcePackedFrame(iphoneMode)
-                .setBakeShapeInVideo(bakeShape)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)

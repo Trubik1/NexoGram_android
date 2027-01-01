@@ -42,9 +42,13 @@ public final class RoundVideoSession {
 
     /** Square resolution written by the video encoder. */
     public enum OutputResolution {
+        /** 1344 x 1344 output (QHD+ fullscreen). */
+        P1344(1344),
+        /** 1008 x 1008 output (FHD+ fullscreen). */
+        P1008(1008),
         /** 720 x 720 output (HD). */
         P720(720),
-        /** 640 x 640 output (640 x 960 packed, matching iPhone). */
+        /** 640 x 640 output (High). */
         P640(640),
         /** 480 x 480 output. */
         P480(480),
@@ -236,8 +240,6 @@ public final class RoundVideoSession {
         private boolean compositionEnabled = true;
         private boolean appendOnlyOutput;
         private boolean displayMetadata;
-        private boolean forcePackedFrame;
-        private boolean bakeShapeInVideo;
         private Listener listener;
         private OutputListener outputListener;
         private ScreenFlashController screenFlashController;
@@ -307,18 +309,6 @@ public final class RoundVideoSession {
          */
         public @NonNull Builder setDisplayMetadataEnabled(boolean enabled) {
             displayMetadata = enabled;
-            return this;
-        }
-
-        /** Forces the taller 2:3 packed frame even when recording with a single camera (e.g. iPhone 640x960). */
-        public @NonNull Builder setForcePackedFrame(boolean enabled) {
-            forcePackedFrame = enabled;
-            return this;
-        }
-
-        /** Cuts the active round-video shape directly into encoded video pixels for universal compatibility. */
-        public @NonNull Builder setBakeShapeInVideo(boolean enabled) {
-            bakeShapeInVideo = enabled;
             return this;
         }
 
@@ -699,8 +689,6 @@ public final class RoundVideoSession {
         if (displayLog != null) {
             cameraController.setDisplay(displayState, displayLog);
         }
-        cameraController.setForcePackedFrame(builder.forcePackedFrame);
-        cameraController.setBakeShapeInVideo(builder.bakeShapeInVideo);
     }
 
     /** Opens the requested camera and starts recording after its first frame arrives. */
@@ -1604,7 +1592,9 @@ public final class RoundVideoSession {
         return new RoundVideoRemuxer.EncoderConfig(
                 frameWidth,
                 frameHeight,
-                frameHeight > outputResolution.getSize() ? videoBitrate * 3 / 2 : videoBitrate,
+                frameHeight > outputResolution.getSize()
+                        ? Math.min(videoBitrate * 3 / 2, 5_500_000)
+                        : videoBitrate,
                 sourceEncoderFrameRate > 0
                         ? sourceEncoderFrameRate
                         : requestedFrameRate.getValue()

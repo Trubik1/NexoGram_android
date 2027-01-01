@@ -54,15 +54,11 @@ public class NexogramSettingsMenuTest {
         assertEquals(48, FEED_DIGEST.ordinal());
         assertSame(ROUND_VIDEO_SHAPE, design[3]);
         assertSame(ROUND_VIDEO_QUALITY, design[4]);
-        assertSame(ROUND_VIDEO_IPHONE_MODE, design[5]);
-        assertSame(ROUND_VIDEO_BAKE_SHAPE, design[6]);
-        assertSame(NEW_PROFILE_DESIGN, design[7]);
-        assertSame(GIFT_MARKET, design[8]);
+        assertSame(NEW_PROFILE_DESIGN, design[5]);
+        assertSame(GIFT_MARKET, design[6]);
         assertEquals(150, NEW_PROFILE_DESIGN.getId());
         assertEquals(151, GIFT_MARKET.getId());
         assertEquals(152, ROUND_VIDEO_QUALITY.getId());
-        assertEquals(153, ROUND_VIDEO_IPHONE_MODE.getId());
-        assertEquals(154, ROUND_VIDEO_BAKE_SHAPE.getId());
         assertTrue(java.util.Arrays.asList(NexogramSection.CHATS.getSettings()).contains(FEED_DIGEST));
         assertTrue(java.util.Arrays.asList(NexogramSection.PRIVACY.getSettings()).contains(WRITE_LOCK_QUIET));
         assertTrue(java.util.Arrays.asList(NexogramSection.VOICE.getSettings()).contains(VOICE_RECORD_COLOR));
@@ -92,7 +88,7 @@ public class NexogramSettingsMenuTest {
                 MUSIC_THEME, STARS_STATS, WRITE_LOCK_QUIET, WHATS_NEW,
                 FEED_DIGEST
         };
-        assertEquals(55, NexogramSetting.values().length);
+        assertEquals(53, NexogramSetting.values().length);
         for (int i = 0; i < original.length; i++) {
             assertEquals(original[i].name(), i, original[i].ordinal());
             assertEquals(original[i] == FEED_DIGEST ? 149 : 100 + i, original[i].getId());
@@ -101,8 +97,6 @@ public class NexogramSettingsMenuTest {
         assertEquals(50, NEW_PROFILE_DESIGN.ordinal());
         assertEquals(51, GIFT_MARKET.ordinal());
         assertEquals(52, ROUND_VIDEO_QUALITY.ordinal());
-        assertEquals(53, ROUND_VIDEO_IPHONE_MODE.ordinal());
-        assertEquals(54, ROUND_VIDEO_BAKE_SHAPE.ordinal());
     }
 
     @Test public void openSectionNamesAndRowRoutingAreUnambiguous() {

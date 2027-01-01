@@ -777,20 +777,4 @@ public final class NexogramConfig {
     public static void setNewProfileDesignEnabled(boolean enabled) {
         prefs().edit().putBoolean("new_profile_design_enabled", enabled).apply();
     }
-
-    public static boolean isRoundVideoIphoneMode() {
-        return prefs().getBoolean("round_video_iphone_mode", false);
-    }
-
-    public static void setRoundVideoIphoneMode(boolean enabled) {
-        prefs().edit().putBoolean("round_video_iphone_mode", enabled).apply();
-    }
-
-    public static boolean isRoundVideoBakeShapeEnabled() {
-        return prefs().getBoolean("round_video_bake_shape", false);
-    }
-
-    public static void setRoundVideoBakeShapeEnabled(boolean enabled) {
-        prefs().edit().putBoolean("round_video_bake_shape", enabled).apply();
-    }
 }

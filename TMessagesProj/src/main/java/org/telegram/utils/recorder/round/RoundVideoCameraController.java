@@ -141,8 +141,8 @@ final class RoundVideoCameraController {
 
     /** The shape's edge is cut in the preview frames: at the screen's resolution it stays smooth. */
     private static final int PREVIEW_SHORT_SIDE = 1080;
-    private static final int MAXIMUM_SOURCE_SHORT_SIDE = 1088;
-    private static final int MAXIMUM_SOURCE_LONG_SIDE = 1920;
+    private static final int MAXIMUM_SOURCE_SHORT_SIDE = 1440;
+    private static final int MAXIMUM_SOURCE_LONG_SIDE = 2560;
     private static final int MAXIMUM_CROP_OVERSIZE_PERCENT = 15;
     private static final float MAXIMUM_UI_ZOOM_RATIO = 4f;
     private static final long FRAME_METRICS_PERIOD_NS = 5_000_000_000L;
@@ -461,9 +461,9 @@ final class RoundVideoCameraController {
         return frameHeight > outputSize;
     }
 
-    /** Taller frames on devices that can show both cameras (or when iPhone-exact packing is requested). */
+    /** Taller frames on devices that can show both cameras, so both fit in them; the round's square elsewhere. */
     private int chooseFrameHeight(int frameRate) {
-        if (displayState != null && (dualActiveMode || forcePackedFrame)) {
+        if (dualActiveMode && displayState != null) {
             final int packed = RoundVideoFramePacking.frameHeight(outputSize);
             if (RoundVideoCodecRecorder.supportsSize(outputSize, packed, frameRate)) {
                 return packed;
@@ -471,19 +471,6 @@ final class RoundVideoCameraController {
             diagnostics.log("packed frame unsupported by the encoder: " + outputSize + "x" + packed);
         }
         return outputSize;
-    }
-
-    private volatile boolean forcePackedFrame;
-    private volatile boolean bakeShapeInVideo;
-
-    void setForcePackedFrame(boolean enabled) {
-        forcePackedFrame = enabled;
-    }
-
-    void setBakeShapeInVideo(boolean enabled) {
-        bakeShapeInVideo = enabled;
-        final RoundVideoGlProcessor processor = glProcessor;
-        if (processor != null) processor.setBakeShapeInVideo(enabled);
     }
 
     void armFlip() {
@@ -971,7 +958,7 @@ final class RoundVideoCameraController {
                 timelineOffsetUs,
                 outputSize,
                 frameHeight,
-                frameHeight > outputSize ? videoBitrate * 3 / 2 : videoBitrate,
+                frameHeight > outputSize ? Math.min(videoBitrate * 3 / 2, 5_500_000) : videoBitrate,
                 frameRate,
                 diagnostics,
                 callback::onError,
@@ -1005,7 +992,6 @@ final class RoundVideoCameraController {
             glProcessor.setDisplay(frameHeight, displayState, displayLog, segmentRecorder::requestSyncFrame);
         }
         glProcessor.setShapeRadii(shapeRadii);
-        glProcessor.setBakeShapeInVideo(bakeShapeInVideo);
         glProcessor.setNexogramFaceFxMode(nexogramFaceFxMode);
         glProcessor.setPreviewShapeByView(previewShapeByView);
         final long keyframeOffsetUs = timelineOffsetUs;
@@ -3144,11 +3130,17 @@ final class RoundVideoCameraController {
         if (cameraResolution == RoundVideoSession.CameraResolution.LOW) {
             return outputResolution.getSize();
         }
+        if (outputResolution == RoundVideoSession.OutputResolution.P1344) {
+            return 1440;
+        }
+        if (outputResolution == RoundVideoSession.OutputResolution.P1008) {
+            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1440 : 1080;
+        }
         if (outputResolution == RoundVideoSession.OutputResolution.P720) {
-            return 1080;
+            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1440 : 1080;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P640) {
-            return 960;
+            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1280 : 960;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P480) {
             return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 960 : 720;

@@ -162,7 +162,6 @@ final class RoundVideoGlProcessor {
     private boolean liveFlipOldSecondary;
     private volatile float[] shapeRadii; // null: the circle
     private float[] uploadedRadii;
-    private volatile boolean bakeShapeInVideo;
     private volatile int nexogramFaceFxMode;
     private NexogramFaceMaskRenderer nexogramFaceMaskRenderer;
     private volatile boolean pipOn;
@@ -812,23 +811,6 @@ final class RoundVideoGlProcessor {
      *  is taken as given (pass a new one per change). */
     public void setShapeRadii(@Nullable float[] radii) {
         shapeRadii = radii;
-    }
-
-    public void setBakeShapeInVideo(boolean enabled) {
-        bakeShapeInVideo = enabled;
-    }
-
-    /** Optionally cuts the active shape silhouette directly into the encoded video frame. */
-    private void bakeShapeIfNeeded() {
-        if (!bakeShapeInVideo || packed) return;
-        final float[] radii = shapeRadii;
-        if (radii == null) return;
-        if (shapeRenderer == null) shapeRenderer = new RoundVideoShapeRenderer();
-        if (radii != uploadedRadii) {
-            shapeRenderer.uploadRadii(radii);
-            uploadedRadii = radii;
-        }
-        shapeRenderer.cut(pictureWidth(), pictureHeight());
     }
 
     /** Sets the active Nexogram face effect mode (one of NexogramRoundFaceFx constants). */
@@ -1495,7 +1477,6 @@ final class RoundVideoGlProcessor {
                         pictureWidth(),
                         pictureHeight()
                 );
-                bakeShapeIfNeeded();
             }
 
             if (measureGpu) {
@@ -1657,7 +1638,6 @@ final class RoundVideoGlProcessor {
                     pictureWidth(),
                     pictureHeight()
             );
-            bakeShapeIfNeeded();
             syntheticFrames++;
             long presentationTime = getRealtimePresentationTime();
             if (presentationTime < presentationTimeLimitNs) {
@@ -1735,7 +1715,6 @@ final class RoundVideoGlProcessor {
                 turnFileFrameNs = now;
                 clearAroundPicture();
                 overlayRenderer.renderTurn(turnRenderer, g, oldBlur, newShown, 0, pictureWidth(), pictureHeight(), true);
-                bakeShapeIfNeeded();
                 syntheticFrames++;
                 final long presentationTime = getRealtimePresentationTime();
                 if (presentationTime < presentationTimeLimitNs) {
@@ -1830,7 +1809,6 @@ final class RoundVideoGlProcessor {
         overlayRenderer.captureFlipFace(newTexture, newMatrix, true);
         clearAroundPicture();
         overlayRenderer.renderTurn(turnRenderer, g, 0f, 1f, 0, pictureWidth(), pictureHeight(), true);
-        bakeShapeIfNeeded();
         final long presentationTime = getCameraPresentationTime(timestamp);
         if (presentationTime < presentationTimeLimitNs) {
             submitFrame(presentationTime);

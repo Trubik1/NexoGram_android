@@ -108,13 +108,17 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         if (position == ROW_OUTPUT_RESOLUTION) {
             showChoice(
                     R.string.RoundVideoOutputResolution,
-                    new CharSequence[]{"720p HD", "640p (iPhone)", "480p", "360p"},
+                    new CharSequence[]{"1344p QHD+", "1008p Full Screen", "720p HD", "640p", "480p", "360p"},
                     index -> {
-                        RoundVideoSession.OutputResolution picked;
-                        if (index == 0) picked = RoundVideoSession.OutputResolution.P720;
-                        else if (index == 1) picked = RoundVideoSession.OutputResolution.P640;
-                        else if (index == 2) picked = RoundVideoSession.OutputResolution.P480;
-                        else picked = RoundVideoSession.OutputResolution.P360;
+                        RoundVideoSession.OutputResolution[] order = {
+                                RoundVideoSession.OutputResolution.P1344,
+                                RoundVideoSession.OutputResolution.P1008,
+                                RoundVideoSession.OutputResolution.P720,
+                                RoundVideoSession.OutputResolution.P640,
+                                RoundVideoSession.OutputResolution.P480,
+                                RoundVideoSession.OutputResolution.P360
+                        };
+                        RoundVideoSession.OutputResolution picked = order[index];
                         SharedSettings.roundVideoOutputResolution.set(picked);
                         SharedSettings.roundVideoVideoBitrate.set(
                                 com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.recommendedBitrate(picked.getSize()));

@@ -10,10 +10,9 @@
     <string name="NexogramRoundQuality360">360p · Saver (750 kbps)</string>
     <string name="NexogramRoundQuality480">480p · Standard (1.2 Mbps)</string>
     <string name="NexogramRoundQuality640">640p · High (1.6 Mbps)</string>
-    <string name="NexogramRoundQuality720">720p HD · Max (2.0 Mbps)</string>
-    <string name="NexogramRoundIphoneMode">iPhone resolution (640×960)</string>
-    <string name="NexogramRoundIphoneModeHint">Records in 640×960 packed format matching iPhone. Lets you test whether iOS displays shapes from Android.</string>
-    <string name="NexogramRoundBakeShape">Bake shape into video</string>
-    <string name="NexogramRoundBakeShapeHint">Masks the selected shape directly into video pixels so iPhone and older clients always see it.</string>
+    <string name="NexogramRoundQuality720">720p HD · Sharp (2.0 Mbps)</string>
+    <string name="NexogramRoundQuality1008">1008p · Full Screen FHD+ (2.8 Mbps)</string>
+    <string name="NexogramRoundQuality1344">1344p · Full Screen QHD+ (3.8 Mbps)</string>
+    <string name="NexogramRoundQualityHint">1008p matches a fullscreen round on FHD+ (1080p) screens pixel-for-pixel. 1344p targets QHD+ (1440p) displays and uses larger files.</string>
     <string name="NexogramRoundTrimmedToast">Video trimmed to 60 seconds for round message</string>
 </resources>

@@ -8184,11 +8184,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             info.cropState.initied = true;
         }
         info.roundVideo = true;
-        boolean iphoneMode = com.radolyn.ayugram.nexogram.NexogramConfig.isRoundVideoIphoneMode();
         org.telegram.utils.recorder.round.RoundVideoSession.OutputResolution targetRes =
                 com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.effectiveResolution(
-                        org.telegram.utils.settings.SharedSettings.roundVideoOutputResolution.get(),
-                        iphoneMode
+                        org.telegram.utils.settings.SharedSettings.roundVideoOutputResolution.get()
                 );
         int side = com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.gallerySide(
                 effW, effH, targetRes.getSize());
@@ -8196,8 +8194,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         info.resultHeight = side;
         info.bitrate = com.radolyn.ayugram.nexogram.NexogramRoundVideoQuality.effectiveBitrate(
                 Math.max(info.bitrate, org.telegram.utils.settings.SharedSettings.roundVideoVideoBitrate.get()),
-                side,
-                iphoneMode
+                side
         );
         info.muted = false;
         int shapeId = com.radolyn.ayugram.nexogram.NexogramRoundVideoShape.read(

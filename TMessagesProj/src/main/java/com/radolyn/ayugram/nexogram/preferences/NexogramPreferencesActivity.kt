@@ -157,11 +157,8 @@ class NexogramPreferencesActivity private constructor(
             items.add(settingRow(setting))
             if (setting == ItemId.ELAPSED_TIME) {
                 items.add(UItem.asShadow(getString(R.string.NexogramPrefElapsedTimeHint)))
-            } else if (setting == ItemId.ROUND_VIDEO_BAKE_SHAPE) {
-                items.add(UItem.asShadow(
-                    getString(R.string.NexogramRoundIphoneModeHint) + "\n\n" +
-                    getString(R.string.NexogramRoundBakeShapeHint)
-                ))
+            } else if (setting == ItemId.ROUND_VIDEO_QUALITY) {
+                items.add(UItem.asShadow(getString(R.string.NexogramRoundQualityHint)))
             }
         }
         val hint = when (section) {
@@ -212,14 +209,6 @@ class NexogramPreferencesActivity private constructor(
                 subtext = roundPicker?.label?.run() ?: stockShapeLabel())
             ItemId.ROUND_VIDEO_QUALITY -> Details.row(id, getString(R.string.NexogramRoundQualityTitle),
                 R.drawable.msg_video, subtext = roundVideoQualitySummary())
-            ItemId.ROUND_VIDEO_IPHONE_MODE -> toggle(
-                getString(R.string.NexogramRoundIphoneMode),
-                NexogramConfig.isRoundVideoIphoneMode()
-            )
-            ItemId.ROUND_VIDEO_BAKE_SHAPE -> toggle(
-                getString(R.string.NexogramRoundBakeShape),
-                NexogramConfig.isRoundVideoBakeShapeEnabled()
-            )
             ItemId.ELAPSED_TIME -> toggle(getString(R.string.NexogramPrefElapsedTime), NexogramConfig.isElapsedTimeEnabled())
             ItemId.SHOW_GIFT_CAPTIONS -> toggle("Подписи под подарками", NexogramConfig.isShowGiftCaptions())
             ItemId.NEW_PROFILE_DESIGN -> toggle(getString(R.string.NexogramNewProfileDesign), NexogramConfig.isNewProfileDesignEnabled())
@@ -397,12 +386,6 @@ class NexogramPreferencesActivity private constructor(
                 else picker.open.run(this, Runnable { refreshSettings() })
             }
             ItemId.ROUND_VIDEO_QUALITY -> showRoundVideoQualityPicker()
-            ItemId.ROUND_VIDEO_IPHONE_MODE -> {
-                NexogramConfig.setRoundVideoIphoneMode(!NexogramConfig.isRoundVideoIphoneMode())
-            }
-            ItemId.ROUND_VIDEO_BAKE_SHAPE -> {
-                NexogramConfig.setRoundVideoBakeShapeEnabled(!NexogramConfig.isRoundVideoBakeShapeEnabled())
-            }
             ItemId.ELAPSED_TIME -> {
                 NexogramConfig.setElapsedTimeEnabled(!NexogramConfig.isElapsedTimeEnabled())
             }
@@ -504,19 +487,14 @@ class NexogramPreferencesActivity private constructor(
     }
 
     private fun roundVideoQualitySummary(): String {
-        val iphone = NexogramConfig.isRoundVideoIphoneMode()
         val effective = NexogramRoundVideoQuality.effectiveResolution(
-            SharedSettings.roundVideoOutputResolution.get(), iphone
+            SharedSettings.roundVideoOutputResolution.get()
         )
         val bitrate = NexogramRoundVideoQuality.effectiveBitrate(
-            SharedSettings.roundVideoVideoBitrate.get(), effective.size, iphone
+            SharedSettings.roundVideoVideoBitrate.get(), effective.size
         )
-        return if (iphone) {
-            "640×960 · iPhone · " + NexogramRoundVideoQuality.bitrateLabel(bitrate)
-        } else {
-            NexogramRoundVideoQuality.shortLabel(effective) + " · " +
-                NexogramRoundVideoQuality.bitrateLabel(bitrate)
-        }
+        return NexogramRoundVideoQuality.shortLabel(effective) + " · " +
+            NexogramRoundVideoQuality.bitrateLabel(bitrate)
     }
 
     private fun showRoundVideoQualityPicker() {
@@ -525,20 +503,18 @@ class NexogramPreferencesActivity private constructor(
             getString(R.string.NexogramRoundQuality360),
             getString(R.string.NexogramRoundQuality480),
             getString(R.string.NexogramRoundQuality640),
-            getString(R.string.NexogramRoundQuality720)
+            getString(R.string.NexogramRoundQuality720),
+            getString(R.string.NexogramRoundQuality1008),
+            getString(R.string.NexogramRoundQuality1344)
         )
-        val current = if (NexogramConfig.isRoundVideoIphoneMode()) {
-            RoundVideoSession.OutputResolution.P640
-        } else {
+        val selected = NexogramRoundVideoQuality.presetIndex(
             SharedSettings.roundVideoOutputResolution.get()
-        }
-        val selected = NexogramRoundVideoQuality.presetIndex(current)
+        )
         showDialog(AlertsCreator.createSingleChoiceDialog(
             ctx, labels, getString(R.string.NexogramRoundQualityTitle), selected
         ) { _, index ->
             if (index in NexogramRoundVideoQuality.PRESETS.indices) {
                 val picked = NexogramRoundVideoQuality.PRESETS[index]
-                NexogramConfig.setRoundVideoIphoneMode(false)
                 SharedSettings.roundVideoOutputResolution.set(picked)
                 SharedSettings.roundVideoVideoBitrate.set(
                     NexogramRoundVideoQuality.recommendedBitrate(picked.size)
