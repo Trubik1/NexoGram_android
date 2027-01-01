@@ -16617,7 +16617,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentTimeString = TextUtils.concat(formatString(R.string.MessageScheduledRepeatSeconds, period), ", ", currentTimeString);
             }
         }
-        timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
+        if (messageObject.nexogramDeleted) {
+            ColoredImageSpan trash = new ColoredImageSpan(R.drawable.msg_delete_filled, ColoredImageSpan.ALIGN_CENTER);
+            trash.setSize(dp(15));
+            SpannableStringBuilder stamp = new SpannableStringBuilder("\uFFFC\u2009");
+            stamp.setSpan(trash, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            currentTimeString = stamp.append(currentTimeString);
+            timeTextWidth = timeWidth = (int) Math.ceil(Layout.getDesiredWidth(currentTimeString, Theme.chat_timePaint));
+        } else {
+            timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
+        }
         if (currentMessageObject.scheduled && currentMessageObject.messageOwner.date == 0x7FFFFFFE || currentMessageObject.notime) {
             timeWidth -= dp(8);
         }

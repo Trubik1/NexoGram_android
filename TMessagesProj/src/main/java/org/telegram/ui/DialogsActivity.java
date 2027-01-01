@@ -511,6 +511,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private long nexogramLastDownloadUiMs;
     private long nexogramPillGeneration, nexogramDismissedGeneration;
     private final Runnable nexogramRefreshDownloads = this::updateNexogramDownloadPill;
+    private android.widget.LinearLayout nexogramAiProgressBar;
+    private android.widget.TextView nexogramAiProgressText;
+    private com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView nexogramAiWaveView;
+    private com.radolyn.ayugram.nexogram.NexogramChatAiHelper.ProgressListener nexogramAiProgressListener;
     private ActionBarMenuItem downloadsItem;
     private DownloadProgressIcon downloadProgressIcon;
     private boolean downloadsItemVisible;
@@ -2988,6 +2992,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        if (nexogramAiProgressListener != null) {
+            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.removeProgressListener(nexogramAiProgressListener);
+            nexogramAiProgressListener = null;
+        }
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
         endListViews();
         AndroidUtilities.cancelRunOnUIThread(nexogramRefreshDownloads);
@@ -3210,7 +3218,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             ghostDrawable = new com.radolyn.ayugram.nexogram.NexogramGhostDrawable();
             ghostItem = menu.addItem(77, ghostDrawable);
             ghostItem.setContentDescription("Режим призрака");
+            ghostItem.setOnLongClickListener(v -> {
+                showQuickGhostMenu();
+                return true;
+            });
             ghostDrawable.setEnabledState(com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(), false);
+
+            if (actionBar.getTitleTextView() != null) {
+                actionBar.getTitleTextView().setOnLongClickListener(v -> {
+                    openSecretVaultFlow();
+                    return true;
+                });
+            }
 
             downloadsItem = menu.addItem(3, new ColorDrawable(Color.TRANSPARENT));
             downloadsItem.addView(downloadProgressIcon = new DownloadProgressIcon(currentAccount, context));
@@ -3856,6 +3875,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } else if (id == 77) {
                     boolean next = !com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled();
                     com.radolyn.ayugram.nexogram.NexogramConfig.setGhostModeEnabled(next);
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_STATUS);
                     if (ghostDrawable != null) {
                         ghostDrawable.setEnabledState(next, true);
                     }
@@ -5123,6 +5143,70 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             });
             contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 0, 4, 0));
+        }
+
+        if (dialogStoriesCell == null && actionBar != null) {
+            // M3 Expressive AI full-chat analysis progress bar
+            nexogramAiProgressBar = new android.widget.LinearLayout(context);
+            nexogramAiProgressBar.setOrientation(android.widget.LinearLayout.VERTICAL);
+            nexogramAiProgressBar.setPadding(dp(14), dp(4), dp(14), dp(4));
+            nexogramAiProgressBar.setVisibility(View.GONE);
+            android.graphics.drawable.GradientDrawable aiBarBg = new android.graphics.drawable.GradientDrawable();
+            aiBarBg.setCornerRadius(dp(14));
+            aiBarBg.setColor(Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.14f));
+            nexogramAiProgressBar.setBackground(aiBarBg);
+
+            nexogramAiProgressText = new android.widget.TextView(context);
+            nexogramAiProgressText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            nexogramAiProgressText.setTypeface(AndroidUtilities.bold());
+            nexogramAiProgressText.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            nexogramAiProgressBar.addView(nexogramAiProgressText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            nexogramAiWaveView = new com.radolyn.ayugram.nexogram.NexogramM3Ui.WavyProgressView(
+                    context,
+                    getThemedColor(Theme.key_featuredStickers_addButton),
+                    Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.25f)
+            );
+            nexogramAiWaveView.setIndeterminate(false);
+            nexogramAiProgressBar.addView(nexogramAiWaveView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 14, 0, 2, 0, 0));
+
+            int topDp = Math.round((AndroidUtilities.statusBarHeight + dp(48)) / AndroidUtilities.density);
+            contentView.addView(nexogramAiProgressBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 12, topDp, 12, 0));
+
+            nexogramAiProgressListener = (active, completed, title, progress, statusText) -> {
+                if (nexogramAiProgressBar == null) return;
+                if (!active && !completed) {
+                    nexogramAiProgressBar.setVisibility(View.GONE);
+                    nexogramAiProgressBar.setOnClickListener(null);
+                    if (nexogramAiWaveView != null) nexogramAiWaveView.setActive(false);
+                } else if (completed) {
+                    nexogramAiProgressBar.setVisibility(View.VISIBLE);
+                    nexogramAiProgressText.setText("Анализ чата (" + title + ") готов — нажмите, чтобы открыть");
+                    if (nexogramAiWaveView != null) {
+                        nexogramAiWaveView.setActive(false);
+                        nexogramAiWaveView.setProgress(1f);
+                    }
+                    nexogramAiProgressBar.setOnClickListener(v -> {
+                        if (getParentActivity() != null) {
+                            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.openLastCompletedReport(getParentActivity());
+                        }
+                    });
+                } else {
+                    nexogramAiProgressBar.setVisibility(View.VISIBLE);
+                    nexogramAiProgressBar.setOnClickListener(v -> {
+                        if (getParentActivity() != null) {
+                            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.showLiveProgressDialog(getParentActivity());
+                        }
+                    });
+                    int pct = Math.round(progress * 100f);
+                    nexogramAiProgressText.setText("Анализ чата (" + title + "): " + pct + "% · " + statusText);
+                    if (nexogramAiWaveView != null) {
+                        nexogramAiWaveView.setActive(true);
+                        nexogramAiWaveView.setProgress(progress);
+                    }
+                }
+            };
+            com.radolyn.ayugram.nexogram.NexogramChatAiHelper.addProgressListener(nexogramAiProgressListener);
         }
 
         if (fragmentSearchField != null) {
@@ -11321,10 +11405,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         MessagesController messagesController = AccountInstance.getInstance(currentAccount).getMessagesController();
         if (dialogsType == DIALOGS_TYPE_DEFAULT) {
-            if (folderId == 0 && isAllChatsUnreadOnlyList()) {
-                return messagesController.dialogsUnreadOnly;
+            ArrayList<TLGen_Dialog> list = (folderId == 0 && isAllChatsUnreadOnlyList()) ? messagesController.dialogsUnreadOnly : messagesController.getDialogs(folderId);
+            if (!onlySelect && folderId == 0 && !com.radolyn.ayugram.nexogram.NexogramConfig.getVaultChatIds().isEmpty()) {
+                ArrayList<TLGen_Dialog> filtered = new ArrayList<>(list.size());
+                for (int i = 0; i < list.size(); i++) {
+                    TLGen_Dialog d = list.get(i);
+                    if (d != null && !com.radolyn.ayugram.nexogram.NexogramConfig.isChatInVault(d.id)) {
+                        filtered.add(d);
+                    }
+                }
+                return filtered;
             }
-            return messagesController.getDialogs(folderId);
+            return list;
         } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
             return messagesController.dialogsServerOnly;
         } else if (dialogsType == DIALOGS_TYPE_ADD_USERS_TO) {
@@ -14795,5 +14887,278 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         keys.add(Theme.key_dialogButtonSelector);
         keys.add(Theme.key_actionBarDefaultSubmenuItem);
         keys.add(Theme.key_actionBarDefaultSubmenuBackground);
+    }
+
+    private void showQuickGhostMenu() {
+        final android.app.Activity act = getParentActivity();
+        if (act == null) return;
+
+        final int bgColor = getThemedColor(Theme.key_dialogBackground);
+        final int cardBg = getThemedColor(Theme.key_windowBackgroundGray);
+        final int textColor = getThemedColor(Theme.key_dialogTextBlack);
+        final int subColor = getThemedColor(Theme.key_dialogTextGray3);
+        final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        final int onAccent = getThemedColor(Theme.key_featuredStickers_buttonText);
+        final int outline = Theme.multAlpha(subColor, 0.55f);
+
+        android.widget.LinearLayout root = new android.widget.LinearLayout(act);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(18), dp(20), dp(18));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyLiquidGlassCard(
+                root, bgColor, Theme.multAlpha(accent, 0.25f), 28);
+
+        android.widget.LinearLayout headerRow = new android.widget.LinearLayout(act);
+        headerRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(dp(2), 0, dp(2), dp(12));
+        android.widget.FrameLayout ghostBadge = com.radolyn.ayugram.nexogram.NexogramExpressive.animatedBadge(
+                act, com.radolyn.ayugram.nexogram.NexogramConfig.getExpressiveShape(), 36,
+                Theme.multAlpha(accent, 0.16f),
+                R.raw.nexogram_me_eye, 22, accent);
+        android.widget.LinearLayout.LayoutParams gbLp = new android.widget.LinearLayout.LayoutParams(dp(36), dp(36));
+        gbLp.setMarginEnd(dp(10));
+        headerRow.addView(ghostBadge, gbLp);
+        android.widget.TextView title = new android.widget.TextView(act);
+        title.setText("Nexogram • Быстрые действия");
+        title.setTextSize(17.5f);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(textColor);
+        headerRow.addView(title, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(headerRow);
+
+        final AlertDialog[] dlgHolder = new AlertDialog[1];
+
+        root.addView(createQuickToggleRow(act, "Режим призрака", "Не читать и скрыть статус",
+                com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(),
+                cardBg, textColor, subColor, accent, onAccent, outline, checked -> {
+                    com.radolyn.ayugram.nexogram.NexogramConfig.setGhostModeEnabled(checked);
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_STATUS);
+                    if (ghostDrawable != null) ghostDrawable.setEnabledState(checked, true);
+                    if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+                    com.radolyn.ayugram.nexogram.NexogramShockwaveOverlay.trigger(act, ghostItem, checked);
+                }));
+
+        root.addView(createQuickToggleRow(act, "Призрак для историй", "Анонимный просмотр сторис",
+                com.radolyn.ayugram.nexogram.NexogramConfig.isStoryGhostMode(),
+                cardBg, textColor, subColor, accent, onAccent, outline,
+                com.radolyn.ayugram.nexogram.NexogramConfig::setStoryGhostMode));
+
+        root.addView(createQuickToggleRow(act, "Онлайн 24/7", "Постоянно поддерживать статус в сети",
+                com.radolyn.ayugram.nexogram.NexogramConfig.isAlwaysOnlineActiveNow(),
+                cardBg, textColor, subColor, accent, onAccent, outline,
+                com.radolyn.ayugram.nexogram.NexogramConfig::setAlwaysOnline24x7));
+
+        android.widget.LinearLayout timerRow = new android.widget.LinearLayout(act);
+        timerRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.LinearLayout.LayoutParams timerRowLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        timerRowLp.setMargins(0, dp(6), 0, dp(10));
+        timerRow.setLayoutParams(timerRowLp);
+
+        android.widget.TextView btn20m = new android.widget.TextView(act);
+        btn20m.setText("В сети 20 мин");
+        btn20m.setGravity(android.view.Gravity.CENTER);
+        btn20m.setTextSize(13f);
+        btn20m.setTypeface(AndroidUtilities.bold());
+        btn20m.setTextColor(textColor);
+        btn20m.setPadding(dp(12), dp(11), dp(12), dp(11));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(btn20m, cardBg, outline, 1, 20, 10);
+        android.widget.LinearLayout.LayoutParams b20Lp = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        b20Lp.setMargins(0, 0, dp(5), 0);
+        btn20m.setLayoutParams(b20Lp);
+        btn20m.setOnClickListener(v -> {
+            com.radolyn.ayugram.nexogram.NexogramConfig.setAlwaysOnlineTimed(20L * 60_000L);
+            if (ghostDrawable != null) ghostDrawable.setEnabledState(com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(), true);
+            android.widget.Toast.makeText(act, com.radolyn.ayugram.nexogram.NexogramConfig.getAlwaysOnlineStatusSummary(), android.widget.Toast.LENGTH_SHORT).show();
+            if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+        });
+        timerRow.addView(btn20m);
+
+        android.widget.TextView btn1h = new android.widget.TextView(act);
+        btn1h.setText("В сети 1 час");
+        btn1h.setGravity(android.view.Gravity.CENTER);
+        btn1h.setTextSize(13f);
+        btn1h.setTypeface(AndroidUtilities.bold());
+        btn1h.setTextColor(textColor);
+        btn1h.setPadding(dp(12), dp(11), dp(12), dp(11));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(btn1h, cardBg, outline, 1, 20, 10);
+        android.widget.LinearLayout.LayoutParams b1hLp = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        b1hLp.setMargins(dp(5), 0, 0, 0);
+        btn1h.setLayoutParams(b1hLp);
+        btn1h.setOnClickListener(v -> {
+            com.radolyn.ayugram.nexogram.NexogramConfig.setAlwaysOnlineTimed(60L * 60_000L);
+            if (ghostDrawable != null) ghostDrawable.setEnabledState(com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled(), true);
+            android.widget.Toast.makeText(act, com.radolyn.ayugram.nexogram.NexogramConfig.getAlwaysOnlineStatusSummary(), android.widget.Toast.LENGTH_SHORT).show();
+            if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+        });
+        timerRow.addView(btn1h);
+        root.addView(timerRow);
+
+        android.widget.TextView btnReadAll = new android.widget.TextView(act);
+        btnReadAll.setText("Прочитать все чаты");
+        btnReadAll.setGravity(android.view.Gravity.CENTER);
+        btnReadAll.setTextSize(13.5f);
+        btnReadAll.setTypeface(AndroidUtilities.bold());
+        btnReadAll.setTextColor(textColor);
+        btnReadAll.setPadding(dp(16), dp(11), dp(16), dp(11));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(btnReadAll, cardBg, outline, 1, 20, 10);
+        android.widget.LinearLayout.LayoutParams raLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        raLp.setMargins(0, 0, 0, dp(10));
+        btnReadAll.setLayoutParams(raLp);
+        btnReadAll.setOnClickListener(v -> {
+            if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+            if (com.radolyn.ayugram.nexogram.NexogramConfig.isGhostModeEnabled()) {
+                android.widget.Toast.makeText(act, "Выключите Режим призрака, чтобы отметить чаты прочитанными", android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            java.util.ArrayList<TLGen_Dialog> list = getDialogsArray(currentAccount, initialDialogsType, folderId, false);
+            int marked = 0;
+            if (list != null) {
+                for (TLGen_Dialog d : list) {
+                    if (d != null && (d.unread_count > 0 || d.unread_mark)) {
+                        getMessagesController().markDialogAsRead(d.id, d.top_message, d.top_message, d.last_message_date, false, 0, 0, true, 0);
+                        marked++;
+                    }
+                }
+            }
+            android.widget.Toast.makeText(act, marked > 0 ? ("Отмечено чатов: " + marked) : "Нет непрочитанных чатов", android.widget.Toast.LENGTH_SHORT).show();
+        });
+        root.addView(btnReadAll);
+
+        android.widget.TextView btnVault = new android.widget.TextView(act);
+        btnVault.setText("Открыть Секретный Сейф");
+        btnVault.setGravity(android.view.Gravity.CENTER);
+        btnVault.setTextSize(14f);
+        btnVault.setTypeface(AndroidUtilities.bold());
+        btnVault.setTextColor(onAccent);
+        btnVault.setPadding(dp(16), dp(13), dp(16), dp(13));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(btnVault, accent, 0, 0, 24, 10);
+        btnVault.setOnClickListener(v -> {
+            if (dlgHolder[0] != null) dlgHolder[0].dismiss();
+            openSecretVaultFlow();
+        });
+        root.addView(btnVault);
+
+        AlertDialog dlg = new AlertDialog.Builder(act, resourceProvider)
+                .setView(root)
+                .create();
+        dlgHolder[0] = dlg;
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyTransparentWindow(dlg);
+        dlg.show();
+    }
+
+    private android.view.View createQuickToggleRow(
+            android.content.Context ctx, String label, String sub, boolean initial,
+            int cardBg, int textColor, int subColor, int accent, int onAccent, int outline,
+            com.radolyn.ayugram.nexogram.NexogramM3Ui.ExpressiveSwitch.OnCheckedChangeListener listener) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.applyLiquidGlassCard(row, cardBg, Theme.multAlpha(outline, 0.35f), 18);
+        android.widget.LinearLayout.LayoutParams rowLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLp.setMargins(0, 0, 0, dp(8));
+        row.setLayoutParams(rowLp);
+
+        android.widget.LinearLayout texts = new android.widget.LinearLayout(ctx);
+        texts.setOrientation(android.widget.LinearLayout.VERTICAL);
+        texts.setLayoutParams(new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        android.widget.TextView tv = new android.widget.TextView(ctx);
+        tv.setText(label);
+        tv.setTextSize(14f);
+        tv.setTypeface(AndroidUtilities.bold());
+        tv.setTextColor(textColor);
+        texts.addView(tv);
+
+        android.widget.TextView sv = new android.widget.TextView(ctx);
+        sv.setText(sub);
+        sv.setTextSize(12f);
+        sv.setTextColor(subColor);
+        texts.addView(sv);
+
+        row.addView(texts);
+
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.ExpressiveSwitch sw =
+                new com.radolyn.ayugram.nexogram.NexogramM3Ui.ExpressiveSwitch(ctx, initial);
+        sw.setColors(accent, onAccent, cardBg, outline);
+        sw.setOnCheckedChangeListener(listener);
+        row.addView(sw);
+        row.setOnClickListener(v -> sw.performClick());
+        return row;
+    }
+
+    private void openSecretVaultFlow() {
+        if (getParentActivity() == null) return;
+        final boolean hasPin = com.radolyn.ayugram.nexogram.NexogramConfig.hasVaultPin();
+        final android.widget.EditText input = new android.widget.EditText(getParentActivity());
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint(hasPin ? "Введите ПИН-код Сейфа" : "Задайте ПИН-код (мин. 4 цифры)");
+        input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        input.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
+        android.widget.FrameLayout box = new android.widget.FrameLayout(getParentActivity());
+        box.setPadding(dp(20), dp(8), dp(20), dp(4));
+        box.addView(input);
+
+        new AlertDialog.Builder(getParentActivity(), resourceProvider)
+                .setTitle(hasPin ? "Секретный Сейф" : "Создать Секретный Сейф")
+                .setView(box)
+                .setPositiveButton(hasPin ? "Открыть" : "Сохранить", (d, w) -> {
+                    String pin = input.getText().toString().trim();
+                    if (!hasPin) {
+                        if (pin.length() < 4) {
+                            android.widget.Toast.makeText(getParentActivity(), "Минимум 4 цифры", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        com.radolyn.ayugram.nexogram.NexogramConfig.setVaultPin(pin);
+                        showVaultChatsDialog();
+                    } else if (pin.equals(com.radolyn.ayugram.nexogram.NexogramConfig.getVaultPin())) {
+                        showVaultChatsDialog();
+                    } else {
+                        android.widget.Toast.makeText(getParentActivity(), "Неверный ПИН-код", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void showVaultChatsDialog() {
+        if (getParentActivity() == null) return;
+        java.util.Set<Long> ids = com.radolyn.ayugram.nexogram.NexogramConfig.getVaultChatIds();
+        if (ids.isEmpty()) {
+            new AlertDialog.Builder(getParentActivity(), resourceProvider)
+                    .setTitle("Секретный Сейф (пусто)")
+                    .setMessage("Откройте любой чат → меню (⋮) → «Убрать в Сейф», чтобы скрыть его из основного списка и уведомлений.")
+                    .setPositiveButton("Закрыть", null)
+                    .show();
+            return;
+        }
+        final ArrayList<Long> idList = new ArrayList<>(ids);
+        final String[] names = new String[idList.size()];
+        for (int i = 0; i < idList.size(); i++) {
+            long did = idList.get(i);
+            String title = "ID " + did;
+            if (did > 0) {
+                TLGen_User u = getMessagesController().getUser(did);
+                if (u != null) title = UserObject.getUserName(u);
+            } else {
+                TLGen_Chat c = getMessagesController().getChat(-did);
+                if (c != null) title = c.title;
+            }
+            names[i] = title;
+        }
+        new AlertDialog.Builder(getParentActivity(), resourceProvider)
+                .setTitle("Секретный Сейф (" + idList.size() + ")")
+                .setItems(names, (d, which) -> {
+                    long did = idList.get(which);
+                    Bundle args = new Bundle();
+                    if (did > 0) args.putLong("user_id", did);
+                    else args.putLong("chat_id", -did);
+                    presentFragment(new ChatActivity(args));
+                })
+                .setNegativeButton("Закрыть", null)
+                .show();
     }
 }

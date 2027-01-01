@@ -466,6 +466,10 @@ public class FilterTabsView extends FrameLayout {
                 } else {
                     counterPaint.setColor(textPaint.getColor());
                 }
+                if (com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().has(com.radolyn.ayugram.nexogram.NexogramDesign.Slot.CHIPS)) {
+                    textCounterPaint.setColor(com.radolyn.ayugram.nexogram.NexogramDesign.readable(
+                            textCounterPaint.getColor(), counterPaint.getColor(), 4.5));
+                }
 
                 float x;
                 float titleWidth = currentTab.titleWidth;

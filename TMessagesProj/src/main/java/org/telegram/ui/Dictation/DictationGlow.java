@@ -35,6 +35,15 @@ public class DictationGlow {
 
     /** set from the theme's send colour (Night); 0 / a grey or stock-blue colour = the stock palette */
     public static void setNightAccent(int accent) {
+        com.radolyn.ayugram.nexogram.NexogramDesign design =
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+        if (design.raw(com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION)
+                == com.radolyn.ayugram.nexogram.NexogramDesign.THEME) {
+            accent = org.telegram.ui.ActionBar.Theme.getColor(
+                    org.telegram.ui.ActionBar.Theme.key_chat_messagePanelSend);
+        } else {
+            accent = design.color(com.radolyn.ayugram.nexogram.NexogramDesign.Slot.DICTATION, accent);
+        }
         float deg = 0;
         if (accent != 0) {
             final float[] hsv = new float[3];
@@ -328,11 +337,13 @@ public class DictationGlow {
      * Light palette from the chat theme: the standard blue accent (hue ≈ 190–225°) keeps the sea-glass default; other
      * accents rotate the three anchors around their own hue so the glow harmonises with that theme.
      */
+    private boolean customPalette;
     private final int[] dayPal = new int[7]; // halo A, B, C, highlight, RIM, button teal, button blue
 
     /** [DICTATION] Day palette from the glow constructor (wallpaper average + accent → OKLCH palette). */
     public void setDayPalette(int wallpaperAvg, int accent) {
-        DictationGlowConfig.resolve(wallpaperAvg, accent, dayPal);
+        customPalette = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().fillDictationPalette(dayPal);
+        if (!customPalette) DictationGlowConfig.resolve(wallpaperAvg, accent, dayPal);
         for (int i = 0; i < 3; i++) {
             light[i * 3] = Color.red(dayPal[i]) / 255f;
             light[i * 3 + 1] = Color.green(dayPal[i]) / 255f;

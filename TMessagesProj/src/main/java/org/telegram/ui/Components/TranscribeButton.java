@@ -686,6 +686,23 @@ public class TranscribeButton {
         }
     }
 
+    public static void autoTranscribeIfEnabled(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null || !messageObject.isSent()) {
+            return;
+        }
+        if (!messageObject.isVoice() && !messageObject.isRoundVideo()) {
+            return;
+        }
+        if (!com.radolyn.ayugram.nexogram.NexogramConfig.isAutoTranscribeVoice()
+                || !com.radolyn.ayugram.nexogram.NexogramVoiceTranscriber.canUseAi()) {
+            return;
+        }
+        if (messageObject.messageOwner.voiceTranscription != null || isTranscribing(messageObject)) {
+            return;
+        }
+        transcribePressed(messageObject, true, null);
+    }
+
     public static boolean isTranscribing(MessageObject messageObject) {
         return (
             (transcribeOperationsByDialogPosition != null && (transcribeOperationsByDialogPosition.containsValue(messageObject) || transcribeOperationsByDialogPosition.containsKey((Integer) reqInfoHash(messageObject)))) ||

@@ -414,27 +414,31 @@ public class GlassCaptureSourceCanvas {
 
         private int glassOffsetX, glassOffsetY;
         private int frostedGlassOffsetX, frostedGlassOffsetY;
+        private int designBlur = Integer.MIN_VALUE;
 
         public void setDownsamples(
                 int glassDownsample,
                 int frostedGlassDownsample,
                 int normalizationDownsample
         ) {
-            if (this.glassDownsample != glassDownsample) {
+            com.radolyn.ayugram.nexogram.NexogramDesign design = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+            int amount = design.level(com.radolyn.ayugram.nexogram.NexogramDesign.Level.BLUR);
+            if (this.glassDownsample != glassDownsample || designBlur != amount) {
                 this.glassDownsample = glassDownsample;
-                glassRadius = blurRadiusForDownsample(dpf2(7), glassDownsample);
-                renderNode.setRenderEffect(RenderEffect.createBlurEffect(
-                        glassRadius, glassRadius, Shader.TileMode.CLAMP));
+                glassRadius = blurRadiusForDownsample(design.blur(dpf2(7)), glassDownsample);
+                renderNode.setRenderEffect(glassRadius > 0 ? RenderEffect.createBlurEffect(
+                        glassRadius, glassRadius, Shader.TileMode.CLAMP) : null);
             }
-            if (this.frostedGlassDownsample != frostedGlassDownsample) {
+            if (this.frostedGlassDownsample != frostedGlassDownsample || designBlur != amount) {
                 this.frostedGlassDownsample = frostedGlassDownsample;
                 frostedGlassRadius = blurRadiusForDownsample(
-                        dpf2(36), frostedGlassDownsample);
-                renderNodeGlassFrosted.setRenderEffect(RenderEffect.createBlurEffect(
-                        frostedGlassRadius, frostedGlassRadius, Shader.TileMode.CLAMP));
-                renderNodeFrostedFiltered.setRenderEffect(RenderEffect.createBlurEffect(
-                        frostedGlassRadius, frostedGlassRadius, Shader.TileMode.CLAMP));
+                        design.blur(dpf2(36)), frostedGlassDownsample);
+                renderNodeGlassFrosted.setRenderEffect(frostedGlassRadius > 0 ? RenderEffect.createBlurEffect(
+                        frostedGlassRadius, frostedGlassRadius, Shader.TileMode.CLAMP) : null);
+                renderNodeFrostedFiltered.setRenderEffect(frostedGlassRadius > 0 ? RenderEffect.createBlurEffect(
+                        frostedGlassRadius, frostedGlassRadius, Shader.TileMode.CLAMP) : null);
             }
+            designBlur = amount;
             this.normalizationDownsample = normalizationDownsample;
         }
 
@@ -464,6 +468,10 @@ public class GlassCaptureSourceCanvas {
         }
 
         public void capture(IBlur3Capture capture, boolean frostedFiltered, int rootWidth, int rootHeight) {
+            if (designBlur != com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().level(
+                    com.radolyn.ayugram.nexogram.NexogramDesign.Level.BLUR)) {
+                setDownsamples(glassDownsample, frostedGlassDownsample, normalizationDownsample);
+            }
             final int padding = blurPadding(glassRadius, glassDownsample)
                     + blurPadding(frostedGlassRadius, frostedGlassDownsample)
                     + normalizationDownsample / 2 + 1;

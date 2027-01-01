@@ -75,12 +75,15 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
 
     @RequiresApi(api = Build.VERSION_CODES.S)
     public void setBlur(float radius) {
-        renderNode.setRenderEffect(radius > 0 ? RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) : null);
+        renderNode.setRenderEffect(radius > 0 ? RenderEffect.createBlurEffect(
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().blur(radius),
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().blur(radius), Shader.TileMode.CLAMP) : null);
     }
 
     @RequiresApi(api = Build.VERSION_CODES.S)
     public void setBlur(float radius, RenderEffect effect) {
-        renderNode.setRenderEffect(RenderEffect.createChainEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP), effect));
+        float r = com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().blur(radius);
+        renderNode.setRenderEffect(r > 0 ? RenderEffect.createChainEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP), effect) : effect);
     }
 
 

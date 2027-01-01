@@ -1098,6 +1098,24 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         bottomView.addView(optionsButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
 
+        TextView lyricsBtn = new TextView(context);
+        lyricsBtn.setText("Текст");
+        lyricsBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        lyricsBtn.setTypeface(AndroidUtilities.bold());
+        lyricsBtn.setGravity(Gravity.CENTER);
+        lyricsBtn.setTextColor(getThemedColor(Theme.key_player_button));
+        lyricsBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        com.radolyn.ayugram.nexogram.NexogramM3Ui.attachButtonMorph(
+                lyricsBtn,
+                Theme.multAlpha(getThemedColor(Theme.key_player_button), 0.12f),
+                0, 0, 14, 7);
+        lyricsBtn.setOnClickListener(v -> {
+            android.app.Activity act = AndroidUtilities.findActivity(getContext());
+            com.radolyn.ayugram.nexogram.NexogramLyricsHelper.showLyrics(
+                    act, MediaController.getInstance().getPlayingMessageObject());
+        });
+        playerLayout.addView(lyricsBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 28, Gravity.RIGHT | Gravity.TOP, 0, 17, 72, 0));
+
 
         castItemButton = new CastMediaRouteButton(context) {
             @Override

@@ -8347,7 +8347,30 @@ public class MessageObject {
             entities.add(entityItalic);
             return addEntitiesToText(text, entities, isOutOwner(), true, photoViewer, useManualParse);
         } else {
-            return addEntitiesToText(text, getEntities(), isOutOwner(), true, photoViewer, useManualParse);
+            ArrayList<TLRPC.MessageEntity> entities = getEntities();
+            boolean hasUrls = addEntitiesToText(text, entities, isOutOwner(), true, photoViewer, useManualParse);
+            // Telegram does not send URL entities for our private scheme. Keep explicit
+            // links, inline code and preformatted blocks authoritative.
+            if (text instanceof Spannable target && TextUtils.indexOf(text, "nexogram://theme/") >= 0) {
+                int[] remaining = {MediaDataController.MAX_LINKS_COUNT - target.getSpans(0, target.length(), URLSpan.class).length};
+                int initial = remaining[0];
+                com.radolyn.ayugram.nexogram.NexogramThemeShare.visitLinks(text, (start, end) -> {
+                    if (remaining[0] <= 0 || target.getSpans(start, end, ClickableSpan.class).length > 0
+                            || target.getSpans(start, end, URLSpanMono.class).length > 0) return;
+                    if (entities != null) {
+                        for (TLRPC.MessageEntity entity : entities) {
+                            if (entity.offset >= end || (long) entity.offset + entity.length <= start) continue;
+                            if (entity instanceof TLRPC.TL_messageEntityPre || entity instanceof TLRPC.TL_messageEntityCode
+                                    || entity instanceof TLRPC.TL_messageEntityTextUrl) return;
+                        }
+                    }
+                    String url = text.subSequence(start, end).toString();
+                    target.setSpan(new URLSpanNoUnderline(url), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    remaining[0]--;
+                });
+                if (remaining[0] < initial) hasUrls = true;
+            }
+            return hasUrls;
         }
     }
 

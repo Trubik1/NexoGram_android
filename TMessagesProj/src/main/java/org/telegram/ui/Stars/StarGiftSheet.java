@@ -5352,11 +5352,13 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             if (details.message != null) {
                 TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 textPaint.setTextSize(dp(14));
+                TLRPC.TL_textWithEntities original = com.radolyn.ayugram.nexogram.NexogramGiftCaptionLogic.withMatchingEmoji(details.message,
+                        savedStarGift != null && savedStarGift.gift == gift ? savedStarGift.message : null);
 
-                comment = new SpannableStringBuilder(details.message.text);
-                MessageObject.addEntitiesToText(comment, details.message.entities, false, false, false, false);
+                comment = new SpannableStringBuilder(original.text);
+                MessageObject.addEntitiesToText(comment, original.entities, false, false, false, false);
                 comment = Emoji.replaceEmoji(comment, textPaint.getFontMetricsInt(), false);
-                comment = MessageObject.replaceAnimatedEmoji(comment, details.message.entities, textPaint.getFontMetricsInt());
+                comment = MessageObject.replaceAnimatedEmoji(comment, original.entities, textPaint.getFontMetricsInt());
             }
             CharSequence date = LocaleController.getInstance().getFormatterYear().format(details.date * 1000L).replaceAll("\\.", "/");
             TableView.TableRowFullContent tableRow;
@@ -5427,6 +5429,31 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 textView.setGravity(Gravity.CENTER);
             }
+        }
+
+        if (!refunded && gift.gift_id > 0) {
+            final CharSequence market = ButtonSpan.make("Маркет", () -> {
+                final BaseFragment lastFragment = LaunchActivity.getLastFragment();
+                if (lastFragment == null) return;
+                final BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
+                bottomSheetParams.transitionFromLeft = true;
+                bottomSheetParams.allowNestedScroll = false;
+                final ResaleGiftsFragment fragment = new ResaleGiftsFragment(UserConfig.getInstance(currentAccount).getClientUserId(), gift.title, gift.gift_id, resourcesProvider);
+                fragment.setCloseParentSheet((fragmentsImmediately) -> {
+                    if (closeParentSheet != null) {
+                        closeParentSheet.run(fragmentsImmediately);
+                    }
+                    if (fragmentsImmediately) {
+                        skipDismissAnimation();
+                    }
+                    dismiss();
+                });
+                lastFragment.showAsSheet(fragment, bottomSheetParams);
+            }, resourcesProvider);
+            final ButtonSpan.TextViewButtons[] priceView = new ButtonSpan.TextViewButtons[1];
+            tableView.addRow("Floor-цена", TextUtils.concat(com.radolyn.ayugram.nexogram.NexogramFloorPriceLogic.giftRow("Проверка...", market)), priceView);
+            com.radolyn.ayugram.nexogram.NexogramFloorPriceHelper.fetchGiftFloorPrice(currentAccount, gift.gift_id,
+                    price -> priceView[0].setText(TextUtils.concat(com.radolyn.ayugram.nexogram.NexogramFloorPriceLogic.giftRow(price, market))));
         }
 
         if (walletTransaction != null) {

@@ -8158,6 +8158,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
         }
 
+        if (!scheduled && msgObj != null && !(req instanceof TLMethod_messages_editMessage)
+                && com.radolyn.ayugram.nexogram.NexogramConfig.isMarkReadAfterSend()
+                && !com.radolyn.ayugram.nexogram.NexogramConfig.isSendReadPacketsForDialog(msgObj.getDialogId())) {
+            long did = msgObj.getDialogId();
+            TLGen_Dialog d = getMessagesController().dialogs_dict.get(did);
+            if (d != null && d.top_message > 0) {
+                com.radolyn.ayugram.nexogram.NexogramConfig.setAllowNextReadPacket(true);
+                getMessagesController().markDialogAsRead(did, d.top_message, d.top_message, d.last_message_date, false, 0, 0, true, 0);
+            }
+        }
+
         if (!(req instanceof TLMethod_messages_editMessage)) {
             if (check) {
                 DelayedMessage maxDelayedMessage = findMaxDelayedMessageForMessageId(msgObj.getId(), msgObj.getDialogId());

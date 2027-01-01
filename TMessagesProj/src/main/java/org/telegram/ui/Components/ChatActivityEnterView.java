@@ -5896,7 +5896,54 @@ public class ChatActivityEnterView extends FrameLayout implements
         sizeNotifierLayout.addView(videoTimeHintView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, 0, 52));
 
         audioTimelineView = new RecordedAudioPlayerView(getContext(), resourcesProvider);
-        recordedAudioPanel.addView(audioTimelineView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 32, Gravity.CENTER_VERTICAL | Gravity.LEFT, DEFAULT_HEIGHT, 0, 4, 0));
+        recordedAudioPanel.addView(audioTimelineView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 32, Gravity.CENTER_VERTICAL | Gravity.LEFT, DEFAULT_HEIGHT, 0, 44, 0));
+
+        android.widget.ImageView transcribeRecordedBtn = new android.widget.ImageView(getContext());
+        transcribeRecordedBtn.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        transcribeRecordedBtn.setImageResource(R.drawable.msg_translate);
+        transcribeRecordedBtn.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_messagePanelIcons), PorterDuff.Mode.MULTIPLY));
+        transcribeRecordedBtn.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)));
+        transcribeRecordedBtn.setContentDescription("Расшифровать локальной моделью");
+        transcribeRecordedBtn.setOnClickListener(v -> {
+            if (audioToSendPath == null) return;
+            if (!com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.isModelReady()) {
+                android.widget.Toast.makeText(getContext(), "Скачайте локальную модель ГС (~32 МБ) в Настройках Nexogram", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            transcribeRecordedBtn.setEnabled(false);
+            transcribeRecordedBtn.setAlpha(0.45f);
+            final String pathCopy = audioToSendPath;
+            new Thread(() -> {
+                try {
+                    String text = com.radolyn.ayugram.nexogram.NexogramLocalVoiceModel.transcribeAudioFile(new java.io.File(pathCopy));
+                    AndroidUtilities.runOnUIThread(() -> {
+                        transcribeRecordedBtn.setEnabled(true);
+                        transcribeRecordedBtn.setAlpha(1f);
+                        if (text == null || text.trim().isEmpty()) {
+                            android.widget.Toast.makeText(getContext(), "Речь не распознана", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), resourcesProvider)
+                                .setTitle("Локальная расшифровка")
+                                .setMessage(text)
+                                .setPositiveButton("Вставить как текст", (d, w) -> {
+                                    resetRecordedState();
+                                    setFieldText(text);
+                                })
+                                .setNeutralButton("Копировать", (d, w) -> AndroidUtilities.addToClipboard(text))
+                                .setNegativeButton("Закрыть", null)
+                                .show();
+                    });
+                } catch (Throwable e) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        transcribeRecordedBtn.setEnabled(true);
+                        transcribeRecordedBtn.setAlpha(1f);
+                        android.widget.Toast.makeText(getContext(), "Ошибка: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }).start();
+        });
+        recordedAudioPanel.addView(transcribeRecordedBtn, LayoutHelper.createFrame(38, 38, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, 4, 0));
 
         updateFieldRight(lastAttachVisible);
     }
@@ -21299,10 +21346,15 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private int getThemedColor(int key) {
-        // [VOICE-ONE-ACCENT] user 11-24: the record circle / its waves / the drop / the recorded strip use the send button's
-        // colour, as in the default theme (where the two keys are equal) — emoji themes set a paler voice background, so the
-        // mic, the big circle, send and the strip read as four different tones
         if (key == Theme.key_chat_messagePanelVoiceBackground) key = Theme.key_chat_messagePanelSend;
+        int base = composerBaseColor(key);
+        if (key == Theme.key_chat_messagePanelVoicePressed) {
+            return com.radolyn.ayugram.nexogram.NexogramPalette.recordingIcon(isInVideoMode, base);
+        }
+        return com.radolyn.ayugram.nexogram.NexogramPalette.composer(key, base, isInVideoMode, resourcesProvider);
+    }
+
+    private int composerBaseColor(int key) {
         if (resourcesProvider != null) {
             return resourcesProvider.getColor(key);
         }
@@ -21830,7 +21882,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         public int getFillColor() {
-            return Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider);
+            return com.radolyn.ayugram.nexogram.NexogramPalette.send(Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider));
         }
 
         public final AnimatedFloat open = new AnimatedFloat(this, 0, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -22172,9 +22224,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         private int drawableColor, inactiveDrawableColor, drawableInverseColor;
 
         public void updateColors() {
+            int sendFill = com.radolyn.ayugram.nexogram.NexogramPalette.send(0);
             int color = isNewDesignSendButton ? Color.WHITE : Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider);
-            int c = Theme.getColor(Theme.key_glass_defaultIcon, resourcesProvider);
-            int inverseColor = Theme.getColor(Theme.key_chat_messagePanelVoicePressed, resourcesProvider);
+            if (sendFill != 0) color = isNewDesignSendButton ? com.radolyn.ayugram.nexogram.NexogramDesign.foreground(sendFill) : sendFill;
+            int c = com.radolyn.ayugram.nexogram.NexogramPalette.inputIcon(Theme.getColor(Theme.key_glass_defaultIcon, resourcesProvider));
+            int inverseColor = sendFill == 0 ? Theme.getColor(Theme.key_chat_messagePanelVoicePressed, resourcesProvider) : com.radolyn.ayugram.nexogram.NexogramDesign.foreground(sendFill);
             if (color != drawableColor || c != inactiveDrawableColor || inverseColor != drawableInverseColor) {
                 drawableColor = color;
                 inactiveDrawableColor = c;
@@ -22184,7 +22238,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 drawableInverse.setColorFilter(new PorterDuffColorFilter(inverseColor, PorterDuff.Mode.SRC_IN));
             }
             if (isNewDesignSendButton) {
-                backgroundPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider));
+                backgroundPaint.setColor(com.radolyn.ayugram.nexogram.NexogramPalette.send(Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider)));
             } else if (shouldDrawBackground()) {
                 backgroundPaint.setColor(getFillColor());
             } else {

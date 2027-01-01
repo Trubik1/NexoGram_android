@@ -270,11 +270,9 @@ public final class NexogramVoiceGram {
                         params.suggestionParams = suggestion;
                         sheet.dismiss();
                         if (NexogramChatWriteLock.isChatLockedNow(dialogId)) {
-                            File lockedOutput = output;
                             SendMessagesHelper.SendMessageParams lockedParams = params;
                             if (NexogramChatWriteLock.checkAndBlock(ctx, dialogId,
                                     () -> SendMessagesHelper.getInstance(currentAccount).sendMessage(lockedParams))) {
-                                discard(lockedOutput);
                                 return;
                             }
                         }

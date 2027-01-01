@@ -51,6 +51,7 @@ public class MessagePrivateSeenView extends FrameLayout {
     public static final int TYPE_SEEN = 0;
     public static final int TYPE_EDIT = 1;
     public static final int TYPE_FORWARD = 2;
+    public static final int TYPE_SENT = 3;
 
     private final int currentAccount;
     private final int type;
@@ -131,7 +132,32 @@ public class MessagePrivateSeenView extends FrameLayout {
         request();
     }
 
+    private final Runnable updateSentTime = this::refreshSentTime;
+
+    private void refreshSentTime() {
+        int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
+        valueTextView.setText(LocaleController.formatString(R.string.NexogramSentAgo, ElapsedTimeLabels.ago(now - sent_date)));
+        minWidth = -1;
+        int delay = com.radolyn.ayugram.nexogram.NexogramElapsedTime.nextUpdateSeconds(sent_date, now);
+        if (isAttachedToWindow() && delay > 0) {
+            postDelayed(updateSentTime, delay * 1000L);
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (type == TYPE_SENT) refreshSentTime();
+    }
+
     private void request() {
+        if (type == TYPE_SENT) {
+            valueLayout.setAlpha(1f);
+            loadingView.setVisibility(View.GONE);
+            premiumTextView.setVisibility(View.GONE);
+            refreshSentTime();
+            return;
+        }
         if (type == TYPE_EDIT) {
             valueLayout.setAlpha(1f);
             loadingView.setAlpha(0f);
@@ -346,6 +372,7 @@ public class MessagePrivateSeenView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(updateSentTime);
         super.onDetachedFromWindow();
         if (Bulletin.getVisibleBulletin() != null) {
             Bulletin bulletin = Bulletin.getVisibleBulletin();

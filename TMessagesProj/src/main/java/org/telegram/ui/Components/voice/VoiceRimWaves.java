@@ -79,6 +79,20 @@ public final class VoiceRimWaves {
 
     /** blue, cyan, mid blue (the record gem's Night mesh palette, VoiceGem.MESH_NIGHT[0..2] in Anim; inlined: no gem here) */
     private static final int[] PAL = {0xFF2F6BFF, 0xFF33C2FF, 0xFF4A9BFF};
+    private final int[] activePal = PAL.clone();
+    private com.radolyn.ayugram.nexogram.NexogramDesign lastDesign;
+
+    private void syncVoiceColor(RuntimeShader shader) {
+        com.radolyn.ayugram.nexogram.NexogramDesign design =
+                com.radolyn.ayugram.nexogram.NexogramConfig.getDesign();
+        if (design == lastDesign) return;
+        lastDesign = design;
+        for (int i = 0; i < 3; i++) {
+            int c = design.waveTone(i, PAL[i]);
+            activePal[i] = c;
+            shader.setFloatUniform("uC" + i, ((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f);
+        }
+    }
 
     private Object shader; // RuntimeShader
     private final Paint paint = new Paint();
@@ -139,6 +153,7 @@ public final class VoiceRimWaves {
         final float dp = AndroidUtilities.density;
         final float t = ((now - t0) % 3_600_000L) / 1000f;
         final RuntimeShader s = (RuntimeShader) shader;
+        syncVoiceColor(s);
         s.setFloatUniform("uSize", island.width(), island.height());
         s.setFloatUniform("uOrigin", island.left, island.top);
         s.setFloatUniform("uRadius", Math.min(radius, island.height() / 2f));

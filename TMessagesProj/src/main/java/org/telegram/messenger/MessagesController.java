@@ -9657,6 +9657,9 @@ public class MessagesController extends BaseController implements NotificationCe
             return false;
         }
         if (!DialogObject.isEncryptedDialog(dialogId)) {
+            if (!com.radolyn.ayugram.nexogram.NexogramConfig.isSendUploadProgressForDialog(dialogId)) {
+                return false;
+            }
             TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();
             if (threadMsgId != 0) {
                 req.top_msg_id = (int) threadMsgId;
@@ -22971,6 +22974,9 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isSponsoredDisabled() {
+        if (com.radolyn.ayugram.nexogram.NexogramConfig.isDisableAds() || com.radolyn.ayugram.nexogram.NexogramConfig.isLocalPremiumEnabled()) {
+            return true;
+        }
         TLGen_UserFull userFull = getUserFull(getUserConfig().getClientUserId());
         if (userFull == null) return false;
         return !userFull.sponsored_enabled;

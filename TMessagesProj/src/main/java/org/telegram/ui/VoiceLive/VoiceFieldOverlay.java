@@ -582,10 +582,9 @@ public class VoiceFieldOverlay extends View {
         public void updateDrawState(TextPaint tp) {
             final float p = (frameNow - f.startTime) / (float) FADE_MS;
             final float a = p <= 0 ? f.from : p >= 1 ? 1f : f.from + (1f - f.from) * (1f - (float) Math.pow(1f - p, 3));
-            final float q = Math.max(0, Math.min(1, ((frameNow - f.startTime) / (float) TINT_MS - .2f) / .8f));
-            final float t = q * q * (3 - 2 * q);
+            final float t = com.radolyn.ayugram.nexogram.NexogramDesign.liveWordProgress((frameNow - f.startTime) / (float) TINT_MS);
             final int baseA = tp.getAlpha();
-            tp.setColor(ColorUtils.blendARGB(tintAccent, tintText, t));
+            tp.setColor(com.radolyn.ayugram.nexogram.NexogramDesign.blend(tintAccent, tintText, t));
             tp.setAlpha((int) (baseA * a));
             if (tintGlowR > 0 && t < 1f) tp.setShadowLayer(tintGlowR, 0, 0, Theme.multAlpha(tintAccent, .55f * (1f - t) * a)); // as full-screen
         }
@@ -2349,12 +2348,11 @@ public class VoiceFieldOverlay extends View {
 
     private void shimmerOn(long now) {
         if (!busy) return;
+        final boolean stockNight = dark && !com.radolyn.ayugram.nexogram.NexogramConfig.getDesign().has(com.radolyn.ayugram.nexogram.NexogramDesign.Slot.VOICE);
         if (shimmer == null) {
-            // [VOICE-FIELD-SHIMMER-ACCENT] user 11-24: Day — a brighter coloured accent while Enhance loads, in the theme's
-            // own accent (a deeper and a lighter tone of it) instead of fixed blue / teal at 75 %
-            final int mid = dark ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
-            final int end = dark ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(accent | 0xFF000000, 0xFFFFFFFF, .30f);
-            final float k = dark ? .6f : .95f;
+            final int mid = stockNight ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
+            final int end = stockNight ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(accent | 0xFF000000, 0xFFFFFFFF, .30f);
+            final float k = stockNight ? .6f : .95f;
             final int a = ColorUtils.blendARGB(textColor, mid, k), b = ColorUtils.blendARGB(textColor, end, k);
             shimmer = new LinearGradient(0, 0, dp(150), 0, new int[]{textColor, a, ColorUtils.blendARGB(a, b, .5f), b, textColor},
                 new float[]{0f, .3f, .5f, .7f, 1f}, Shader.TileMode.MIRROR);
