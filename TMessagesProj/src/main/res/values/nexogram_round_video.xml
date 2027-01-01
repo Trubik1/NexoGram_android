@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramRoundTitle">Video message shape</string>
+    <string name="NexogramRoundCircle">Circle</string>
+    <string name="NexogramRoundSquircle">Squircle</string>
+    <string name="NexogramRoundHeart">Heart</string>
+    <string name="NexogramRoundHexagon">Hexagon</string>
+    <string name="NexogramRoundHint">Applies to new recordings. Secret chats and chats without video effects still use a circle.</string>
+    <string name="NexogramRoundQualityTitle">Video message quality</string>
+    <string name="NexogramRoundQuality360">360p · Saver (750 kbps)</string>
+    <string name="NexogramRoundQuality480">480p · Standard (1.2 Mbps)</string>
+    <string name="NexogramRoundQuality640">640p · High (1.6 Mbps)</string>
+    <string name="NexogramRoundQuality720">720p HD · Max (2.0 Mbps)</string>
+    <string name="NexogramRoundIphoneMode">iPhone resolution (640×960)</string>
+    <string name="NexogramRoundIphoneModeHint">Records in 640×960 packed format matching iPhone. Lets you test whether iOS displays shapes from Android.</string>
+    <string name="NexogramRoundBakeShape">Bake shape into video</string>
+    <string name="NexogramRoundBakeShapeHint">Masks the selected shape directly into video pixels so iPhone and older clients always see it.</string>
+    <string name="NexogramRoundTrimmedToast">Video trimmed to 60 seconds for round message</string>
+</resources>

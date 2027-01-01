@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramPrefQrLogo">Логотип QR-кода</string>
+    <string name="NexogramPrefArchiveTitle">Удалённые и правки</string>
+    <string name="NexogramPrefArchiveSyncHint">Синхронизация при входе</string>
+    <string name="NexogramPrefLinkPreviewToggle">Предпросмотр ссылок при долгом нажатии</string>
+    <string name="NexogramPrefMusicTitle">Цвет из обложки трека</string>
+    <string name="NexogramPrefMusicOff">Выключено</string>
+    <string name="NexogramPrefMusicOffInfo">Оставлять цвета темы и Студии без изменений.</string>
+    <string name="NexogramPrefMusicAuto">Приоритет Студии</string>
+    <string name="NexogramPrefMusicAutoInfo">Использовать обложку, если в Студии не выбран акцент или пресет.</string>
+    <string name="NexogramPrefMusicOverride">Приоритет обложки</string>
+    <string name="NexogramPrefMusicOverrideInfo">Разрешить обложке перекрывать акцент во время воспроизведения. Цвета отдельных кнопок сохранятся.</string>
+    <string name="NexogramPrefStarsTitle">Статистика Stars</string>
+    <string name="NexogramPrefStarsHint">Расходы по месяцам и категориям</string>
+    <string name="NexogramPrefStudioQuickChatColors">Цвета сообщений</string>
+    <string name="NexogramPrefStudioQuickChatColorsHint">Свои и чужие пузыри, текст и скругление</string>
+    <string name="NexogramPrefStudioTitle">Студия дизайна</string>
+    <string name="NexogramPrefElapsedTime">Сколько времени прошло</string>
+    <string name="NexogramPrefElapsedTimeHint">В статусе появится «в 15:59 (10 минут назад)», а в меню сообщения — «Отправлено 20 секунд назад».</string>
+</resources>

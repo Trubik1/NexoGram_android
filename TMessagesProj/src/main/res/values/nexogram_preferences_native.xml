@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramPrefQrLogo">QR logo</string>
+    <string name="NexogramPrefArchiveTitle">Deleted messages and edits</string>
+    <string name="NexogramPrefArchiveSyncHint">Syncs when you open the app</string>
+    <string name="NexogramPrefLinkPreviewToggle">Preview links on long press</string>
+    <string name="NexogramPrefMusicTitle">Album cover color</string>
+    <string name="NexogramPrefMusicOff">Off</string>
+    <string name="NexogramPrefMusicOffInfo">Keep your theme and Studio colors.</string>
+    <string name="NexogramPrefMusicAuto">Prefer Studio</string>
+    <string name="NexogramPrefMusicAutoInfo">Use the cover when no Studio accent or preset is set.</string>
+    <string name="NexogramPrefMusicOverride">Prefer cover</string>
+    <string name="NexogramPrefMusicOverrideInfo">Let the cover override the accent during playback. Individual button colors stay the same.</string>
+    <string name="NexogramPrefStarsTitle">Stars stats</string>
+    <string name="NexogramPrefStarsHint">Spending by month and category</string>
+    <string name="NexogramPrefStudioQuickChatColors">Message colors</string>
+    <string name="NexogramPrefStudioQuickChatColorsHint">Incoming &amp; outgoing bubbles, text and radius</string>
+    <string name="NexogramPrefStudioTitle">Design studio</string>
+    <string name="NexogramPrefElapsedTime">Elapsed time</string>
+    <string name="NexogramPrefElapsedTimeHint">Shows how long ago a person was online next to the exact time, and when a message was sent in its menu.</string>
+</resources>

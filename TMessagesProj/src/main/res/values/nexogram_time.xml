@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramElapsedTime">Elapsed time</string>
+    <string name="NexogramElapsedTimeHint">Shows how long ago a person was online next to the exact time, and when a message was sent in its menu.</string>
+    <string name="NexogramSentAgo">Sent %1$s</string>
+    <string name="NexogramJustNow">just now</string>
+    <string name="NexogramSecondsAgo_one">%1$d second ago</string>
+    <string name="NexogramSecondsAgo_few">%1$d seconds ago</string>
+    <string name="NexogramSecondsAgo_many">%1$d seconds ago</string>
+    <string name="NexogramSecondsAgo_other">%1$d seconds ago</string>
+</resources>

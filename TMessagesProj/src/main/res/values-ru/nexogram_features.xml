@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramLinkPreviewTitle">Предпросмотр ссылки</string>
+    <string name="NexogramLinkPreviewToggle">Предпросмотр ссылок при долгом нажатии</string>
+    <string name="NexogramLinkRedirectLimit">Слишком много перенаправлений. Вернитесь назад или откройте ссылку в браузере.</string>
+    <string name="NexogramLinkBlocked">Этот адрес нельзя открыть в предпросмотре.</string>
+
+    <string name="NexogramMusicTitle">Цвет из обложки трека</string>
+    <string name="NexogramMusicOff">Выключено</string>
+    <string name="NexogramMusicOffInfo">Оставлять цвета темы и Студии без изменений.</string>
+    <string name="NexogramMusicAuto">Приоритет Студии</string>
+    <string name="NexogramMusicAutoInfo">Использовать обложку, если в Студии не выбран акцент или пресет.</string>
+    <string name="NexogramMusicOverride">Приоритет обложки</string>
+    <string name="NexogramMusicOverrideInfo">Разрешить обложке перекрывать акцент во время воспроизведения. Цвета отдельных кнопок сохранятся.</string>
+
+    <string name="NexogramStarsTitle">Статистика Stars</string>
+    <string name="NexogramStarsHint">Расходы по месяцам и категориям</string>
+    <string name="NexogramStarsLoading">Загружаем историю Stars…</string>
+    <string name="NexogramStarsFailure">Не удалось загрузить историю Stars. Попробуйте ещё раз.</string>
+    <string name="NexogramStarsIncomplete">Часть истории не загрузилась. Суммы учитывают только показанные операции.</string>
+    <string name="NexogramStarsLoop">Сервер повторил страницу. Итоги могут быть неполными.</string>
+    <string name="NexogramStarsBalance">Баланс</string>
+    <string name="NexogramStarsCount">Операций в отчёте · %1$d</string>
+    <string name="NexogramStarsSpent">Потрачено</string>
+    <string name="NexogramStarsReceived">Получено</string>
+    <string name="NexogramStarsRefunded">Возвраты</string>
+    <string name="NexogramStarsCategories">По категориям</string>
+    <string name="NexogramStarsMonths">По месяцам</string>
+    <string name="NexogramStarsEmpty">Операций со Stars пока нет</string>
+    <string name="NexogramStarsNoExpenses">Расходов в этой истории нет</string>
+    <string name="NexogramStarsPartial">Итоги по загруженным операциям</string>
+    <string name="NexogramStarsMore">Загрузить ещё</string>
+    <string name="NexogramStarsCategoryGift">Подарки</string>
+    <string name="NexogramStarsCategoryReaction">Реакции</string>
+    <string name="NexogramStarsCategorySubscription">Подписки</string>
+    <string name="NexogramStarsCategoryPaid">Платные медиа и сообщения</string>
+    <string name="NexogramStarsCategoryService">Боты и сервисы</string>
+    <string name="NexogramStarsCategoryOther">Другое</string>
+    <string name="NexogramStarsCategoryDetail">%1$s · расходы</string>
+</resources>

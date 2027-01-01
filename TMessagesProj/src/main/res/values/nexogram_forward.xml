@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramForwardTitle">Forward message</string>
+    <string name="NexogramForwardShow">Show sender</string>
+    <string name="NexogramForwardShowInfo">Keep the original attribution where available.</string>
+    <string name="NexogramForwardHide">Hide sender</string>
+    <string name="NexogramForwardHideInfo">Send without the author’s name. Keep the caption.</string>
+    <string name="NexogramForwardDefault">Default</string>
+    <string name="NexogramForwardOneTime">This choice applies to this forward only.</string>
+</resources>

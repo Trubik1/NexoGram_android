@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramForwardTitle">Пересылка</string>
+    <string name="NexogramForwardShow">Показать автора</string>
+    <string name="NexogramForwardShowInfo">Сохранить имя автора, если оно доступно.</string>
+    <string name="NexogramForwardHide">Скрыть автора</string>
+    <string name="NexogramForwardHideInfo">Отправить без имени автора. Подпись останется.</string>
+    <string name="NexogramForwardDefault">По умолчанию</string>
+    <string name="NexogramForwardOneTime">Выбор действует только для этой пересылки.</string>
+</resources>

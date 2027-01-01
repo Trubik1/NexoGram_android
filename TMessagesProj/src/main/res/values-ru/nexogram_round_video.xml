@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexogramRoundTitle">Форма видеосообщений</string>
+    <string name="NexogramRoundCircle">Круг</string>
+    <string name="NexogramRoundSquircle">Сквиркл</string>
+    <string name="NexogramRoundHeart">Сердце</string>
+    <string name="NexogramRoundHexagon">Шестиугольник</string>
+    <string name="NexogramRoundHint">Для новых записей. В секретных чатах и при отключённых эффектах останется круг.</string>
+    <string name="NexogramRoundQualityTitle">Качество кружков</string>
+    <string name="NexogramRoundQuality360">360p · эконом (750 кбит/с)</string>
+    <string name="NexogramRoundQuality480">480p · стандарт (1.2 Мбит/с)</string>
+    <string name="NexogramRoundQuality640">640p · высокое (1.6 Мбит/с)</string>
+    <string name="NexogramRoundQuality720">720p HD · максимум (2.0 Мбит/с)</string>
+    <string name="NexogramRoundIphoneMode">Разрешение как на iPhone (640×960)</string>
+    <string name="NexogramRoundIphoneModeHint">Пишет кружки в упакованном формате 640×960, как на iPhone, чтобы проверить отображение форм на iOS.</string>
+    <string name="NexogramRoundBakeShape">Вшивать форму прямо в видео</string>
+    <string name="NexogramRoundBakeShapeHint">Вырезает форму прямо в кадре — её увидят iPhone и старые клиенты, но без анимации смены формы.</string>
+    <string name="NexogramRoundTrimmedToast">Видео обрезано до 60 сек для кружка</string>
+</resources>
