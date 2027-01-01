@@ -122,8 +122,11 @@ public class QrShareActivity extends BaseFragment {
             }
 
             @Override
-            public void onBuyGifts() {
-                openGiftStore();
+            public void onOpenGiftCatalog() {
+                if (getParentActivity() == null) return;
+                new QrGiftCatalogSheet(QrShareActivity.this, currentAccount, view.ownedCatalogGifts(), gift -> {
+                    if (view != null) view.chooseCatalogGift(gift);
+                });
             }
 
             @Override
@@ -179,6 +182,22 @@ public class QrShareActivity extends BaseFragment {
                 light = false;
                 applyWhiteBars();
             }
+
+            @Override
+            public void onOpenColorWheel() {
+                if (view == null) return;
+                com.radolyn.ayugram.nexogram.NexogramColorPicker.openQr(
+                        QrShareActivity.this, view.paletteSeed(), color -> {
+                            if (view != null && !isFinished) view.chooseCustomColor(color);
+                        });
+            }
+
+            @Override
+            public void onChooseLogo() {
+                QrSapphire.show(QrShareActivity.this, style -> {
+                    if (view != null) view.setLogoStyle(style);
+                });
+            }
         });
         frame.addView(view, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         // the open's first state from the very first frame: no frame of the fully open screen before the transition
@@ -210,14 +229,44 @@ public class QrShareActivity extends BaseFragment {
 
     private void shareLink(@Nullable String link) {
         // no code yet (a contact token on its way): nothing to share
-        if (getParentActivity() == null || view == null || view.getCurrentLink() == null) {
+        if (getParentActivity() == null || view == null || link == null || !link.equals(view.getCurrentLink())) {
             return;
         }
+        view.whenGiftReady(() -> shareImage(link));
+    }
+
+    private int shareGeneration;
+
+    private void shareImage(String link) {
+        if (isFinished || getParentActivity() == null || view == null || !link.equals(view.getCurrentLink())) return;
+        final int request = ++shareGeneration;
         final android.graphics.Bitmap bitmap = view.renderShareImage();
-        final Uri uri = bitmap != null ? AndroidUtilities.getBitmapShareUri(bitmap, "qr_tmp.jpg", android.graphics.Bitmap.CompressFormat.JPEG) : null;
+        if (bitmap == null) {
+            openShareChooser(link, null);
+            return;
+        }
+        // Keep module edges lossless. Encoding a full-resolution PNG must not stall the QR animation.
+        Utilities.globalQueue.postRunnable(() -> {
+            Uri uri;
+            try {
+                uri = AndroidUtilities.getBitmapShareUri(bitmap, "qr_tmp_" + System.currentTimeMillis() + ".png",
+                        android.graphics.Bitmap.CompressFormat.PNG);
+            } finally {
+                bitmap.recycle();
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (shareGeneration == request && !isFinished && view != null && link.equals(view.getCurrentLink())) {
+                    openShareChooser(link, uri);
+                }
+            });
+        });
+    }
+
+    private void openShareChooser(String link, @Nullable Uri uri) {
+        if (getParentActivity() == null) return;
         final Intent intent = new Intent(Intent.ACTION_SEND);
         if (uri != null) {
-            intent.setType("image/*");
+            intent.setType("image/png");
             intent.putExtra(Intent.EXTRA_STREAM, uri);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } else if (!TextUtils.isEmpty(link)) {
@@ -239,14 +288,6 @@ public class QrShareActivity extends BaseFragment {
         presentFragment(new org.telegram.ui.PremiumPreviewFragment("qr_emoji"));
     }
 
-    /** "Browse Gifts" of the empty gifts layer: the gift store for oneself (collectibles are bought from there). */
-    private void openGiftStore() {
-        if (getParentActivity() == null) return;
-        final org.telegram.ui.Gifts.GiftSheet sheet = new org.telegram.ui.Gifts.GiftSheet(getParentActivity(), currentAccount, getUserConfig().getClientUserId(), null);
-        sheet.setBrowseCollectibles();
-        sheet.show();
-    }
-
     /* Download */
 
     /** Waits for the storage permission (Android 6–10), then saves. */
@@ -264,6 +305,11 @@ public class QrShareActivity extends BaseFragment {
             activity.requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, org.telegram.ui.BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE);
             return;
         }
+        view.whenGiftReady(this::saveImage);
+    }
+
+    private void saveImage() {
+        if (isFinished || getParentActivity() == null || view == null || view.getCurrentLink() == null) return;
         final android.graphics.Bitmap bitmap = view.renderShareImage();
         if (bitmap == null) {
             return;
@@ -1077,6 +1123,8 @@ public class QrShareActivity extends BaseFragment {
 
     @Override
     public void onPause() {
+        shareGeneration++;
+        if (view != null) view.cancelPendingExport();
         super.onPause();
         // the camera does not stay on in the background
         if (scanOverlay != null) {

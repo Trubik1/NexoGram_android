@@ -33,6 +33,7 @@ public final class QrCodeLayer {
     public static final class Code {
         // one texture for every draw of this code: the code (white on transparent, any colour via vertex colours
         // or a filter, 16px padding) at the top, the halftone dots' atlas strip under it (one shader, one GPU program)
+        String encodedLink;
         Bitmap mask;
         int size;         // the code's side in the mask (its top-left square; maskSrc)
         final Rect maskSrc = new Rect();
@@ -84,7 +85,9 @@ public final class QrCodeLayer {
     }
 
     static Code build(String link, int px) {
-        return build(link, px, ErrorCorrectionLevel.M, 0.75f, null);
+        // The animated logo is a separate layer. A transparent centre keeps the code mask clean.
+        return build(link, px, ErrorCorrectionLevel.H, 0.75f,
+                new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
     }
 
     /** {@code center} replaces the Telegram logo drawn in the middle (a transparent drawable leaves it blank). */
@@ -96,6 +99,7 @@ public final class QrCodeLayer {
             final TelegramQRCodeWriter writer = new TelegramQRCodeWriter();
             if (center != null) writer.setCenterDrawable(center);
             final Code c = new Code();
+            c.encodedLink = link;
             final Bitmap code = writer.encode(link, px, px, hints, null, radiusFactor, 0x00000000, 0xFFFFFFFF); // white: coloured where drawn
             c.size = code.getWidth();
             c.n = Encoder.encode(link, level, hints).getMatrix().getWidth();
@@ -363,6 +367,13 @@ public final class QrCodeLayer {
     /** Logo circle diameter in px for a code drawn at [size]. */
     float logoSize(float size) {
         return current == null ? 0 : current.imageSize * size / current.size;
+    }
+
+    /** Draw a complete code without stepping the on-screen intro, token swap, or particle animation. */
+    static void drawStill(Canvas canvas, Code code, float left, float top, float size, int ink) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        paint.setColorFilter(new PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN));
+        canvas.drawBitmap(code.mask, code.maskSrc, new RectF(left, top, left + size, top + size), paint);
     }
 
     /** Draws the code into [left, top, left+size]. */

@@ -17,6 +17,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
@@ -95,6 +96,81 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     /** A colour chosen before the palette with the server ids has come: saved once it does. */
     private boolean backdropWaitsForIds;
     private boolean released;
+    private int restoreGiftRequest;
+    private QrGiftModelLoader restoreModel;
+
+    private void cancelGiftRestore() {
+        if (restoreGiftRequest != 0) ConnectionsManager.getInstance(account).cancelRequest(restoreGiftRequest, true);
+        restoreGiftRequest = 0;
+        if (restoreModel != null) restoreModel.cancel();
+        restoreModel = null;
+    }
+
+    private String giftKey() {
+        return com.radolyn.ayugram.nexogram.NexogramQrGiftQuery.localKey(
+                UserConfig.getInstance(account).getClientUserId(), link.peerId);
+    }
+
+    private void restoreLocalDesign() {
+        int color = getPrefs().getInt(giftKey() + "_color", 0);
+        if (color != 0) {
+            themeChangedByUser = true;
+            view.setInstantTheme(true);
+            view.applyCustomColor(color);
+            view.setInstantTheme(false);
+            return;
+        }
+        String choice = getPrefs().getString(giftKey(), null);
+        if (TextUtils.isEmpty(choice)) return;
+        QrGiftModels.Ref model = QrGiftModels.parse(choice);
+        if (model != null) {
+            restoreModel = new QrGiftModelLoader(ConnectionsManager.getInstance(account));
+            restoreModel.load(model.collection, model.document, (models, failed, throttled) -> {
+                restoreModel = null;
+                if (released || themeChangedByUser || !choice.equals(getPrefs().getString(giftKey(), null))) return;
+                // Never silently substitute a different model when one is unavailable.
+                applyLocalGift(models.find(model.document));
+            });
+            return;
+        }
+        TLMethod<?> request;
+        if (choice.startsWith("#")) {
+            for (TL_stars.StarGift gift : org.telegram.ui.Stars.StarsController.getInstance(account).gifts) {
+                if (choice.equals("#" + gift.id) && gift.getDocument() != null) {
+                    applyLocalGift(gift);
+                    return;
+                }
+            }
+            request = new TLMethod_payments_getStarGifts();
+        } else {
+            TLMethod_payments_getUniqueStarGift exact = new TLMethod_payments_getUniqueStarGift();
+            exact.slug = choice;
+            request = exact;
+        }
+        restoreGiftRequest = ConnectionsManager.getInstance(account).sendRequest(request, (result, error) ->
+                AndroidUtilities.runOnUIThread(() -> {
+                    restoreGiftRequest = 0;
+                    if (released || themeChangedByUser || !choice.equals(getPrefs().getString(giftKey(), null))) return;
+                    if (result instanceof TLGen_payments_UniqueStarGift) {
+                        applyLocalGift(((TLGen_payments_UniqueStarGift) result).gift);
+                    } else if (result instanceof TLGen_payments_StarGifts_starGifts) {
+                        for (TL_stars.StarGift gift : ((TLGen_payments_StarGifts_starGifts) result).gifts) {
+                            if (choice.equals("#" + gift.id)) {
+                                applyLocalGift(gift);
+                                break;
+                            }
+                        }
+                    }
+                }));
+    }
+
+    private void applyLocalGift(TL_stars.StarGift gift) {
+        if (gift == null || gift.getDocument() == null) return;
+        themeChangedByUser = true;
+        view.setInstantTheme(true);
+        view.applyThemeGift(gift);
+        view.setInstantTheme(false);
+    }
 
     private final Runnable tick = this::tick;
     private final Runnable saveTheme = this::saveTheme;
@@ -152,6 +228,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
         view.setThemeEditable(link.themeEditable);
         if (link.themeEditable) {
             view.setGiftsOwner(link.peerId);
+            restoreLocalDesign();
         }
         if (!link.self) {
             // someone else's code: the link and its owner's theme, set only for a chat one administers
@@ -175,6 +252,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
 
     void release() {
         released = true;
+        cancelGiftRestore();
         NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.privacyRulesUpdated);
         NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.userInfoDidLoad);
         NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.chatInfoDidLoad);
@@ -557,10 +635,28 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
     /** The user has changed the theme: it is saved from what the screen shows (a gift, else the emoji with the colour). */
     void onThemeChanged() {
         themeChangedByUser = true;
+        cancelGiftRestore();
         backdropWaitsForIds = false;
         if (!link.themeEditable) {
             return;
         }
+        // A custom RGB value has no Telegram backdrop id. Never send it as a theme reset.
+        String colorKey = giftKey() + "_color";
+        if (view.hasCustomPalette()) {
+            getPrefs().edit().remove(giftKey()).putInt(colorKey, view.paletteSeed()).apply();
+            cancelThemeSave();
+            return;
+        }
+        if (getPrefs().contains(colorKey)) getPrefs().edit().remove(colorKey).apply();
+        if (view.isLocalGift()) {
+            // Remember a public identifier, never the owner's object or an invented saved id.
+            TL_stars.StarGift localGift = view.selectedGift();
+            String key = QrGiftModels.key(localGift);
+            getPrefs().edit().putString(giftKey(), key).apply();
+            cancelThemeSave();
+            return;
+        }
+        if (getPrefs().contains(giftKey())) getPrefs().edit().remove(giftKey()).apply();
         final TLGen_ShareTheme theme;
         // what the server will return, for the cache
         TLGen_ShareTheme shown = null;
@@ -675,7 +771,7 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
                     localThemes(account).remove(peerId); // not saved: the server's full is right
                 }
             }
-            if (err != null) {
+            if (err != null && !view.isLocalGift() && !view.hasCustomPalette()) {
                 FileLog.e("QrShare: setShareTheme " + err.text);
                 if (!released) {
                     view.showError(err.text);
